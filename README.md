@@ -18,11 +18,17 @@ npm run dev      # http://localhost:3000
 
 ## Deploy to Vercel
 
-1. Push this folder to a GitHub repository.
-2. In Vercel, choose **Add New → Project**, import the repository, and keep the detected Next.js settings.
-3. Deploy. No environment variables are needed.
+Live at https://chessafterplay.vercel.app (Vercel project `afterplay`).
 
-Or from the command line: `npx vercel` (preview) and `npx vercel --prod`.
+The Vercel project is connected to this GitHub repository, so:
+
+- every push to `main` deploys to production;
+- every push to another branch, and every pull request, gets its own preview URL.
+
+No environment variables are needed. To deploy from your machine without pushing, run `npx vercel --prod`.
+
+To set it up from scratch on another account: import the repository in Vercel (**Add New → Project**)
+and keep the detected Next.js settings.
 
 What runs where on Vercel:
 
