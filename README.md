@@ -1,0 +1,66 @@
+# Afterplay: chess game review
+
+Paste a PGN, or pull a recent game from chess.com or Lichess, and get a move-by-move review:
+a grade for every move (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder),
+each player's accuracy, an evaluation bar and graph, and the engine's better move drawn as an arrow.
+
+Stockfish 19 (lite, single-threaded WebAssembly) runs in the visitor's browser, so the server does no engine work.
+Several engines run side by side, one per spare CPU core (up to 6 on desktops, 3 on phones, 2 on devices with
+4 GB of memory or less). Each engine always takes the same positions, so a game gets the same grades every time
+on the same device.
+
+## Run it locally
+
+```bash
+npm install      # also copies the engine into public/stockfish (postinstall)
+npm run dev      # http://localhost:3000
+```
+
+## Deploy to Vercel
+
+1. Push this folder to a GitHub repository.
+2. In Vercel, choose **Add New → Project**, import the repository, and keep the detected Next.js settings.
+3. Deploy. No environment variables are needed.
+
+Or from the command line: `npx vercel` (preview) and `npx vercel --prod`.
+
+What runs where on Vercel:
+
+| Part | Where |
+| --- | --- |
+| Board, engine analysis, grading, accuracy | The visitor's browser (static files) |
+| `/api/games` (chess.com and Lichess game lists) | A Vercel Function |
+
+The single-threaded engine needs no cross-origin isolation headers. If you switch to the multi-threaded
+build, add `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`
+in `next.config.ts`.
+
+## How moves are graded
+
+- Every position gets a Stockfish search (MultiPV 2) at the chosen depth: Fast 12, Standard 16 or Deep 20.
+- Scores become win chances with the Lichess curve. A move's grade comes from how much win chance it gives up:
+  under 2 points Excellent, under 5 Good, under 10 Inaccuracy, under 20 Mistake, 20 or more Blunder.
+  The engine's own first choice is Best.
+- **Brilliant**: Best or Excellent, leaves a piece en prise, and the position stays at least equal
+  (in an already-won position, only when the sacrifice forces mate).
+- **Great**: the engine's second choice is at least 15 points worse, and the move is not a plain recapture.
+- **Miss**: right after the opponent's Mistake or Blunder, a move that hands the advantage back.
+- **Book**: positions on the built-in opening list (`src/lib/openings.ts`). Add lines there to extend it.
+- Accuracy uses the published [Lichess formula](https://lichess.org/page/accuracy). Expect numbers close to,
+  but not the same as, other sites.
+
+## Project layout
+
+```
+src/lib/engine.ts      UCI wrapper around the Stockfish Web Worker
+src/lib/analyze.ts     analyses every position of a game
+src/lib/classify.ts    move grades, accuracy and coach text
+src/lib/openings.ts    opening book and names
+src/app/api/games      chess.com and Lichess import (server)
+src/components         board, eval bar, graph, move list, panels
+```
+
+## License note
+
+Stockfish.js is GPLv3. The engine's license ships in `public/stockfish/COPYING.txt` and the footer links to its
+source. If you distribute this app, keep both.
