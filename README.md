@@ -14,9 +14,11 @@ time cap (Standard 4 s); a much slower device can stop searching earlier and gra
 
 ## Shared links
 
-After a review, **Copy link** copies the page address. The game itself is in the part after `#`,
-compressed: `https://chessafterplay.vercel.app/#g=<game>&d=standard`. That part never reaches the server,
-and nothing is stored anywhere. Whoever opens the link runs the same analysis in their own browser
+After a review, **Copy link** copies the page address. The game itself is in the part after `#`:
+`https://chessafterplay.vercel.app/#m<code>`. Each move is stored as its place in the list of legal moves
+(about 5 bits), plus both names, ratings, the result and the depth, so a 40-move game takes about
+100 to 150 characters (the Opera Game: 71). A built-in check rejects links that were cut short.
+That part never reaches the server, and nothing is stored anywhere. Whoever opens the link runs the same analysis in their own browser
 (or, if that browser already reviewed the game, sees it at once).
 
 ## Run it locally
@@ -75,7 +77,8 @@ src/lib/engine.ts      UCI wrapper around the Stockfish Web Worker
 src/lib/analyze.ts     analyses every position of a game
 src/lib/classify.ts    move grades, accuracy and coach text
 src/lib/openings.ts    opening book lookups (data in src/data/openings.json)
-src/lib/share.ts       share links: the game compressed into the URL fragment
+src/lib/share.ts       share links: the game in the URL fragment
+src/lib/share-codec.ts the compact move-number format behind them
 scripts/               engine copy (postinstall) and opening book build
 src/app/api/games      chess.com and Lichess import (server)
 src/components         board, eval bar, graph, move list, panels

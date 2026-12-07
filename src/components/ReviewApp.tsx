@@ -149,8 +149,14 @@ export function ReviewApp() {
     setSaved(last);
 
     const openLink = async () => {
+      if (!/^#(m|g=)/.test(location.hash)) return;
       const shared = await decodeShare(location.hash);
-      if (!shared) return;
+      if (!shared) {
+        stopEngine();
+        clearHash();
+        setPhase({ kind: "import", error: "This share link is incomplete or damaged. Ask for the link again, or paste the game's PGN." });
+        return;
+      }
       // The same game at the same depth was already reviewed here: no need to run the engine again.
       if (last && presetOf(last.depth) === shared.preset && sharePgn(last.game) === shared.pgn) {
         void openSaved(last);
@@ -163,7 +169,7 @@ export function ReviewApp() {
     const onHash = () => void openLink();
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [openSaved, start]);
+  }, [openSaved, start, stopEngine]);
 
   const total = phase.kind === "review" ? phase.review.game.moves.length : phase.kind === "analyzing" ? phase.game.moves.length : 0;
 
