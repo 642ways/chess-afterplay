@@ -1,6 +1,7 @@
 import { Chess } from "chess.js";
 import { reviewGame } from "./classify";
 import { Engine } from "./engine";
+import { loadOpenings } from "./openings";
 import type { GameReview, ParsedGame, PositionEval, Score } from "./types";
 
 export type DepthPreset = "fast" | "standard" | "deep";
@@ -18,7 +19,10 @@ export interface Progress {
   last: number; // index of the position that just finished
 }
 
-/** Positions an engine takes in a row. Consecutive positions share hash-table work. */
+/**
+ * Positions an engine takes in a row. Each block starts from a cleared engine,
+ * and consecutive positions inside it share hash-table work.
+ */
 const BLOCK = 4;
 
 /**
@@ -53,13 +57,17 @@ export async function analyzeGame(
   const fens = [game.startFen, ...game.moves.map((m) => m.fenAfter)];
   const positions: (PositionEval | undefined)[] = new Array(fens.length).fill(undefined);
   let done = 0;
-  await Promise.all(engines.map((e) => e.newGame()));
+  const openings = loadOpenings(); // fetch the book while the engines work
 
-  // Fixed round-robin blocks: engine k takes blocks k, k+n, k+2n... The same game
-  // on the same device always gets the same split, so the grades repeat run to run.
+  // Round-robin blocks: engine k takes blocks k, k+n, k+2n... Every block starts
+  // with a cleared engine (ucinewgame), so a position's result doesn't depend on
+  // which engine ran it or how many engines the device has. The same game gets
+  // the same grades on any device, which matters for shared links. (A slow device
+  // that hits the per-position time limit can still differ.)
   const run = async (engine: Engine, k: number) => {
     for (let start = k * BLOCK; start < fens.length; start += engines.length * BLOCK) {
       const end = Math.min(start + BLOCK, fens.length);
+      await engine.newGame();
       for (let i = start; i < end; i++) {
         if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
         positions[i] = await evaluate(fens[i], engine, depth, maxMs);
@@ -69,6 +77,7 @@ export async function analyzeGame(
     }
   };
   await Promise.all(engines.map((e, k) => run(e, k)));
+  await openings;
   return reviewGame(game, positions as PositionEval[], depth);
 }
 

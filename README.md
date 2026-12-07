@@ -3,11 +3,21 @@
 Paste a PGN, or pull a recent game from chess.com or Lichess, and get a move-by-move review:
 a grade for every move (Brilliant, Great, Best, Excellent, Good, Book, Inaccuracy, Mistake, Miss, Blunder),
 each player's accuracy, an evaluation bar and graph, and the engine's better move drawn as an arrow.
+When a move wasn't the engine's choice, the coach card lists the engine's best line; select any move in it
+to play the line out on the board.
 
 Stockfish 19 (lite, single-threaded WebAssembly) runs in the visitor's browser, so the server does no engine work.
 Several engines run side by side, one per spare CPU core (up to 6 on desktops, 3 on phones, 2 on devices with
-4 GB of memory or less). Each engine always takes the same positions, so a game gets the same grades every time
-on the same device.
+4 GB of memory or less). Positions are handed out in fixed blocks and each engine clears its memory before a block,
+so the grades don't depend on how many engines ran. Two devices agree as long as neither hits the per-position
+time cap (Standard 4 s); a much slower device can stop searching earlier and grade a few moves differently.
+
+## Shared links
+
+After a review, **Copy link** copies the page address. The game itself is in the part after `#`,
+compressed: `https://chessafterplay.vercel.app/#g=<game>&d=standard`. That part never reaches the server,
+and nothing is stored anywhere. Whoever opens the link runs the same analysis in their own browser
+(or, if that browser already reviewed the game, sees it at once).
 
 ## Run it locally
 
@@ -51,7 +61,10 @@ in `next.config.ts`.
   (in an already-won position, only when the sacrifice forces mate).
 - **Great**: the engine's second choice is at least 15 points worse, and the move is not a plain recapture.
 - **Miss**: right after the opponent's Mistake or Blunder, a move that hands the advantage back.
-- **Book**: positions on the built-in opening list (`src/lib/openings.ts`). Add lines there to extend it.
+- **Book**: positions from the [Lichess opening list](https://github.com/lichess-org/chess-openings)
+  (CC0, about 3,900 lines and 3,200 names), matched by position, so transpositions count.
+  The list is built into `src/data/openings.json` by `node scripts/build-openings.mjs`
+  and loaded only when a review needs it. Run the script again to pick up new lines.
 - Accuracy uses the published [Lichess formula](https://lichess.org/page/accuracy). Expect numbers close to,
   but not the same as, other sites.
 
@@ -61,7 +74,9 @@ in `next.config.ts`.
 src/lib/engine.ts      UCI wrapper around the Stockfish Web Worker
 src/lib/analyze.ts     analyses every position of a game
 src/lib/classify.ts    move grades, accuracy and coach text
-src/lib/openings.ts    opening book and names
+src/lib/openings.ts    opening book lookups (data in src/data/openings.json)
+src/lib/share.ts       share links: the game compressed into the URL fragment
+scripts/               engine copy (postinstall) and opening book build
 src/app/api/games      chess.com and Lichess import (server)
 src/components         board, eval bar, graph, move list, panels
 ```

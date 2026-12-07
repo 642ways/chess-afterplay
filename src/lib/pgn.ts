@@ -49,9 +49,30 @@ function clean(v: string | undefined): string | undefined {
   return v;
 }
 
-/** Board part + side + castling + en passant: identifies a position for book lookup. */
-export function positionKey(fen: string): string {
-  return fen.split(" ").slice(0, 4).join(" ");
+export interface LineMove {
+  san: string;
+  label: string; // "13." before a White move, "13..." before a Black move that starts a line
+  fen: string; // position after the move
+  from: string;
+  to: string;
+}
+
+/** An engine line (UCI moves) as numbered SAN moves with the position after each. */
+export function pvToLine(fen: string, pv: string[], max = 8): LineMove[] {
+  const c = new Chess(fen);
+  const out: LineMove[] = [];
+  for (const uci of pv.slice(0, max)) {
+    const num = c.moveNumber();
+    const white = c.turn() === "w";
+    let m;
+    try {
+      m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    } catch {
+      break;
+    }
+    out.push({ san: m.san, label: white ? `${num}.` : out.length === 0 ? `${num}...` : "", fen: c.fen(), from: m.from, to: m.to });
+  }
+  return out;
 }
 
 export function uciToSan(fen: string, uci: string): string | undefined {

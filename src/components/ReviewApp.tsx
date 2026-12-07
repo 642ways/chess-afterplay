@@ -1,13 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { analyzeGame, engineCount, type DepthPreset } from "@/lib/analyze";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { analyzeGame, DEPTHS, engineCount, type DepthPreset } from "@/lib/analyze";
 import { reviewGame } from "@/lib/classify";
 import { Engine } from "@/lib/engine";
-import { parsePgn, PgnError } from "@/lib/pgn";
-import type { Classification, GameReview, ParsedGame, PositionEval } from "@/lib/types";
+import { loadOpenings } from "@/lib/openings";
+import { parsePgn, PgnError, type LineMove } from "@/lib/pgn";
+import { decodeShare, encodeShare, sharePgn } from "@/lib/share";
+import type { Classification, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { Board } from "./Board";
-import { CoachCard } from "./CoachCard";
+import { bestLineFor, CoachCard } from "./CoachCard";
 import { EvalBar } from "./EvalBar";
 import { EvalGraph } from "./EvalGraph";
 import { ImportPanel } from "./ImportPanel";
@@ -15,6 +17,15 @@ import { MoveList } from "./MoveList";
 import { Summary } from "./Summary";
 
 const STORAGE_KEY = "game-review:last";
+
+/** The preset a review was run at, from its depth. */
+function presetOf(depth: number): DepthPreset {
+  return (Object.keys(DEPTHS) as DepthPreset[]).find((k) => DEPTHS[k].depth === depth) ?? "standard";
+}
+
+function clearHash() {
+  if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+}
 
 type Phase =
   | { kind: "import"; error?: string }
@@ -27,19 +38,12 @@ export function ReviewApp() {
   const [flipped, setFlipped] = useState(false);
   const [tab, setTab] = useState<"summary" | "moves">("summary");
   const [saved, setSaved] = useState<GameReview | null>(null);
+  // Which move of the engine's best line the board shows, tied to the ply it belongs to,
+  // so stepping to another move drops it without an effect.
+  const [previewAt, setPreviewAt] = useState<{ ply: number; index: number } | null>(null);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
-
-  // Offer the last finished review after a reload.
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage once on mount
-      if (raw) setSaved(JSON.parse(raw) as GameReview);
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-    }
-  }, []);
 
   const stopEngine = useCallback(() => {
     abortRef.current?.abort();
@@ -53,8 +57,27 @@ export function ReviewApp() {
     window.scrollTo(0, 0);
     setPhase({ kind: "review", review });
     setPly(0);
+    setPreviewAt(null);
     setTab("summary");
+    setShareUrl(null);
+    // Put the game in the address bar, so the page itself is the share link.
+    encodeShare(review.game, presetOf(review.depth)).then(
+      (code) => {
+        history.replaceState(null, "", `${location.pathname}${location.search}#${code}`);
+        setShareUrl(location.href);
+      },
+      () => undefined, // no link; the review still works
+    );
   }, []);
+
+  /** Re-grade a stored review: grading code or the opening book may have changed since it was saved. */
+  const openSaved = useCallback(
+    async (r: GameReview) => {
+      await loadOpenings();
+      openReview(reviewGame(r.game, r.positions, r.depth));
+    },
+    [openReview],
+  );
 
   const start = useCallback(
     async (pgn: string, preset: DepthPreset) => {
@@ -108,26 +131,66 @@ export function ReviewApp() {
 
   const cancel = () => {
     stopEngine();
+    clearHash();
+    setShareUrl(null);
     setPhase({ kind: "import" });
   };
+
+  // On load: open a shared link (#g=...), or offer the last finished review.
+  useEffect(() => {
+    let last: GameReview | null = null;
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) last = JSON.parse(raw) as GameReview;
+    } catch {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage once on mount
+    setSaved(last);
+
+    const openLink = async () => {
+      const shared = await decodeShare(location.hash);
+      if (!shared) return;
+      // The same game at the same depth was already reviewed here: no need to run the engine again.
+      if (last && presetOf(last.depth) === shared.preset && sharePgn(last.game) === shared.pgn) {
+        void openSaved(last);
+      } else {
+        void start(shared.pgn, shared.preset);
+      }
+    };
+    void openLink();
+    // A link pasted into the address bar of an open tab changes only the hash.
+    const onHash = () => void openLink();
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [openSaved, start]);
 
   const total = phase.kind === "review" ? phase.review.game.moves.length : phase.kind === "analyzing" ? phase.game.moves.length : 0;
 
   const seek = useCallback(
     (p: number) => {
       setPly(Math.max(0, Math.min(total, p)));
+      setPreviewAt(null);
       setTab("moves");
     },
     [total],
   );
 
-  // Keyboard: arrows step, Home/End jump, F flips.
+  const review = phase.kind === "review" ? phase.review : null;
+  const line = useMemo(() => (review ? bestLineFor(review, ply) : []), [review, ply]);
+  const preview = previewAt && previewAt.ply === ply && previewAt.index < line.length ? previewAt.index : null;
+  const setPreview = useCallback((index: number | null) => setPreviewAt(index === null ? null : { ply, index }), [ply]);
+
+  // Keyboard: arrows step (through the engine line while it is shown), Home/End jump, F flips, Escape leaves the line.
   useEffect(() => {
     if (phase.kind !== "review") return;
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "ArrowRight") seek(ply + 1);
+      const typing = e.target instanceof Element && e.target.closest("input, textarea, select");
+      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (preview !== null && e.key === "ArrowRight") setPreview(Math.min(preview + 1, line.length - 1));
+      else if (preview !== null && e.key === "ArrowLeft") setPreview(preview > 0 ? preview - 1 : null);
+      else if (preview !== null && e.key === "Escape") setPreview(null);
+      else if (e.key === "ArrowRight") seek(ply + 1);
       else if (e.key === "ArrowLeft") seek(ply - 1);
       else if (e.key === "Home") seek(0);
       else if (e.key === "End") seek(total);
@@ -137,7 +200,7 @@ export function ReviewApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase.kind, ply, total, seek]);
+  }, [phase.kind, ply, total, seek, preview, line.length, setPreview]);
 
   return (
     <div className="app">
@@ -159,7 +222,7 @@ export function ReviewApp() {
             error={phase.error}
             resume={
               saved
-                ? { title: `${saved.game.white} vs ${saved.game.black}`, onResume: () => openReview(reviewGame(saved.game, saved.positions, saved.depth)) }
+                ? { title: `${saved.game.white} vs ${saved.game.black}`, onResume: () => void openSaved(saved) }
                 : undefined
             }
           />
@@ -208,12 +271,20 @@ export function ReviewApp() {
             flipped={flipped}
             setFlipped={setFlipped}
             seek={seek}
+            preview={
+              preview !== null
+                ? { move: line[preview], score: phase.review.positions[ply - 1]?.lines[0]?.score, onExit: () => setPreview(null) }
+                : undefined
+            }
           >
             <div className="panel-head">
-              <h1 className="panel-title">Game review</h1>
+              <div className="panel-head-row">
+                <h1 className="panel-title">Game review</h1>
+                <ShareButton url={shareUrl} />
+              </div>
               {phase.review.opening && <p className="muted panel-opening">{phase.review.opening}</p>}
             </div>
-            <CoachCard review={phase.review} ply={ply} />
+            <CoachCard review={phase.review} ply={ply} line={line} preview={preview} onPreview={setPreview} />
             <EvalGraph
               positions={phase.review.positions}
               total={phase.review.positions.length}
@@ -277,6 +348,7 @@ function ReviewLayout({
   setFlipped,
   seek,
   controlsDisabled,
+  preview,
   children,
 }: {
   game: ParsedGame;
@@ -287,14 +359,19 @@ function ReviewLayout({
   setFlipped: (f: (v: boolean) => boolean) => void;
   seek: (p: number) => void;
   controlsDisabled?: boolean;
+  preview?: { move: LineMove; score?: Score; onExit: () => void };
   children: React.ReactNode;
 }) {
   const total = game.moves.length;
   const move = ply > 0 ? game.moves[ply - 1] : undefined;
-  const fen = move ? move.fenAfter : game.startFen;
   const r = review && ply > 0 ? review.moves[ply - 1] : undefined;
-  const showArrow = r && r.bestUci && !["best", "book", "brilliant", "great"].includes(r.classification);
-  const label = move ? `Board after ${Math.ceil(ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}` : "Starting position";
+  const showArrow = !preview && r && r.bestUci && !["best", "book", "brilliant", "great"].includes(r.classification);
+  const fen = preview ? preview.move.fen : move ? move.fenAfter : game.startFen;
+  const label = preview
+    ? `Engine line, board after ${preview.move.san}`
+    : move
+      ? `Board after ${Math.ceil(ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}`
+      : "Starting position";
 
   const top = flipped ? "w" : "b";
   const bottom = flipped ? "b" : "w";
@@ -304,17 +381,25 @@ function ReviewLayout({
       <div className="board-col">
         <PlayerStrip game={game} color={top} review={review} />
         <div className="board-wrap">
-          <EvalBar score={positions[ply]?.score} flipped={flipped} />
+          <EvalBar score={preview ? (preview.score ?? positions[ply]?.score) : positions[ply]?.score} flipped={flipped} />
           <Board
             fen={fen}
             flipped={flipped}
-            lastMove={move ? { from: move.from, to: move.to } : undefined}
-            cls={r?.classification}
+            lastMove={preview ? { from: preview.move.from, to: preview.move.to } : move ? { from: move.from, to: move.to } : undefined}
+            cls={preview ? undefined : r?.classification}
             arrow={showArrow ? { from: r.bestUci!.slice(0, 2), to: r.bestUci!.slice(2, 4) } : undefined}
             label={label}
           />
         </div>
         <PlayerStrip game={game} color={bottom} review={review} />
+        {preview && (
+          <p className="preview-note" role="status">
+            Showing the engine&apos;s line, not the game.
+            <button type="button" className="btn btn-quiet" onClick={preview.onExit}>
+              Back to the game
+            </button>
+          </p>
+        )}
         <nav className="controls" aria-label="Move navigation">
           <IconButton label="First move" disabled={controlsDisabled || ply === 0} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
           <IconButton label="Previous move" disabled={controlsDisabled || ply === 0} onClick={() => seek(ply - 1)} d="M15 6l-7 6 7 6" stroke />
@@ -328,6 +413,45 @@ function ReviewLayout({
         {children}
       </aside>
     </div>
+  );
+}
+
+/** Copies the review's address, which carries the whole game, so no server stores anything. */
+function ShareButton({ url }: { url: string | null }) {
+  const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
+  const [shownFor, setShownFor] = useState(url);
+  if (shownFor !== url) {
+    setShownFor(url);
+    setStatus("idle");
+  }
+  if (!url) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setStatus("copied");
+    } catch {
+      setStatus("manual"); // clipboard blocked: show the link to copy by hand
+    }
+  };
+  return (
+    <>
+      <button type="button" className="btn btn-quiet share-btn" onClick={copy} title="The link holds the game; whoever opens it gets the same review">
+        {status === "copied" ? "Link copied" : "Copy link"}
+      </button>
+      <span className="sr-only" aria-live="polite">
+        {status === "copied" ? "Review link copied to the clipboard" : ""}
+      </span>
+      {status === "manual" && (
+        <input
+          className="share-fallback"
+          readOnly
+          value={url}
+          aria-label="Review link"
+          autoFocus
+          onFocus={(e) => e.currentTarget.select()}
+        />
+      )}
+    </>
   );
 }
 

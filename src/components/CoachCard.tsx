@@ -1,3 +1,4 @@
+import { pvToLine, type LineMove } from "@/lib/pgn";
 import { formatScore } from "@/lib/score";
 import type { Classification, GameReview } from "@/lib/types";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
@@ -15,8 +16,29 @@ const PHRASE: Record<Classification, string> = {
   blunder: "is a blunder",
 };
 
+/** Moves where the engine preferred something else: show what it wanted instead. */
+const SHOW_LINE = new Set<Classification>(["excellent", "good", "inaccuracy", "mistake", "miss", "blunder"]);
+
+/** The engine's line from the position before this move, when the move wasn't its choice. */
+export function bestLineFor(review: GameReview, ply: number): LineMove[] {
+  if (ply === 0) return [];
+  const r = review.moves[ply - 1];
+  const pv = review.positions[ply - 1]?.lines[0]?.pv;
+  if (!r || !pv || !SHOW_LINE.has(r.classification)) return [];
+  return pvToLine(review.game.moves[ply - 1].fenBefore, pv, 8);
+}
+
+interface Props {
+  review: GameReview;
+  ply: number;
+  line: LineMove[];
+  preview: number | null; // index into line being shown on the board
+  onPreview: (index: number | null) => void;
+}
+
 /** What happened on the current move, in one heading and one or two sentences. */
-export function CoachCard({ review, ply }: { review: GameReview; ply: number }) {
+export function CoachCard({ review, ply, line, preview, onPreview }: Props) {
+  // "Back to the game" lives under the board, next to what it changes.
   if (ply === 0) {
     return (
       <section className="coach" aria-live="polite">
@@ -36,6 +58,7 @@ export function CoachCard({ review, ply }: { review: GameReview; ply: number }) 
   const r = review.moves[ply - 1];
   const meta = CLASS_META[r.classification];
   const score = review.positions[ply].score;
+  const lineScore = review.positions[ply - 1]?.lines[0]?.score;
 
   return (
     <section className="coach" aria-live="polite" style={{ "--tone": meta.color } as React.CSSProperties}>
@@ -49,6 +72,30 @@ export function CoachCard({ review, ply }: { review: GameReview; ply: number }) 
         </span>
       </div>
       <p className="coach-text">{r.explanation}</p>
+
+      {line.length > 0 && (
+        <div className="line">
+          <div className="line-head">
+            <span className="line-title">Best line</span>
+            {lineScore && <span className="line-score">{formatScore(lineScore)}</span>}
+          </div>
+          <ol className="line-moves" aria-label="Engine's best line. Select a move to show it on the board.">
+            {line.map((m, i) => (
+              <li key={i}>
+                {m.label && <span className="line-num">{m.label}</span>}
+                <button
+                  type="button"
+                  className="line-move"
+                  aria-current={preview === i ? "true" : undefined}
+                  onClick={() => onPreview(i)}
+                >
+                  {m.san}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </section>
   );
 }
