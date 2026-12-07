@@ -66,7 +66,8 @@ export function reviewGame(game: ParsedGame, positions: PositionEval[], depth: n
   return { game, positions, moves, accuracy: gameAccuracy(game, positions, moves), opening, depth };
 }
 
-function baseClass(loss: number, playedBest: boolean): Classification {
+/** Grade from win chance lost (0 to 100 points). Also grades moves tried on the board. */
+export function baseClass(loss: number, playedBest: boolean): Classification {
   if (playedBest) return "best";
   if (loss < EXCELLENT) return "excellent";
   if (loss < GOOD) return "good";

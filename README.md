@@ -6,6 +6,13 @@ each player's accuracy, an evaluation bar and graph, and the engine's better mov
 When a move wasn't the engine's choice, the coach card lists the engine's best line; select any move in it
 to play the line out on the board.
 
+**Try your own moves.** On any move of the review, drag a piece (or click a piece, then a square; or Tab
+to the board and use the arrow keys and Enter) to play something else. A separate engine evaluates each
+position live, deepening to depth 20, and your move gets a grade against the review's evaluation:
+Best, Excellent, Good, Inaccuracy, Mistake or Blunder (Brilliant, Great and Miss are only given to game
+moves). The engine's reply line is shown, and any move in it can be played. ← and → step through your
+moves, Esc goes back to the game. Playing the move that was actually played just steps the game forward.
+
 Stockfish 19 (lite, single-threaded WebAssembly) runs in the visitor's browser, so the server does no engine work.
 Several engines run side by side, one per spare CPU core (up to 6 on desktops, 3 on phones, 2 on devices with
 4 GB of memory or less). Positions are handed out in fixed blocks and each engine clears its memory before a block,

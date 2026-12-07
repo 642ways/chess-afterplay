@@ -3,7 +3,7 @@ import { formatScore } from "@/lib/score";
 import type { Classification, GameReview } from "@/lib/types";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 
-const PHRASE: Record<Classification, string> = {
+export const PHRASE: Record<Classification, string> = {
   brilliant: "is brilliant",
   great: "is a great move",
   best: "is best",
@@ -48,7 +48,8 @@ export function CoachCard({ review, ply, line, preview, onPreview }: Props) {
         <p className="coach-text">
           {review.opening ? `Opening: ${review.opening}. ` : ""}
           Step through the moves with the arrow keys or the buttons under the board. The green arrow shows the
-          engine&apos;s choice whenever a different move was played.
+          engine&apos;s choice whenever a different move was played. To try your own idea, drag a piece on any
+          move; the engine evaluates it as you play.
         </p>
       </section>
     );

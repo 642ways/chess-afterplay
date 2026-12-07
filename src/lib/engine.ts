@@ -57,8 +57,14 @@ export class Engine {
     await this.waitFor("readyok");
   }
 
-  /** Search one position. Scores come back from White's point of view. */
-  async analyze(fen: string, opts: { depth: number; multiPv: number; maxMs: number }): Promise<EngineLine[]> {
+  /**
+   * Search one position. Scores come back from White's point of view.
+   * onUpdate, if given, gets the lines so far each time the search reports (for live evaluation).
+   */
+  async analyze(
+    fen: string,
+    opts: { depth: number; multiPv: number; maxMs: number; onUpdate?: (lines: EngineLine[]) => void },
+  ): Promise<EngineLine[]> {
     await this.ready;
     if (this.dead) throw new Error("Engine stopped.");
     if (opts.multiPv !== this.multiPv) {
@@ -67,12 +73,16 @@ export class Engine {
     }
     const blackToMove = fen.split(" ")[1] === "b";
     const lines = new Map<number, EngineLine>();
+    const sorted = () => [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l);
 
     const done = new Promise<void>((resolve) => {
       const l: Listener = (line) => {
         if (line.startsWith("info ") && line.includes(" pv ")) {
           const parsed = parseInfo(line, blackToMove);
-          if (parsed) lines.set(parsed.multipv, parsed.line);
+          if (parsed) {
+            lines.set(parsed.multipv, parsed.line);
+            opts.onUpdate?.(sorted());
+          }
         } else if (line.startsWith("bestmove")) {
           this.listeners.delete(l);
           resolve();
@@ -84,7 +94,12 @@ export class Engine {
     this.send(`position fen ${fen}`);
     this.send(`go depth ${opts.depth} movetime ${opts.maxMs}`);
     await done;
-    return [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, l]) => l);
+    return sorted();
+  }
+
+  /** End the current search early; its analyze() call resolves with what it has. */
+  stop() {
+    this.send("stop");
   }
 
   terminate() {

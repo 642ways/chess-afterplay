@@ -653,17 +653,123 @@ a {
   background: var(--board-dark);
 }
 
-.board > .sq:nth-child(1) {
+/* Rows exist for screen readers (grid > row > gridcell); they don't take part in the layout. */
+.board-row {
+  display: contents;
+}
+
+.sq-tl {
   border-top-left-radius: var(--radius-sm);
 }
-.board > .sq:nth-child(8) {
+.sq-tr {
   border-top-right-radius: var(--radius-sm);
 }
-.board > .sq:nth-child(57) {
+.sq-bl {
   border-bottom-left-radius: var(--radius-sm);
 }
-.board > .sq:nth-child(64) {
+.sq-br {
   border-bottom-right-radius: var(--radius-sm);
+}
+
+/* Playable board: no page scrolling while a finger drags a piece. */
+.board-live {
+  touch-action: none;
+}
+
+.board-live .sq-own {
+  cursor: grab;
+}
+
+.board-live .sq:focus-visible {
+  outline: 3px solid var(--focus, #6aa5ff);
+  outline-offset: -3px;
+  z-index: 4;
+}
+
+.sq-sel {
+  position: absolute;
+  inset: 0;
+  background: var(--hl);
+  opacity: 0.8;
+}
+
+/* Legal moves of the picked-up piece: a dot on an empty square, a ring around a capture. */
+.sq-dot,
+.sq-ring {
+  position: absolute;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.sq-dot {
+  inset: 36%;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.sq-ring {
+  inset: 4%;
+  border-radius: 50%;
+  border: max(3px, calc(var(--board) / 90)) solid rgba(0, 0, 0, 0.22);
+}
+
+.piece-lifted {
+  opacity: 0.35;
+}
+
+.drag-ghost {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 12.5%;
+  height: 12.5%;
+  z-index: 6;
+  pointer-events: none;
+  cursor: grabbing;
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
+}
+
+.drag-ghost svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.promo-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  background: rgba(0, 0, 0, 0.35);
+  border-radius: var(--radius-sm);
+}
+
+.promo {
+  position: absolute;
+  width: 12.5%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+
+.promo-btn {
+  aspect-ratio: 1;
+  border: 0;
+  padding: 4%;
+  background: transparent;
+}
+
+.promo-btn:hover,
+.promo-btn:focus-visible {
+  background: var(--surface-3);
+}
+
+.promo-btn svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .sq-hl {
@@ -1001,6 +1107,7 @@ a {
 
 .preview-note .btn-quiet {
   margin-left: auto;
+  white-space: nowrap;
   color: var(--label);
 }
 

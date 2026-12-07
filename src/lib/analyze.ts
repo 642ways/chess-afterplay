@@ -89,7 +89,8 @@ async function evaluate(fen: string, engine: Engine, depth: number, maxMs: numbe
   return { fen, lines, score };
 }
 
-function terminalScore(fen: string): Score | null {
+/** The result when the game is over on the board (mate, stalemate, bare kings), else null. */
+export function terminalScore(fen: string): Score | null {
   const c = new Chess(fen);
   if (c.isCheckmate()) return { kind: "over", result: c.turn() === "w" ? "0-1" : "1-0" };
   if (c.isStalemate() || c.isInsufficientMaterial()) return { kind: "over", result: "1/2-1/2" };

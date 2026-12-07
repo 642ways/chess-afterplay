@@ -1,15 +1,19 @@
 "use client";
 
+import { Chess } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGame, DEPTHS, engineCount, type DepthPreset } from "@/lib/analyze";
-import { reviewGame } from "@/lib/classify";
+import { baseClass, reviewGame } from "@/lib/classify";
 import { Engine } from "@/lib/engine";
+import { knownEval, useLiveEval } from "@/lib/live-eval";
 import { loadOpenings } from "@/lib/openings";
-import { parsePgn, PgnError, type LineMove } from "@/lib/pgn";
+import { parsePgn, PgnError, uciToSan } from "@/lib/pgn";
+import { winFor } from "@/lib/score";
 import { decodeShare, encodeShare, sharePgn } from "@/lib/share";
 import type { Classification, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { Board } from "./Board";
 import { bestLineFor, CoachCard } from "./CoachCard";
+import { ExploreCard, type Exploration, type TryGrade, type TryMove } from "./ExploreCard";
 import { EvalBar } from "./EvalBar";
 import { EvalGraph } from "./EvalGraph";
 import { ImportPanel } from "./ImportPanel";
@@ -27,6 +31,25 @@ function clearHash() {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
 }
 
+/** What the board shows instead of the game position: the engine's line, or moves you are trying. */
+interface BoardView {
+  fen: string;
+  lastMove?: { from: string; to: string };
+  cls?: Classification;
+  arrow?: { from: string; to: string };
+  score?: Score;
+  label: string;
+  note: string;
+  onExit: () => void;
+}
+
+interface Nav {
+  prev: () => void;
+  next: () => void;
+  canPrev: boolean;
+  canNext: boolean;
+}
+
 type Phase =
   | { kind: "import"; error?: string }
   | { kind: "analyzing"; game: ParsedGame; positions: (PositionEval | undefined)[]; done: number; engines: number }
@@ -41,6 +64,8 @@ export function ReviewApp() {
   // Which move of the engine's best line the board shows, tied to the ply it belongs to,
   // so stepping to another move drops it without an effect.
   const [previewAt, setPreviewAt] = useState<{ ply: number; index: number } | null>(null);
+  // Moves you try on the board, branching from one game move (dropped when you step to another).
+  const [explore, setExplore] = useState<Exploration | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -177,6 +202,7 @@ export function ReviewApp() {
     (p: number) => {
       setPly(Math.max(0, Math.min(total, p)));
       setPreviewAt(null);
+      setExplore(null);
       setTab("moves");
     },
     [total],
@@ -187,17 +213,117 @@ export function ReviewApp() {
   const preview = previewAt && previewAt.ply === ply && previewAt.index < line.length ? previewAt.index : null;
   const setPreview = useCallback((index: number | null) => setPreviewAt(index === null ? null : { ply, index }), [ply]);
 
-  // Keyboard: arrows step (through the engine line while it is shown), Home/End jump, F flips, Escape leaves the line.
+  // ---- Trying your own moves ----
+  const exploring = review && explore && explore.ply === ply ? explore : null;
+  const exploreFen = exploring ? (exploring.index > 0 ? exploring.moves[exploring.index - 1].fen : exploring.baseFen) : null;
+  const { result: live, failed: liveFailed } = useLiveEval(exploreFen);
+
+  const gameFen = review ? (ply > 0 ? review.game.moves[ply - 1].fenAfter : review.game.startFen) : "";
+  const boardFen = exploreFen ?? (preview !== null ? line[preview].fen : gameFen);
+
+  // The evaluation before the move on show: the review's for the first tried move, live results after that.
+  const beforeEval = useMemo(() => {
+    if (!exploring || exploring.index === 0) return null;
+    if (exploring.index === 1) return exploring.baseEval;
+    const k = knownEval(exploring.moves[exploring.index - 2].fen);
+    return k ? { score: k.score, best: k.pv[0] } : null;
+  }, [exploring, live]); // eslint-disable-line react-hooks/exhaustive-deps -- live: a finished search can fill in knownEval
+
+  const tryGrade = useMemo((): TryGrade | null => {
+    if (!exploring || exploring.index === 0 || !beforeEval || !live) return null;
+    const m = exploring.moves[exploring.index - 1];
+    const playedBest = beforeEval.best === m.uci;
+    if (!playedBest && !live.done && live.depth < 12) return null; // too shallow to judge yet
+    const loss = Math.max(0, winFor(beforeEval.score, m.color) - winFor(live.score, m.color));
+    const fenBefore = exploring.index === 1 ? exploring.baseFen : exploring.moves[exploring.index - 2].fen;
+    return {
+      cls: baseClass(loss, playedBest),
+      bestSan: !playedBest && beforeEval.best ? uciToSan(fenBefore, beforeEval.best) : undefined,
+    };
+  }, [exploring, beforeEval, live]);
+
+  const exitView = useCallback(() => {
+    setExplore(null);
+    setPreviewAt(null);
+  }, []);
+
+  /** Adds moves (UCI) to the branch at the position shown, starting one if needed. */
+  const playMoves = useCallback(
+    (ucis: string[]) => {
+      if (!review) return;
+      const c = new Chess(boardFen);
+      const played: TryMove[] = [];
+      for (const uci of ucis) {
+        try {
+          const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+          played.push({ san: m.san, uci: m.lan, from: m.from, to: m.to, fen: c.fen(), color: m.color });
+        } catch {
+          break;
+        }
+      }
+      if (!played.length) return;
+
+      // Playing the move that was played in the game just steps the game forward.
+      if (!exploring && preview === null && played.length === 1 && review.game.moves[ply]?.uci === played[0].uci) {
+        seek(ply + 1);
+        return;
+      }
+      if (exploring) {
+        const kept = exploring.moves.slice(0, exploring.index);
+        const rest = exploring.moves.slice(exploring.index);
+        // Replaying the moves already there keeps the rest of the branch.
+        const same = played.every((m, i) => rest[i]?.uci === m.uci);
+        const moves = same ? exploring.moves : [...kept, ...played];
+        setExplore({ ...exploring, moves, index: kept.length + played.length });
+        return;
+      }
+      const pos = review.positions[ply];
+      const lineTop = review.positions[ply - 1]?.lines[0];
+      const baseEval =
+        preview !== null && lineTop
+          ? { score: lineTop.score, best: lineTop.pv[preview + 1] }
+          : { score: pos.score, best: pos.lines[0]?.pv[0] };
+      setExplore({ ply, baseFen: boardFen, baseEval, moves: played, index: played.length });
+      setPreviewAt(null);
+    },
+    [review, boardFen, exploring, preview, ply, seek],
+  );
+
+  const onBoardMove = useCallback(
+    (from: string, to: string, promotion?: string) => playMoves([from + to + (promotion ?? "")]),
+    [playMoves],
+  );
+
+  // ---- Stepping: through your moves, else the engine line, else the game ----
+  const nav: Nav = {
+    prev: () => {
+      if (exploring) setExplore(exploring.index > 0 ? { ...exploring, index: exploring.index - 1 } : null);
+      else if (preview !== null) setPreview(preview > 0 ? preview - 1 : null);
+      else seek(ply - 1);
+    },
+    next: () => {
+      if (exploring) {
+        if (exploring.index < exploring.moves.length) setExplore({ ...exploring, index: exploring.index + 1 });
+      } else if (preview !== null) setPreview(Math.min(preview + 1, line.length - 1));
+      else seek(ply + 1);
+    },
+    canPrev: !!exploring || preview !== null || ply > 0,
+    canNext: exploring ? exploring.index < exploring.moves.length : preview !== null ? preview < line.length - 1 : ply < total,
+  };
+  const navRef = useRef(nav);
+  useEffect(() => {
+    navRef.current = nav;
+  });
+
+  // Keyboard: arrows step, Home/End jump, F flips, Escape goes back to the game.
   useEffect(() => {
     if (phase.kind !== "review") return;
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest("input, textarea, select");
+      const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [role=dialog]");
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (preview !== null && e.key === "ArrowRight") setPreview(Math.min(preview + 1, line.length - 1));
-      else if (preview !== null && e.key === "ArrowLeft") setPreview(preview > 0 ? preview - 1 : null);
-      else if (preview !== null && e.key === "Escape") setPreview(null);
-      else if (e.key === "ArrowRight") seek(ply + 1);
-      else if (e.key === "ArrowLeft") seek(ply - 1);
+      if (e.key === "ArrowRight") navRef.current.next();
+      else if (e.key === "ArrowLeft") navRef.current.prev();
+      else if (e.key === "Escape") exitView();
       else if (e.key === "Home") seek(0);
       else if (e.key === "End") seek(total);
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
@@ -206,7 +332,33 @@ export function ReviewApp() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phase.kind, ply, total, seek, preview, line.length, setPreview]);
+  }, [phase.kind, total, seek, exitView]);
+
+  let view: BoardView | undefined;
+  if (exploring) {
+    const last = exploring.index > 0 ? exploring.moves[exploring.index - 1] : undefined;
+    const best = live?.pv[0];
+    view = {
+      fen: boardFen,
+      lastMove: last && { from: last.from, to: last.to },
+      cls: tryGrade?.cls,
+      arrow: best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined,
+      score: live?.score ?? (exploring.index === 0 ? exploring.baseEval.score : beforeEval?.score),
+      label: last ? `Your line, board after ${last.san}` : "Your line, starting position",
+      note: "Trying your own moves, not the game.",
+      onExit: exitView,
+    };
+  } else if (preview !== null && review) {
+    const m = line[preview];
+    view = {
+      fen: m.fen,
+      lastMove: { from: m.from, to: m.to },
+      score: review.positions[ply - 1]?.lines[0]?.score ?? review.positions[ply]?.score,
+      label: `Engine line, board after ${m.san}`,
+      note: "Showing the engine's line, not the game.",
+      onExit: exitView,
+    };
+  }
 
   return (
     <div className="app">
@@ -277,11 +429,9 @@ export function ReviewApp() {
             flipped={flipped}
             setFlipped={setFlipped}
             seek={seek}
-            preview={
-              preview !== null
-                ? { move: line[preview], score: phase.review.positions[ply - 1]?.lines[0]?.score, onExit: () => setPreview(null) }
-                : undefined
-            }
+            view={view}
+            nav={nav}
+            onMove={onBoardMove}
           >
             <div className="panel-head">
               <div className="panel-head-row">
@@ -290,7 +440,18 @@ export function ReviewApp() {
               </div>
               {phase.review.opening && <p className="muted panel-opening">{phase.review.opening}</p>}
             </div>
-            <CoachCard review={phase.review} ply={ply} line={line} preview={preview} onPreview={setPreview} />
+            {exploring ? (
+              <ExploreCard
+                explore={exploring}
+                live={live}
+                failed={liveFailed}
+                grade={tryGrade}
+                onJump={(index) => setExplore({ ...exploring, index })}
+                onPlayLine={playMoves}
+              />
+            ) : (
+              <CoachCard review={phase.review} ply={ply} line={line} preview={preview} onPreview={setPreview} />
+            )}
             <EvalGraph
               positions={phase.review.positions}
               total={phase.review.positions.length}
@@ -354,7 +515,9 @@ function ReviewLayout({
   setFlipped,
   seek,
   controlsDisabled,
-  preview,
+  view,
+  nav,
+  onMove,
   children,
 }: {
   game: ParsedGame;
@@ -365,19 +528,28 @@ function ReviewLayout({
   setFlipped: (f: (v: boolean) => boolean) => void;
   seek: (p: number) => void;
   controlsDisabled?: boolean;
-  preview?: { move: LineMove; score?: Score; onExit: () => void };
+  view?: BoardView;
+  nav?: Nav;
+  onMove?: (from: string, to: string, promotion?: string) => void;
   children: React.ReactNode;
 }) {
   const total = game.moves.length;
   const move = ply > 0 ? game.moves[ply - 1] : undefined;
   const r = review && ply > 0 ? review.moves[ply - 1] : undefined;
-  const showArrow = !preview && r && r.bestUci && !["best", "book", "brilliant", "great"].includes(r.classification);
-  const fen = preview ? preview.move.fen : move ? move.fenAfter : game.startFen;
-  const label = preview
-    ? `Engine line, board after ${preview.move.san}`
-    : move
-      ? `Board after ${Math.ceil(ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}`
-      : "Starting position";
+  const showArrow = r && r.bestUci && !["best", "book", "brilliant", "great"].includes(r.classification);
+  const gameView: Omit<BoardView, "note" | "onExit"> = {
+    fen: move ? move.fenAfter : game.startFen,
+    lastMove: move ? { from: move.from, to: move.to } : undefined,
+    cls: r?.classification,
+    arrow: showArrow ? { from: r.bestUci!.slice(0, 2), to: r.bestUci!.slice(2, 4) } : undefined,
+    score: positions[ply]?.score,
+    label: move ? `Board after ${Math.ceil(ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}` : "Starting position",
+  };
+  const shown = view ?? gameView;
+  const prev = nav?.prev ?? (() => seek(ply - 1));
+  const next = nav?.next ?? (() => seek(ply + 1));
+  const canPrev = nav ? nav.canPrev : ply > 0;
+  const canNext = nav ? nav.canNext : ply < total;
 
   const top = flipped ? "w" : "b";
   const bottom = flipped ? "b" : "w";
@@ -387,33 +559,36 @@ function ReviewLayout({
       <div className="board-col">
         <PlayerStrip game={game} color={top} review={review} />
         <div className="board-wrap">
-          <EvalBar score={preview ? (preview.score ?? positions[ply]?.score) : positions[ply]?.score} flipped={flipped} />
+          <EvalBar score={shown.score} flipped={flipped} />
           <Board
-            fen={fen}
+            fen={shown.fen}
             flipped={flipped}
-            lastMove={preview ? { from: preview.move.from, to: preview.move.to } : move ? { from: move.from, to: move.to } : undefined}
-            cls={preview ? undefined : r?.classification}
-            arrow={showArrow ? { from: r.bestUci!.slice(0, 2), to: r.bestUci!.slice(2, 4) } : undefined}
-            label={label}
+            lastMove={shown.lastMove}
+            cls={shown.cls}
+            arrow={shown.arrow}
+            label={shown.label}
+            onMove={onMove}
           />
         </div>
         <PlayerStrip game={game} color={bottom} review={review} />
-        {preview && (
+        {view && (
           <p className="preview-note" role="status">
-            Showing the engine&apos;s line, not the game.
-            <button type="button" className="btn btn-quiet" onClick={preview.onExit}>
+            {view.note}
+            <button type="button" className="btn btn-quiet" onClick={view.onExit}>
               Back to the game
             </button>
           </p>
         )}
         <nav className="controls" aria-label="Move navigation">
-          <IconButton label="First move" disabled={controlsDisabled || ply === 0} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
-          <IconButton label="Previous move" disabled={controlsDisabled || ply === 0} onClick={() => seek(ply - 1)} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={controlsDisabled || ply === total} onClick={() => seek(ply + 1)} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Last move" disabled={controlsDisabled || ply === total} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
+          <IconButton label="First move" disabled={controlsDisabled || (ply === 0 && !view)} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
+          <IconButton label="Previous move" disabled={controlsDisabled || !canPrev} onClick={prev} d="M15 6l-7 6 7 6" stroke />
+          <IconButton label="Next move" disabled={controlsDisabled || !canNext} onClick={next} d="M9 6l7 6-7 6" stroke />
+          <IconButton label="Last move" disabled={controlsDisabled || (ply === total && !view)} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
           <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
         </nav>
-        {!controlsDisabled && <p className="fineprint kbd-hint">Keys: ← → to step, Home and End to jump, F to flip.</p>}
+        {!controlsDisabled && (
+          <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, Esc to go back to the game.</p>
+        )}
       </div>
       <aside className="panel" aria-label="Review">
         {children}
