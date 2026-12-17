@@ -11,11 +11,11 @@ import { parsePgn, PgnError, uciToSan } from "@/lib/pgn";
 import { winFor } from "@/lib/score";
 import { judgeAttempt, retryPlies, type Outcome } from "@/lib/retry";
 import { colorName } from "@/lib/score";
-import { START_FEN } from "@/lib/position";
+import { checkPosition, START_FEN } from "@/lib/position";
 import { decodeShare, encodeShare, sharePgn } from "@/lib/share";
 import { unpackGame } from "@/lib/share-codec";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
-import { AnalysisBoard, type BoardStart } from "./AnalysisBoard";
+import { AnalysisBoard, BOARD_PATH, boardUrl, type BoardStart } from "./AnalysisBoard";
 import { Board } from "./Board";
 import { bestLineFor, CoachCard } from "./CoachCard";
 import { ExploreCard, type Exploration, type TryGrade, type TryMove } from "./ExploreCard";
@@ -36,6 +36,23 @@ function presetOf(depth: number): DepthPreset {
 
 function clearHash() {
   if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+}
+
+const onBoardPath = () => location.pathname.replace(/\/$/, "") === BOARD_PATH;
+
+/** Leaving the analysis board: a new history entry, so Back returns to it. */
+function leaveBoardPath() {
+  if (onBoardPath()) history.pushState(null, "", "/");
+}
+
+function readSaved(): GameReview | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as GameReview) : null;
+  } catch {
+    localStorage.removeItem(STORAGE_KEY);
+    return null;
+  }
 }
 
 /** What the board shows instead of the game position: the engine's line, or moves you are trying. */
@@ -65,8 +82,11 @@ type Phase =
   // The analysis board; "from" is the review it was opened from, to go back to.
   | { kind: "board"; id: number; start: BoardStart; from?: { review: GameReview; ply: number } };
 
-export function ReviewApp() {
-  const [phase, setPhase] = useState<Phase>({ kind: "import" });
+const START_BOARD: BoardStart = { fen: START_FEN, sans: [], index: 0 };
+
+/** The whole app. On /analysis it starts on the analysis board (the address then says which position). */
+export function ReviewApp({ board = false }: { board?: boolean }) {
+  const [phase, setPhase] = useState<Phase>(board ? { kind: "board", id: 0, start: START_BOARD } : { kind: "import" });
   const [ply, setPly] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [tab, setTab] = useState<"summary" | "moves">("summary");
@@ -91,6 +111,7 @@ export function ReviewApp() {
   useEffect(() => stopEngine, [stopEngine]);
 
   const openReview = useCallback((review: GameReview, atPly = 0) => {
+    leaveBoardPath();
     window.scrollTo(0, 0);
     setPhase({ kind: "review", review });
     setPly(atPly);
@@ -127,6 +148,7 @@ export function ReviewApp() {
         setPhase({ kind: "import", error: e instanceof PgnError ? e.message : "This PGN could not be read." });
         return;
       }
+      leaveBoardPath();
       stopEngine();
       const abort = new AbortController();
       abortRef.current = abort;
@@ -168,8 +190,12 @@ export function ReviewApp() {
     [openReview, stopEngine],
   );
 
+  /** push: a new history entry (opened from the app); otherwise the address already asked for it. */
   const openBoard = useCallback(
-    (start: BoardStart, from?: { review: GameReview; ply: number }) => {
+    (start: BoardStart, from?: { review: GameReview; ply: number }, push = true) => {
+      const url = boardUrl(start.fen, start.sans);
+      if (push) history.pushState(null, "", url);
+      else history.replaceState(null, "", url);
       stopEngine();
       window.scrollTo(0, 0);
       setShareUrl(null);
@@ -180,36 +206,56 @@ export function ReviewApp() {
 
   const cancel = () => {
     stopEngine();
-    clearHash();
+    if (onBoardPath()) leaveBoardPath();
+    else clearHash();
     setShareUrl(null);
     setPhase({ kind: "import" });
   };
 
-  // On load: open a shared link (#g=...), or offer the last finished review.
+  // On load, and on Back and Forward: show what the address asks for.
+  //   /analysis[#code] or /analysis?fen=...  the analysis board
+  //   /#m... (or the older #g=...)             a review link
+  //   /#b...                                   an older board link, moved to /analysis
   useEffect(() => {
-    let last: GameReview | null = null;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) last = JSON.parse(raw) as GameReview;
-    } catch {
-      localStorage.removeItem(STORAGE_KEY);
-    }
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage once on mount
-    setSaved(last);
+    setSaved(readSaved());
 
-    const openLink = async () => {
-      if (location.hash.startsWith("#b")) {
-        // An analysis board: a position and moves, no review.
-        try {
-          const g = unpackGame(location.hash.slice(2));
-          openBoard({ fen: g.startFen ?? START_FEN, sans: g.sans, index: g.sans.length });
-        } catch {
-          clearHash();
-          setPhase({ kind: "import", error: "This board link is incomplete or damaged. Ask for the link again." });
+    const route = async (initial: boolean) => {
+      if (location.hash.startsWith("#b") && !onBoardPath()) {
+        history.replaceState(null, "", `${BOARD_PATH}#${location.hash.slice(2)}`);
+      }
+      if (onBoardPath()) {
+        const fen = new URLSearchParams(location.search).get("fen");
+        const code = location.hash.slice(1);
+        if (fen) {
+          // Readable links: /analysis?fen=... (spaces may be written as _ or +).
+          const r = checkPosition(fen.replace(/_/g, " "));
+          if (r.ok) openBoard({ fen: r.fen, sans: [], index: 0 }, undefined, false);
+          else {
+            history.replaceState(null, "", "/");
+            setPhase({ kind: "import", error: `That position can't be analyzed: ${r.error}` });
+          }
+        } else if (code) {
+          try {
+            const g = unpackGame(code);
+            openBoard({ fen: g.startFen ?? START_FEN, sans: g.sans, index: g.sans.length }, undefined, false);
+          } catch {
+            history.replaceState(null, "", "/");
+            setPhase({ kind: "import", error: "This board link is incomplete or damaged. Ask for the link again." });
+          }
+        } else if (!initial) {
+          openBoard(START_BOARD, undefined, false);
         }
         return;
       }
-      if (!/^#(m|g=)/.test(location.hash)) return;
+      if (!/^#(m|g=)/.test(location.hash)) {
+        if (!initial) {
+          stopEngine();
+          setPhase({ kind: "import" });
+        }
+        return;
+      }
+      const last = readSaved();
       const shared = await decodeShare(location.hash);
       if (!shared) {
         stopEngine();
@@ -224,12 +270,17 @@ export function ReviewApp() {
         void start(shared.pgn, shared.preset);
       }
     };
-    void openLink();
-    // A link pasted into the address bar of an open tab changes only the hash.
-    const onHash = () => void openLink();
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    void route(true);
+    // Back, Forward, and a link pasted into the address bar of an open tab.
+    const onPop = () => void route(false);
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
   }, [openSaved, start, stopEngine, openBoard]);
+
+  // The tab title follows the screen.
+  useEffect(() => {
+    document.title = phase.kind === "board" ? "Afterplay: analysis board" : "Afterplay: chess game review";
+  }, [phase.kind]);
 
   const total = phase.kind === "review" ? phase.review.game.moves.length : phase.kind === "analyzing" ? phase.game.moves.length : 0;
 
@@ -517,7 +568,7 @@ export function ReviewApp() {
         {phase.kind === "import" && (
           <ImportPanel
             onAnalyze={start}
-            onBoard={() => openBoard({ fen: START_FEN, sans: [], index: 0 })}
+            onBoard={() => openBoard(START_BOARD)}
             error={phase.error}
             resume={
               saved

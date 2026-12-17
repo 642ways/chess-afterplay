@@ -43,15 +43,19 @@ npm run dev      # http://localhost:3000
 
 ## Analysis board
 
-Open it from the start screen, or with **Analysis board** in a review (it opens at the move shown, including
-moves you were trying). Play moves for both sides and Stockfish shows its best one to three lines, searching to
-depth 24 or for 30 seconds per position. The engine switch turns it off to save battery.
+It lives at `/analysis`. Open it from the start screen, or with **Analysis board** in a review (it opens at
+the move shown, including moves you were trying); the browser's Back button returns. Play moves for both sides and Stockfish shows its best one to three lines, searching to
+depth 24 or for 30 seconds per position. While it searches, the panel says **Analyzing** with the depth reached
+and a progress bar; it says **Done** when the search ends. The engine switch turns it off to save battery.
 
 - **Paste a FEN** in the box under the moves and press Load. Missing trailing parts are filled in.
 - **Set up a position** with the piece editor: choose a piece, select squares, set the side to move and castling.
 - **Review these moves** sends the line to a full review, graded like a game.
-- The address bar holds the position and moves (`#b…`, the same compact format as review links), so
-  **Copy link** shares the board as it is.
+- The address bar holds the board: `/analysis` alone is the starting position; with moves or a set-up position
+  they are packed after the `#` (the same compact format as review links), so **Copy link** shares the board as
+  it is. The part after `#` never reaches the server, so nothing is stored anywhere.
+- **Readable links** also work: `/analysis?fen=<FEN>`, with spaces written as `_` (or `%20`). Older `/#b…` links
+  are moved to `/analysis#…`.
 
 Positions are checked before the engine sees them (`src/lib/position.ts`): one king each, no pawns on the
 first or last rank, at most 16 pieces and 8 pawns a side, and the side that just moved not in check. Stockfish can

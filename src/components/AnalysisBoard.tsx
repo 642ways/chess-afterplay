@@ -30,8 +30,25 @@ interface Line {
 }
 
 /** Deeper than trying moves in a review: here the engine is the point. */
-const DEEP = (multiPv: number): LiveOptions => ({ multiPv, depth: 24, maxMs: 30000 });
+const TARGET_DEPTH = 24;
+const DEEP = (multiPv: number): LiveOptions => ({ multiPv, depth: TARGET_DEPTH, maxMs: 30000 });
 const LINES_KEY = "afterplay:board-lines";
+
+export const BOARD_PATH = "/analysis";
+
+/**
+ * The board's address: /analysis, plus the position and moves packed after the # when
+ * there is anything to keep (the same compact format as review links). The part after
+ * the # never reaches the server, so no database is needed.
+ */
+export function boardUrl(fen: string, sans: string[]): string {
+  if (fen === START_FEN && sans.length === 0) return BOARD_PATH;
+  try {
+    return `${BOARD_PATH}#${packGame({ level: 0, result: "*", startFen: fen === START_FEN ? undefined : fen, sans })}`;
+  } catch {
+    return BOARD_PATH; // too long to share; the board still works
+  }
+}
 
 function replay(fen: string, sans: string[]): TryMove[] {
   const c = new Chess(fen);
@@ -76,15 +93,15 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
     loadOpenings().then(() => setBookReady(true), () => undefined);
   }, []);
 
-  // The address bar always holds the board, so the page is its own share link.
+  // The address bar always holds the board, so the page is its own share link. Whoever
+  // opened the board has already put its starting state there; this follows the changes.
   const sans = line.moves.map((m) => m.san).join(" ");
+  const opened = useRef<string | null>(`${start.fen}|${start.sans.join(" ")}`);
   useEffect(() => {
-    try {
-      const code = packGame({ level: 0, result: "*", startFen: line.startFen === START_FEN ? undefined : line.startFen, sans: sans ? sans.split(" ") : [] });
-      history.replaceState(null, "", `${location.pathname}${location.search}#b${code}`);
-    } catch {
-      // Too long to share; the board still works.
-    }
+    const now = `${line.startFen}|${sans}`;
+    if (now === opened.current) return;
+    opened.current = null;
+    history.replaceState(null, "", boardUrl(line.startFen, sans ? sans.split(" ") : []));
   }, [line.startFen, sans]);
 
   // The deepest named opening along the moves shown.
@@ -316,18 +333,16 @@ function EngineCard({
   if (!on) status = "The engine is off.";
   else if (failed) status = "The engine didn't start. Reload the page to try again.";
   else if (over) status = endText(fen, over.result);
-  else if (!live) status = "Thinking…";
+  else if (!live) status = "Starting the engine…";
+
+  // While searching: how deep so far, as a share of the depth it aims for.
+  const busy = on && !failed && !over && !live?.done;
+  const depth = live && !over ? live.depth : 0;
 
   return (
     <section className="coach engine" aria-label="Engine">
       <div className="coach-head">
         <h2 className="coach-title">Engine</h2>
-        {on && live && !over && (
-          <span className="line-score" aria-live="off">
-            depth {live.depth}
-            {live.done ? "" : "…"}
-          </span>
-        )}
         <span className="engine-controls">
           <span className="segmented segmented-small engine-count" role="radiogroup" aria-label="Lines to show">
             {[1, 2, 3].map((n) => (
@@ -342,6 +357,27 @@ function EngineCard({
           </label>
         </span>
       </div>
+
+      {on && !failed && !over && (
+        <div className="engine-meta">
+          <span className={`engine-status ${busy ? "engine-status-busy" : ""}`} title={busy ? `Searching deeper, up to depth ${TARGET_DEPTH}` : "Search finished"}>
+            {busy && <span className="engine-pulse" aria-hidden="true" />}
+            <span aria-hidden="true">
+              {busy ? "Analyzing" : "Done"}
+              {depth > 0 && <span className="engine-depth">, depth {depth}</span>}
+            </span>
+          </span>
+          {busy && (
+            <div className="engine-progress" aria-hidden="true">
+              <div className="engine-progress-fill" style={{ width: `${Math.max(4, (depth / TARGET_DEPTH) * 100)}%` }} />
+            </div>
+          )}
+        </div>
+      )}
+      {/* Announced only when the state changes, not at every new depth. */}
+      <span className="sr-only" role="status">
+        {on && !failed && !over ? (busy ? "Engine analyzing" : "Engine finished") : ""}
+      </span>
 
       {status && <p className="coach-text">{status}</p>}
 
