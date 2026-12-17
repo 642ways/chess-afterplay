@@ -13,6 +13,12 @@ Best, Excellent, Good, Inaccuracy, Mistake or Blunder (Brilliant, Great and Miss
 moves). The engine's reply line is shown, and any move in it can be played. ← and → step through your
 moves, Esc goes back to the game. Playing the move that was actually played just steps the game forward.
 
+**Retry the mistakes.** From the Summary, pick a player to go back to each of their Mistakes, Blunders
+and Misses and find a better move (or use **Retry this move** on one of them). A move passes if it would
+have been graded Best, Excellent or Good; the engine's first two choices are judged at once from the review,
+anything else by the live engine. A hint marks the piece that makes the best move, and the answer can be
+shown with the engine's line. At the end you see what you found on the first try and can retry the rest.
+
 Stockfish 19 (lite, single-threaded WebAssembly) runs in the visitor's browser, so the server does no engine work.
 Several engines run side by side, one per spare CPU core (up to 6 on desktops, 3 on phones, 2 on devices with
 4 GB of memory or less). Positions are handed out in fixed blocks and each engine clears its memory before a block,

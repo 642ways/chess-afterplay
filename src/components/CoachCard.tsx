@@ -1,4 +1,5 @@
 import { pvToLine, type LineMove } from "@/lib/pgn";
+import { RETRY_CLASSES } from "@/lib/retry";
 import { formatScore } from "@/lib/score";
 import type { Classification, GameReview } from "@/lib/types";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
@@ -34,10 +35,11 @@ interface Props {
   line: LineMove[];
   preview: number | null; // index into line being shown on the board
   onPreview: (index: number | null) => void;
+  onRetry?: () => void; // offered on mistakes, blunders and misses
 }
 
 /** What happened on the current move, in one heading and one or two sentences. */
-export function CoachCard({ review, ply, line, preview, onPreview }: Props) {
+export function CoachCard({ review, ply, line, preview, onPreview, onRetry }: Props) {
   // "Back to the game" lives under the board, next to what it changes.
   if (ply === 0) {
     return (
@@ -73,6 +75,13 @@ export function CoachCard({ review, ply, line, preview, onPreview }: Props) {
         </span>
       </div>
       <p className="coach-text">{r.explanation}</p>
+      {onRetry && RETRY_CLASSES.includes(r.classification) && (
+        <div className="retry-actions">
+          <button type="button" className="btn btn-plain btn-small" onClick={onRetry}>
+            Retry this move
+          </button>
+        </div>
+      )}
 
       {line.length > 0 && (
         <div className="line">

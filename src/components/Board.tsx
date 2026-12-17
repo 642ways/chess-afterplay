@@ -17,6 +17,7 @@ interface Props {
   cls?: Classification;
   arrow?: { from: string; to: string };
   label: string;
+  hint?: string; // a square to point out (retry hints)
   /** When given, the side to move can play: drag a piece, click a piece then a square, or use the keyboard. */
   onMove?: (from: string, to: string, promotion?: string) => void;
 }
@@ -25,7 +26,7 @@ interface Props {
  * The board, drawn as a CSS grid with the best-move arrow in an SVG layer on top.
  * Read-only unless onMove is given.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, label, onMove }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
@@ -218,6 +219,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, label, onMove }: Pro
               >
                 {highlighted && <div className="sq-hl" style={tint ? { background: tint } : undefined} />}
                 {selected === sq && <div className="sq-sel" />}
+                {hint === sq && <div className="sq-hint" />}
                 {fi === 0 && <span className="coord coord-rank">{rank}</span>}
                 {ri === 7 && <span className="coord coord-file">{file}</span>}
                 {Piece && (

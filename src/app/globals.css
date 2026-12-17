@@ -1138,6 +1138,144 @@ a {
   color: var(--label);
 }
 
+/* ---------- Retry mode ---------- */
+
+.retry-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.btn-small {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.retry-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.retry-count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label-2);
+  white-space: nowrap;
+}
+
+/* One dot per position: filled by outcome, outlined while current. */
+.retry-dots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.retry-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--surface-3);
+}
+
+.retry-dot.retry-current {
+  box-shadow: 0 0 0 2px var(--label-2);
+}
+
+.retry-dot.retry-solved {
+  background: var(--c-best);
+}
+
+.retry-dot.retry-helped {
+  background: var(--c-inaccuracy);
+}
+
+.retry-dot.retry-revealed,
+.retry-dot.retry-skipped {
+  background: var(--label-3);
+}
+
+.retry-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.retry-results li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.retry-results-move {
+  font-weight: 600;
+}
+
+.retry-results-outcome.retry-solved {
+  color: var(--c-best);
+}
+
+.retry-results-outcome.retry-helped {
+  color: var(--c-inaccuracy);
+}
+
+.retry-results-outcome.retry-revealed,
+.retry-results-outcome.retry-skipped {
+  color: var(--label-3);
+}
+
+.retry-start {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.retry-start p {
+  margin: 0;
+}
+
+.retry-start-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.retry-start .btn {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.retry-start-count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 11px;
+  background: var(--well);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Retry hint: the piece that makes the best move. */
+.sq-hint {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 4px var(--c-great);
+  background: color-mix(in srgb, var(--c-great) 30%, transparent);
+  pointer-events: none;
+}
+
 /* ---------- Eval graph ---------- */
 
 .graph {

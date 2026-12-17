@@ -9,8 +9,10 @@ import { knownEval, useLiveEval } from "@/lib/live-eval";
 import { loadOpenings } from "@/lib/openings";
 import { parsePgn, PgnError, uciToSan } from "@/lib/pgn";
 import { winFor } from "@/lib/score";
+import { judgeAttempt, retryPlies, type Outcome } from "@/lib/retry";
+import { colorName } from "@/lib/score";
 import { decodeShare, encodeShare, sharePgn } from "@/lib/share";
-import type { Classification, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
+import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { Board } from "./Board";
 import { bestLineFor, CoachCard } from "./CoachCard";
 import { ExploreCard, type Exploration, type TryGrade, type TryMove } from "./ExploreCard";
@@ -18,6 +20,7 @@ import { EvalBar } from "./EvalBar";
 import { EvalGraph } from "./EvalGraph";
 import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
+import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { Summary } from "./Summary";
 
 const STORAGE_KEY = "game-review:last";
@@ -38,6 +41,7 @@ interface BoardView {
   cls?: Classification;
   arrow?: { from: string; to: string };
   score?: Score;
+  hint?: string;
   label: string;
   note: string;
   onExit: () => void;
@@ -66,6 +70,8 @@ export function ReviewApp() {
   const [previewAt, setPreviewAt] = useState<{ ply: number; index: number } | null>(null);
   // Moves you try on the board, branching from one game move (dropped when you step to another).
   const [explore, setExplore] = useState<Exploration | null>(null);
+  // Retry mode: find better moves at a player's mistakes, one position at a time.
+  const [retry, setRetry] = useState<RetryState | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -203,6 +209,7 @@ export function ReviewApp() {
       setPly(Math.max(0, Math.min(total, p)));
       setPreviewAt(null);
       setExplore(null);
+      setRetry(null);
       setTab("moves");
     },
     [total],
@@ -214,9 +221,77 @@ export function ReviewApp() {
   const setPreview = useCallback((index: number | null) => setPreviewAt(index === null ? null : { ply, index }), [ply]);
 
   // ---- Trying your own moves ----
-  const exploring = review && explore && explore.ply === ply ? explore : null;
+  const exploring = review && !retry && explore && explore.ply === ply ? explore : null;
   const exploreFen = exploring ? (exploring.index > 0 ? exploring.moves[exploring.index - 1].fen : exploring.baseFen) : null;
-  const { result: live, failed: liveFailed } = useLiveEval(exploreFen);
+
+  // ---- Retry mode ----
+  const retryPly = review && retry && retry.at < retry.queue.length ? retry.queue[retry.at] : null;
+  const retryFen = retry?.attempt && !retry.revealed ? retry.attempt.fen : null;
+
+  // One live engine serves both: the position you're trying, or your retry attempt.
+  const { result: live, failed: liveFailed } = useLiveEval(exploreFen ?? retryFen);
+
+  const verdict = useMemo(
+    () => (review && retryPly && retry?.attempt && !retry.revealed ? judgeAttempt(review, retryPly, retry.attempt.uci, live) : null),
+    [review, retryPly, retry, live],
+  );
+
+  const startRetry = useCallback(
+    (color: Color, plies?: number[]) => {
+      if (!review) return;
+      const queue = plies ?? retryPlies(review, color);
+      if (!queue.length) return;
+      setExplore(null);
+      setPreviewAt(null);
+      setFlipped(color === "b"); // the player to move at the bottom
+      setRetry({
+        color,
+        queue,
+        at: 0,
+        attempt: null,
+        tries: 0,
+        hinted: false,
+        revealed: false,
+        outcomes: [],
+        returnPly: retry?.returnPly ?? ply, // "retry the ones you missed" keeps the original place
+        returnFlipped: retry?.returnFlipped ?? flipped,
+      });
+      setPly(queue[0] - 1);
+      window.scrollTo(0, 0);
+    },
+    [review, retry, ply, flipped],
+  );
+
+  /** A move (UCI) at the retry position, as a TryMove, or null if illegal. */
+  const retryMoveFrom = (uci: string): TryMove | null => {
+    if (!review || !retryPly) return null;
+    const c = new Chess(review.game.moves[retryPly - 1].fenBefore);
+    try {
+      const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+      return { san: m.san, uci: m.lan, from: m.from, to: m.to, fen: c.fen(), color: m.color };
+    } catch {
+      return null;
+    }
+  };
+
+  const onRetryMove = (from: string, to: string, promotion?: string) => {
+    const attempt = retryMoveFrom(from + to + (promotion ?? ""));
+    if (retry && attempt) setRetry({ ...retry, attempt });
+  };
+
+  const retryNext = (outcome?: Outcome) => {
+    if (!retry) return;
+    const o: Outcome = outcome ?? (retry.revealed ? "revealed" : retry.tries === 0 && !retry.hinted ? "solved" : "helped");
+    const at = retry.at + 1;
+    setRetry({ ...retry, at, attempt: null, tries: 0, hinted: false, revealed: false, outcomes: [...retry.outcomes, o] });
+    if (at < retry.queue.length) setPly(retry.queue[at] - 1);
+  };
+
+  const retryReveal = () => {
+    const best = review && retryPly ? review.positions[retryPly - 1].lines[0]?.pv[0] : undefined;
+    const attempt = best ? retryMoveFrom(best) : null;
+    if (retry && attempt) setRetry({ ...retry, revealed: true, attempt });
+  };
 
   const gameFen = review ? (ply > 0 ? review.game.moves[ply - 1].fenAfter : review.game.startFen) : "";
   const boardFen = exploreFen ?? (preview !== null ? line[preview].fen : gameFen);
@@ -243,9 +318,15 @@ export function ReviewApp() {
   }, [exploring, beforeEval, live]);
 
   const exitView = useCallback(() => {
+    if (retry) {
+      // Back to where the review was before retrying.
+      setPly(retry.returnPly);
+      setFlipped(retry.returnFlipped);
+    }
     setExplore(null);
     setPreviewAt(null);
-  }, []);
+    setRetry(null);
+  }, [retry]);
 
   /** Adds moves (UCI) to the branch at the position shown, starting one if needed. */
   const playMoves = useCallback(
@@ -295,21 +376,23 @@ export function ReviewApp() {
   );
 
   // ---- Stepping: through your moves, else the engine line, else the game ----
-  const nav: Nav = {
-    prev: () => {
-      if (exploring) setExplore(exploring.index > 0 ? { ...exploring, index: exploring.index - 1 } : null);
-      else if (preview !== null) setPreview(preview > 0 ? preview - 1 : null);
-      else seek(ply - 1);
-    },
-    next: () => {
-      if (exploring) {
-        if (exploring.index < exploring.moves.length) setExplore({ ...exploring, index: exploring.index + 1 });
-      } else if (preview !== null) setPreview(Math.min(preview + 1, line.length - 1));
-      else seek(ply + 1);
-    },
-    canPrev: !!exploring || preview !== null || ply > 0,
-    canNext: exploring ? exploring.index < exploring.moves.length : preview !== null ? preview < line.length - 1 : ply < total,
-  };
+  const nav: Nav = retry
+    ? { prev: () => undefined, next: () => undefined, canPrev: false, canNext: false } // retry positions don't step
+    : {
+        prev: () => {
+          if (exploring) setExplore(exploring.index > 0 ? { ...exploring, index: exploring.index - 1 } : null);
+          else if (preview !== null) setPreview(preview > 0 ? preview - 1 : null);
+          else seek(ply - 1);
+        },
+        next: () => {
+          if (exploring) {
+            if (exploring.index < exploring.moves.length) setExplore({ ...exploring, index: exploring.index + 1 });
+          } else if (preview !== null) setPreview(Math.min(preview + 1, line.length - 1));
+          else seek(ply + 1);
+        },
+        canPrev: !!exploring || preview !== null || ply > 0,
+        canNext: exploring ? exploring.index < exploring.moves.length : preview !== null ? preview < line.length - 1 : ply < total,
+      };
   const navRef = useRef(nav);
   useEffect(() => {
     navRef.current = nav;
@@ -335,7 +418,25 @@ export function ReviewApp() {
   }, [phase.kind, total, seek, exitView]);
 
   let view: BoardView | undefined;
-  if (exploring) {
+  if (retry && review && retryPly) {
+    const gm = review.game.moves[retryPly - 1];
+    const prev = retryPly > 1 ? review.game.moves[retryPly - 2] : undefined;
+    const a = retry.attempt;
+    const best = review.positions[retryPly - 1].lines[0]?.pv[0];
+    const baseScore = review.positions[retryPly - 1].score;
+    view = {
+      fen: a ? a.fen : gm.fenBefore,
+      lastMove: a ? { from: a.from, to: a.to } : prev && { from: prev.from, to: prev.to },
+      cls: retry.revealed ? "best" : (verdict?.cls ?? undefined),
+      hint: retry.hinted && !a && best ? best.slice(0, 2) : undefined,
+      score: a && !retry.revealed ? (live?.score ?? baseScore) : baseScore,
+      label: a
+        ? `Retry, board after ${a.san}`
+        : `Retry: ${colorName(retry.color)} to move. Find a better move than ${gm.san}`,
+      note: "Retry: find a better move.",
+      onExit: exitView,
+    };
+  } else if (exploring) {
     const last = exploring.index > 0 ? exploring.moves[exploring.index - 1] : undefined;
     const best = live?.pv[0];
     view = {
@@ -431,7 +532,7 @@ export function ReviewApp() {
             seek={seek}
             view={view}
             nav={nav}
-            onMove={onBoardMove}
+            onMove={retry ? (retryPly && !retry.attempt && !retry.revealed ? onRetryMove : undefined) : onBoardMove}
           >
             <div className="panel-head">
               <div className="panel-head-row">
@@ -440,7 +541,21 @@ export function ReviewApp() {
               </div>
               {phase.review.opening && <p className="muted panel-opening">{phase.review.opening}</p>}
             </div>
-            {exploring ? (
+            {retry ? (
+              <RetryCard
+                review={phase.review}
+                retry={retry}
+                verdict={verdict}
+                liveFailed={liveFailed}
+                onHint={() => setRetry({ ...retry, hinted: true })}
+                onReveal={retryReveal}
+                onTryAgain={() => setRetry({ ...retry, attempt: null, tries: retry.tries + 1 })}
+                onNext={() => retryNext()}
+                onSkip={() => retryNext("skipped")}
+                onRestart={(plies) => startRetry(retry.color, plies)}
+                onExit={exitView}
+              />
+            ) : exploring ? (
               <ExploreCard
                 explore={exploring}
                 live={live}
@@ -450,41 +565,53 @@ export function ReviewApp() {
                 onPlayLine={playMoves}
               />
             ) : (
-              <CoachCard review={phase.review} ply={ply} line={line} preview={preview} onPreview={setPreview} />
+              <CoachCard
+                review={phase.review}
+                ply={ply}
+                line={line}
+                preview={preview}
+                onPreview={setPreview}
+                onRetry={() => startRetry(phase.review.game.moves[ply - 1].color, [ply])}
+              />
             )}
-            <EvalGraph
-              positions={phase.review.positions}
-              total={phase.review.positions.length}
-              classes={phase.review.moves.map((m) => m.classification)}
-              ply={ply}
-              onSeek={seek}
-            />
-            <div className="segmented" role="group" aria-label="Panel view">
-              <button type="button" className="segmented-item" aria-pressed={tab === "summary"} onClick={() => setTab("summary")}>
-                Summary
-              </button>
-              <button type="button" className="segmented-item" aria-pressed={tab === "moves"} onClick={() => setTab("moves")}>
-                Moves
-              </button>
-            </div>
-            <div className="panel-scroll">
-            {tab === "summary" ? (
+            {!retry && (
               <>
-                <Summary
-                  review={phase.review}
-                  onJump={(cls: Classification, color) => {
-                    const i = phase.review.moves.findIndex((m, idx) => m.classification === cls && phase.review.game.moves[idx].color === color);
-                    if (i >= 0) seek(i + 1);
-                  }}
+                <EvalGraph
+                  positions={phase.review.positions}
+                  total={phase.review.positions.length}
+                  classes={phase.review.moves.map((m) => m.classification)}
+                  ply={ply}
+                  onSeek={seek}
                 />
-                <button type="button" className="btn btn-primary btn-block" onClick={() => seek(Math.max(ply, 1))}>
-                  {ply > 0 ? "Back to the moves" : "Start the move-by-move review"}
-                </button>
+                <div className="segmented" role="group" aria-label="Panel view">
+                  <button type="button" className="segmented-item" aria-pressed={tab === "summary"} onClick={() => setTab("summary")}>
+                    Summary
+                  </button>
+                  <button type="button" className="segmented-item" aria-pressed={tab === "moves"} onClick={() => setTab("moves")}>
+                    Moves
+                  </button>
+                </div>
+                <div className="panel-scroll">
+                {tab === "summary" ? (
+                  <>
+                    <Summary
+                      review={phase.review}
+                      onJump={(cls: Classification, color) => {
+                        const i = phase.review.moves.findIndex((m, idx) => m.classification === cls && phase.review.game.moves[idx].color === color);
+                        if (i >= 0) seek(i + 1);
+                      }}
+                    />
+                    <RetryStart review={phase.review} onStart={(c) => startRetry(c)} />
+                    <button type="button" className="btn btn-primary btn-block" onClick={() => seek(Math.max(ply, 1))}>
+                      {ply > 0 ? "Back to the moves" : "Start the move-by-move review"}
+                    </button>
+                  </>
+                ) : (
+                  <MoveList moves={phase.review.game.moves} reviews={phase.review.moves} ply={ply} onSeek={seek} />
+                )}
+                </div>
               </>
-            ) : (
-              <MoveList moves={phase.review.game.moves} reviews={phase.review.moves} ply={ply} onSeek={seek} />
             )}
-            </div>
           </ReviewLayout>
         )}
       </main>
@@ -566,6 +693,7 @@ function ReviewLayout({
             lastMove={shown.lastMove}
             cls={shown.cls}
             arrow={shown.arrow}
+            hint={shown.hint}
             label={shown.label}
             onMove={onMove}
           />
