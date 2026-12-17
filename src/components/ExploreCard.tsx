@@ -126,7 +126,7 @@ export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }
 }
 
 /** "12." before a White move, "12..." before Black's first move in a list, else nothing. */
-function moveNumber(fenBefore: string, first: boolean): string {
+export function moveNumber(fenBefore: string, first: boolean): string {
   const [, turn, , , , num] = fenBefore.split(" ");
   if (turn === "w") return `${num}.`;
   return first ? `${num}...` : "";

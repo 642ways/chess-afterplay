@@ -41,6 +41,22 @@ npm install      # also copies the engine into public/stockfish (postinstall)
 npm run dev      # http://localhost:3000
 ```
 
+## Analysis board
+
+Open it from the start screen, or with **Analysis board** in a review (it opens at the move shown, including
+moves you were trying). Play moves for both sides and Stockfish shows its best one to three lines, searching to
+depth 24 or for 30 seconds per position. The engine switch turns it off to save battery.
+
+- **Paste a FEN** in the box under the moves and press Load. Missing trailing parts are filled in.
+- **Set up a position** with the piece editor: choose a piece, select squares, set the side to move and castling.
+- **Review these moves** sends the line to a full review, graded like a game.
+- The address bar holds the position and moves (`#b…`, the same compact format as review links), so
+  **Copy link** shares the board as it is.
+
+Positions are checked before the engine sees them (`src/lib/position.ts`): one king each, no pawns on the
+first or last rank, at most 16 pieces and 8 pawns a side, and the side that just moved not in check. Stockfish can
+crash on impossible positions. Castling rights the pieces no longer allow are dropped, as other sites do.
+
 ## Tests
 
 ```bash
@@ -49,8 +65,8 @@ npm run test:watch  # re-run on save
 ```
 
 Unit tests (Vitest) cover the chess logic: move grades and their thresholds, Brilliant, Great and Miss,
-accuracy, the opening book, share links (new and old format, damaged links), Retry judging and the
-engine-output parser. They live next to the code as `src/lib/*.test.ts`.
+accuracy, the opening book, share links (new and old format, damaged links), Retry judging, the analysis
+board's position checks and the engine-output parser. They live next to the code as `src/lib/*.test.ts`.
 
 They run in two places:
 

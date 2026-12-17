@@ -20,30 +20,34 @@ interface Props {
   hint?: string; // a square to point out (retry hints)
   /** When given, the side to move can play: drag a piece, click a piece then a square, or use the keyboard. */
   onMove?: (from: string, to: string, promotion?: string) => void;
+  /** Editing a position instead: selecting a square (click, tap, or Enter) calls this. */
+  onSquare?: (square: string) => void;
 }
 
 /**
  * The board, drawn as a CSS grid with the best-move arrow in an SVG layer on top.
- * Read-only unless onMove is given.
+ * Read-only unless onMove (playing) or onSquare (editing) is given.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove, onSquare }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
   const tint = cls ? CLASS_META[cls].color : undefined;
-  const live = !!onMove;
+  const playing = !!onMove;
+  const editing = !!onSquare && !onMove;
+  const live = playing || editing; // the board takes input
 
   // Legal moves by starting square, for the side to move.
   const legal = useMemo(() => {
     const map = new Map<string, { to: string; promotion?: string; capture: boolean }[]>();
-    if (!live) return map;
+    if (!playing) return map;
     for (const m of new Chess(fen).moves({ verbose: true })) {
       const list = map.get(m.from) ?? [];
       list.push({ to: m.to, promotion: m.promotion, capture: !!m.captured });
       map.set(m.from, list);
     }
     return map;
-  }, [fen, live]);
+  }, [fen, playing]);
 
   // Selection and promotion belong to one position: a new position drops them without an effect.
   const [sel, setSel] = useState<{ fen: string; sq: string } | null>(null);
@@ -105,6 +109,11 @@ export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove 
   const onPointerDown = (e: React.PointerEvent) => {
     if (!live || promotion || e.button !== 0) return;
     const sq = squareAt(e.clientX, e.clientY);
+    if (editing) {
+      e.preventDefault();
+      if (sq) onSquare(sq);
+      return;
+    }
     if (!sq || !legal.has(sq)) {
       drag.current = null;
       return;
@@ -129,7 +138,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove 
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
-    if (!live || promotion) return;
+    if (!playing || promotion) return;
     const d = drag.current;
     drag.current = null;
     const sq = squareAt(e.clientX, e.clientY);
@@ -162,7 +171,8 @@ export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove 
       setCursor(next);
       cells.current.get(next)?.focus();
     } else if (e.key === "Enter" || e.key === " ") {
-      activate(at);
+      if (editing) onSquare(at);
+      else activate(at);
     } else if (e.key === "Escape" && selected) {
       setSel(null);
     } else {
@@ -179,9 +189,15 @@ export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove 
   return (
     <div
       ref={boardRef}
-      className={`board ${live ? "board-live" : ""}`}
+      className={`board ${live ? "board-live" : ""} ${editing ? "board-edit" : ""}`}
       role={live ? "grid" : "img"}
-      aria-label={live ? `${label}. Your move: drag a piece, or select a piece and then a square.` : label}
+      aria-label={
+        editing
+          ? `${label}. Select a square to put the chosen piece there.`
+          : playing
+            ? `${label}. Your move: drag a piece, or select a piece and then a square.`
+            : label
+      }
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}

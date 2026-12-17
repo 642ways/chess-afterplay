@@ -15,11 +15,12 @@ const SOURCES: { id: Source; label: string }[] = [
 
 interface Props {
   onAnalyze: (pgn: string, preset: DepthPreset) => void;
+  onBoard: () => void;
   error?: string;
   resume?: { title: string; onResume: () => void };
 }
 
-export function ImportPanel({ onAnalyze, error, resume }: Props) {
+export function ImportPanel({ onAnalyze, onBoard, error, resume }: Props) {
   const [source, setSource] = useState<Source>("pgn");
   const [pgn, setPgn] = useState("");
   const [preset, setPreset] = useState<DepthPreset>("standard");
@@ -101,6 +102,11 @@ export function ImportPanel({ onAnalyze, error, resume }: Props) {
           </SiteImport>
         )}
       </div>
+
+      <button type="button" className="resume board-entry" onClick={onBoard}>
+        <span className="resume-label">Analysis board</span>
+        <span className="resume-title">Set up any position or paste a FEN, and see the engine&apos;s best lines as you move.</span>
+      </button>
     </div>
   );
 }

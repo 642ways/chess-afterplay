@@ -22,6 +22,7 @@ const live = (fen: string, score: number, depth: number, done = false): LiveEval
   fen,
   score: cp(score),
   pv: [],
+  lines: [{ score: cp(score), pv: [] }],
   depth,
   done,
 });

@@ -11,13 +11,17 @@ import { parsePgn, PgnError, uciToSan } from "@/lib/pgn";
 import { winFor } from "@/lib/score";
 import { judgeAttempt, retryPlies, type Outcome } from "@/lib/retry";
 import { colorName } from "@/lib/score";
+import { START_FEN } from "@/lib/position";
 import { decodeShare, encodeShare, sharePgn } from "@/lib/share";
+import { unpackGame } from "@/lib/share-codec";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
+import { AnalysisBoard, type BoardStart } from "./AnalysisBoard";
 import { Board } from "./Board";
 import { bestLineFor, CoachCard } from "./CoachCard";
 import { ExploreCard, type Exploration, type TryGrade, type TryMove } from "./ExploreCard";
 import { EvalBar } from "./EvalBar";
 import { EvalGraph } from "./EvalGraph";
+import { IconButton } from "./IconButton";
 import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
@@ -57,7 +61,9 @@ interface Nav {
 type Phase =
   | { kind: "import"; error?: string }
   | { kind: "analyzing"; game: ParsedGame; positions: (PositionEval | undefined)[]; done: number; engines: number }
-  | { kind: "review"; review: GameReview };
+  | { kind: "review"; review: GameReview }
+  // The analysis board; "from" is the review it was opened from, to go back to.
+  | { kind: "board"; id: number; start: BoardStart; from?: { review: GameReview; ply: number } };
 
 export function ReviewApp() {
   const [phase, setPhase] = useState<Phase>({ kind: "import" });
@@ -84,12 +90,14 @@ export function ReviewApp() {
 
   useEffect(() => stopEngine, [stopEngine]);
 
-  const openReview = useCallback((review: GameReview) => {
+  const openReview = useCallback((review: GameReview, atPly = 0) => {
     window.scrollTo(0, 0);
     setPhase({ kind: "review", review });
-    setPly(0);
+    setPly(atPly);
     setPreviewAt(null);
-    setTab("summary");
+    setExplore(null);
+    setRetry(null);
+    setTab(atPly > 0 ? "moves" : "summary");
     setShareUrl(null);
     // Put the game in the address bar, so the page itself is the share link.
     encodeShare(review.game, presetOf(review.depth)).then(
@@ -160,6 +168,16 @@ export function ReviewApp() {
     [openReview, stopEngine],
   );
 
+  const openBoard = useCallback(
+    (start: BoardStart, from?: { review: GameReview; ply: number }) => {
+      stopEngine();
+      window.scrollTo(0, 0);
+      setShareUrl(null);
+      setPhase({ kind: "board", id: Date.now(), start, from });
+    },
+    [stopEngine],
+  );
+
   const cancel = () => {
     stopEngine();
     clearHash();
@@ -180,6 +198,17 @@ export function ReviewApp() {
     setSaved(last);
 
     const openLink = async () => {
+      if (location.hash.startsWith("#b")) {
+        // An analysis board: a position and moves, no review.
+        try {
+          const g = unpackGame(location.hash.slice(2));
+          openBoard({ fen: g.startFen ?? START_FEN, sans: g.sans, index: g.sans.length });
+        } catch {
+          clearHash();
+          setPhase({ kind: "import", error: "This board link is incomplete or damaged. Ask for the link again." });
+        }
+        return;
+      }
       if (!/^#(m|g=)/.test(location.hash)) return;
       const shared = await decodeShare(location.hash);
       if (!shared) {
@@ -200,7 +229,7 @@ export function ReviewApp() {
     const onHash = () => void openLink();
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
-  }, [openSaved, start, stopEngine]);
+  }, [openSaved, start, stopEngine, openBoard]);
 
   const total = phase.kind === "review" ? phase.review.game.moves.length : phase.kind === "analyzing" ? phase.game.moves.length : 0;
 
@@ -417,6 +446,16 @@ export function ReviewApp() {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase.kind, total, seek, exitView]);
 
+  /** The analysis board at the position shown: the game's moves, plus any you are trying. */
+  const openBoardHere = () => {
+    if (!review) return;
+    const gameSans = review.game.moves.map((m) => m.san);
+    const start: BoardStart = exploring
+      ? { fen: review.game.startFen, sans: [...gameSans.slice(0, ply), ...exploring.moves.map((m) => m.san)], index: ply + exploring.index, flipped }
+      : { fen: review.game.startFen, sans: gameSans, index: ply, flipped };
+    openBoard(start, { review, ply });
+  };
+
   let view: BoardView | undefined;
   if (retry && review && retryPly) {
     const gm = review.game.moves[retryPly - 1];
@@ -469,7 +508,7 @@ export function ReviewApp() {
         </button>
         {phase.kind !== "import" && (
           <button type="button" className="btn btn-quiet" onClick={cancel}>
-            Review another game
+            {phase.kind === "board" ? "Review a game" : "Review another game"}
           </button>
         )}
       </header>
@@ -478,12 +517,22 @@ export function ReviewApp() {
         {phase.kind === "import" && (
           <ImportPanel
             onAnalyze={start}
+            onBoard={() => openBoard({ fen: START_FEN, sans: [], index: 0 })}
             error={phase.error}
             resume={
               saved
                 ? { title: `${saved.game.white} vs ${saved.game.black}`, onResume: () => void openSaved(saved) }
                 : undefined
             }
+          />
+        )}
+
+        {phase.kind === "board" && (
+          <AnalysisBoard
+            key={phase.id}
+            start={phase.start}
+            onReview={(pgn) => void start(pgn, "standard")}
+            backToReview={phase.from ? () => openReview(phase.from!.review, phase.from!.ply) : undefined}
           />
         )}
 
@@ -538,6 +587,11 @@ export function ReviewApp() {
               <div className="panel-head-row">
                 <h1 className="panel-title">Game review</h1>
                 <ShareButton url={shareUrl} />
+                {!retry && (
+                  <button type="button" className="btn btn-quiet" onClick={openBoardHere} title="Open this position on the analysis board">
+                    Analysis board
+                  </button>
+                )}
               </div>
               {phase.review.opening && <p className="muted panel-opening">{phase.review.opening}</p>}
             </div>
@@ -779,22 +833,5 @@ function PlayerStrip({ game, color, review }: { game: ParsedGame; color: "w" | "
         </span>
       )}
     </div>
-  );
-}
-
-function IconButton({ label, onClick, disabled, d, stroke }: { label: string; onClick: () => void; disabled?: boolean; d: string; stroke?: boolean }) {
-  return (
-    <button type="button" className="icon-btn" aria-label={label} title={label} onClick={onClick} disabled={disabled}>
-      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-        <path
-          d={d}
-          fill={stroke ? "none" : "currentColor"}
-          stroke="currentColor"
-          strokeWidth={stroke ? 2.2 : 2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </button>
   );
 }
