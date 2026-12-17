@@ -109,7 +109,7 @@ export class Engine {
   }
 }
 
-function parseInfo(line: string, blackToMove: boolean): { multipv: number; line: EngineLine } | null {
+export function parseInfo(line: string, blackToMove: boolean): { multipv: number; line: EngineLine } | null {
   const t = line.split(" ");
   const at = (k: string) => t.indexOf(k);
   const si = at("score");

@@ -41,6 +41,24 @@ npm install      # also copies the engine into public/stockfish (postinstall)
 npm run dev      # http://localhost:3000
 ```
 
+## Tests
+
+```bash
+npm test            # once
+npm run test:watch  # re-run on save
+```
+
+Unit tests (Vitest) cover the chess logic: move grades and their thresholds, Brilliant, Great and Miss,
+accuracy, the opening book, share links (new and old format, damaged links), Retry judging and the
+engine-output parser. They live next to the code as `src/lib/*.test.ts`.
+
+They run in two places:
+
+- **GitHub Actions** (`.github/workflows/ci.yml`): lint, type-check, tests and build on every push to `main`
+  and every pull request.
+- **Vercel**: the `vercel-build` script runs the tests before `next build`, so a failing test stops the deploy
+  and the live site keeps the last good version.
+
 ## Deploy to Vercel
 
 Live at https://chessafterplay.vercel.app (Vercel project `afterplay`).
