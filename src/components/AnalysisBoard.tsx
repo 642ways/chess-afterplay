@@ -10,6 +10,7 @@ import { formatScore } from "@/lib/score";
 import { packGame } from "@/lib/share-codec";
 import { Board } from "./Board";
 import { EvalBar } from "./EvalBar";
+import { ExplorerCard, type ExplorerSetting } from "./ExplorerCard";
 import { moveNumber, type TryMove } from "./ExploreCard";
 import { IconButton } from "./IconButton";
 import { applyTool, PositionSetup, type SetupState } from "./PositionSetup";
@@ -33,6 +34,7 @@ interface Line {
 const TARGET_DEPTH = 24;
 const DEEP = (multiPv: number): LiveOptions => ({ multiPv, depth: TARGET_DEPTH, maxMs: 30000 });
 const LINES_KEY = "afterplay:board-lines";
+const EXPLORER_KEY = "afterplay:explorer";
 
 export const BOARD_PATH = "/analysis";
 
@@ -80,6 +82,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   const [setup, setSetup] = useState<SetupState | null>(() => (start.setup ? { setup: setupFromFen(start.fen), tool: "wK" } : null));
   const [engineOn, setEngineOn] = useState(true);
   const [lineCount, setLineCount] = useState(3);
+  const [explorer, setExplorer] = useState<ExplorerSetting>("masters");
   const [bookReady, setBookReady] = useState(false);
 
   const fen = line.index > 0 ? line.moves[line.index - 1].fen : line.startFen;
@@ -90,6 +93,8 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
     const saved = Number(localStorage.getItem(LINES_KEY));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage once on mount
     if (saved >= 1 && saved <= 3) setLineCount(saved);
+    const ex = localStorage.getItem(EXPLORER_KEY);
+    if (ex === "masters" || ex === "lichess" || ex === "off") setExplorer(ex);
     loadOpenings().then(() => setBookReady(true), () => undefined);
   }, []);
 
@@ -249,6 +254,19 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
               onPlay={play}
             />
             <div className="panel-scroll">
+              <ExplorerCard
+                fen={fen}
+                setting={explorer}
+                onSetting={(s) => {
+                  setExplorer(s);
+                  try {
+                    localStorage.setItem(EXPLORER_KEY, s);
+                  } catch {
+                    // not saved; fine for this visit
+                  }
+                }}
+                onPlay={(uci) => play([uci])}
+              />
               <div className="line board-moves">
                 <div className="line-head">
                   <span className="line-title">Moves</span>

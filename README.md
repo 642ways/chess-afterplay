@@ -57,6 +57,19 @@ and a progress bar; it says **Done** when the search ends. The engine switch tur
 - **Readable links** also work: `/analysis?fen=<FEN>`, with spaces written as `_` (or `%20`). Older `/#b…` links
   are moved to `/analysis#…`.
 
+**Opening explorer.** Under the engine lines: the moves played from the position on the board, how many
+games reached it and how they ended (White wins, draws, Black wins), from the
+[Lichess opening explorer](https://lichess.org/api#tag/Opening-Explorer). Choose **Masters** (over-the-board
+games, players 2200+), **Lichess** (rated blitz, rapid and classical, players 1600+) or **Off**. Click a move to
+play it; Masters also lists top games, linked to Lichess.
+
+The page asks its own route, `/api/explorer`, which asks `explorer.lichess.org` with a User-Agent naming this
+site, trims the answer (`src/lib/explorer.ts`) and lets Vercel's CDN cache it (Masters a week, Lichess a day),
+so a popular position costs Lichess one request. The browser waits a moment after each move and cancels stale
+lookups, keeping to Lichess's one-request-at-a-time rule. If Lichess starts requiring a login, create a
+[personal API token](https://lichess.org/account/oauth/token) (no scopes needed) and set it as the
+`LICHESS_TOKEN` environment variable in Vercel; the route sends it when present.
+
 Positions are checked before the engine sees them (`src/lib/position.ts`): one king each, no pawns on the
 first or last rank, at most 16 pieces and 8 pawns a side, and the side that just moved not in check. Stockfish can
 crash on impossible positions. Castling rights the pieces no longer allow are dropped, as other sites do.
