@@ -38,8 +38,14 @@ export async function GET(request: NextRequest) {
   }
   if (res.status === 429) return error(429, "Lichess is getting a lot of requests. Wait a minute and try again.");
   if (res.status === 401 || res.status === 403) {
-    console.error(`Lichess explorer refused the request (${res.status}). Set LICHESS_TOKEN if it now requires a login.`);
-    return error(503, "The opening explorer isn't available right now.");
+    // As of December 2026 the Lichess (players) database answers 401 without a token; Masters doesn't.
+    console.error(`Lichess explorer refused the ${db} request (${res.status}). Set LICHESS_TOKEN to enable it.`);
+    return error(
+      503,
+      db === "lichess"
+        ? "Lichess's player database needs a Lichess login, which this site isn't set up with yet. Masters works without one."
+        : "The opening explorer isn't available right now.",
+    );
   }
   if (!res.ok) return error(502, "Lichess couldn't look up this position.");
 

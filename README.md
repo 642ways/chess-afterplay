@@ -66,9 +66,12 @@ play it; Masters also lists top games, linked to Lichess.
 The page asks its own route, `/api/explorer`, which asks `explorer.lichess.org` with a User-Agent naming this
 site, trims the answer (`src/lib/explorer.ts`) and lets Vercel's CDN cache it (Masters a week, Lichess a day),
 so a popular position costs Lichess one request. The browser waits a moment after each move and cancels stale
-lookups, keeping to Lichess's one-request-at-a-time rule. If Lichess starts requiring a login, create a
-[personal API token](https://lichess.org/account/oauth/token) (no scopes needed) and set it as the
-`LICHESS_TOKEN` environment variable in Vercel; the route sends it when present.
+lookups, keeping to Lichess's one-request-at-a-time rule.
+
+The **Masters** database works without a login. The **Lichess** player database answers 401 (needs a login) to
+anonymous requests: to turn it on, create a [personal API token](https://lichess.org/account/oauth/token) on
+Lichess (no scopes needed), add it in Vercel as the environment variable `LICHESS_TOKEN` (Production), and
+redeploy. The route sends it when present. Until then the panel says the Lichess database needs a login.
 
 Positions are checked before the engine sees them (`src/lib/position.ts`): one king each, no pawns on the
 first or last rank, at most 16 pieces and 8 pawns a side, and the side that just moved not in check. Stockfish can
