@@ -1,8 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { LINES } from "@/data/training-lines";
-import { boardMoves, checkGame, findings, lineFor, openingRows, phaseOf, phaseRows, readChecked, readGames, tally, worstSlips, type Checked, type HabitGame } from "./habits";
+import { boardMoves, checkGame, findings, lineFor, lacksReasons, openingRows, phaseOf, phaseRows, readChecked, readGames, reasonRows, tally, worstSlips, type Checked, type HabitGame } from "./habits";
 import type { GameSummary } from "./import-types";
 import { loadOpenings } from "./openings";
+import type { Why } from "./reasons";
 import { cp, fakeReview, mate } from "./test-helpers";
 
 beforeAll(loadOpenings);
@@ -69,12 +70,12 @@ describe("checkGame", () => {
     const review = fakeReview(PGN, { 7: { best: "g8f6" }, 8: { score: cp(900), best: "f3g5" }, 9: { score: cp(900) }, 10: { score: cp(900) } });
     const black = checkGame(review, "b", "loss", "g1");
     expect(black.phases.opening).toEqual({ moves: 5, slips: 1 });
-    expect(black.slips).toEqual([expect.objectContaining({ ply: 8, san: "Qg5", phase: "opening", kind: "piece" })]);
+    expect(black.slips).toEqual([expect.objectContaining({ ply: 8, san: "Qg5", phase: "opening", why: "piece" })]);
     expect(checkGame(review, "w", "win", "g1").slips).toEqual([]);
   });
   it("tells a walk into mate from a lost piece", () => {
     const review = fakeReview(PGN, { 7: { best: "g8f6" }, 8: { score: mate(3), best: "f3g5" }, 9: { score: mate(2) }, 10: { score: mate(1) } });
-    expect(checkGame(review, "b", "loss", "g1").slips[0].kind).toBe("mate");
+    expect(checkGame(review, "b", "loss", "g1").slips[0].why).toBe("mate");
   });
   it("notices a capture you didn't make", () => {
     // White plays 5.a4 instead of taking the queen.
@@ -82,11 +83,11 @@ describe("checkGame", () => {
       8: { score: cp(900), best: "f3g5" },
       9: { score: cp(0) },
     });
-    expect(checkGame(review, "w", "draw", "g1").slips[0]).toMatchObject({ ply: 9, kind: "chance", best: "Nxg5" });
+    expect(checkGame(review, "w", "draw", "g1").slips[0]).toMatchObject({ ply: 9, why: "missed-piece", best: "Nxg5" });
   });
-  it("calls the rest quiet mistakes", () => {
+  it("says when nothing was lost at once", () => {
     const review = fakeReview(PGN, { 6: { best: "e1g1" }, 7: { score: cp(-400) }, 8: { score: cp(-400) }, 9: { score: cp(-400) }, 10: { score: cp(-400) } });
-    expect(checkGame(review, "w", "loss", "g1").slips[0]).toMatchObject({ san: "a3", kind: "quiet" });
+    expect(checkGame(review, "w", "loss", "g1").slips[0]).toMatchObject({ san: "a3", why: "quiet" });
   });
   it("remembers a winning position that wasn't won", () => {
     const o = { 6: { score: cp(700) }, 7: { score: cp(700) } };
@@ -174,6 +175,49 @@ describe("findings", () => {
   });
 });
 
+const slips = (n: number, why?: Why, kind?: "piece" | "quiet") => Array.from({ length: n }, (_, i) => ({ ply: i, san: "a3", phase: "opening" as const, why, kind, lost: 20 }));
+
+describe("the reasons behind your mistakes", () => {
+  const why = (list: Checked["slips"]) => {
+    const games = many(6, { result: "draw" });
+    return findings(games, games.map((g, i) => checked(g.id, { slips: i ? [] : list }))).find((x) => x.id === "why");
+  };
+
+  it("counts them, most common first and the unexplained last", () => {
+    const c = [checked("a", { slips: [...slips(5, "quiet"), ...slips(1, "fork")] }), checked("b", { slips: [...slips(2, "piece"), ...slips(3)] })];
+    expect(reasonRows(c)).toEqual([
+      { why: "piece", count: 2 },
+      { why: "fork", count: 1 },
+      { why: "quiet", count: 5 },
+    ]);
+  });
+  it("names the one that keeps coming back", () => {
+    const f = why([...slips(6, "fork"), ...slips(9, "quiet")])!;
+    expect(f.title).toBe("You walk into forks");
+    expect(f.text).toContain("6 of your 15 mistakes");
+  });
+  it("adds up the different ways to miss a chance", () => {
+    const f = why([...slips(2, "missed-piece"), ...slips(2, "missed-tactic"), ...slips(3, "fork"), ...slips(5, "quiet")]);
+    expect(f?.title).toBe("You miss chances to win material");
+  });
+  it("compares with the mistakes that have a reason, but says how many there were", () => {
+    const f = why([...slips(6, "fork"), ...slips(5, "piece"), ...slips(30, "quiet")])!;
+    expect(f.title).toBe("You walk into forks");
+    expect(f.text).toContain("6 of your 41 mistakes");
+  });
+  it("stays quiet without a pattern", () => {
+    expect(why([...slips(4, "fork"), ...slips(4, "piece"), ...slips(4, "mate"), ...slips(4, "later")])).toBeUndefined();
+    expect(why([...slips(3, "fork"), ...slips(9, "quiet")])).toBeUndefined();
+  });
+  it("still understands checks from before reasons were saved", () => {
+    const f = why([...slips(5, undefined, "piece"), ...slips(5, undefined, "quiet")])!;
+    expect(f.title).toBe("You leave pieces where they can be taken");
+    expect(lacksReasons(checked("a", { slips: slips(1, undefined, "piece") }))).toBe(true);
+    expect(lacksReasons(checked("a", { slips: slips(1, "quiet") }))).toBe(false);
+    expect(lacksReasons(checked("a"))).toBe(false);
+  });
+});
+
 describe("lineFor", () => {
   it("finds the trainer line closest to what you play, for your side", () => {
     expect(lineFor([game({})], LINES)?.id).toMatch(/^sicilian-/);
@@ -187,7 +231,7 @@ describe("lineFor", () => {
 
 describe("worstSlips", () => {
   it("lists the costliest first, at most two from one game", () => {
-    const slip = (lost: number) => ({ ply: lost, san: "a3", phase: "opening" as const, kind: "quiet" as const, lost });
+    const slip = (lost: number) => ({ ply: lost, san: "a3", phase: "opening" as const, why: "quiet" as const, lost });
     const c = [checked("x0", { slips: [slip(30), slip(50), slip(40)] }), checked("x1", { slips: [slip(35)] })];
     expect(worstSlips(many(2, {}), c, 5).map((s) => [s.game.id, s.slip.lost])).toEqual([["x0", 50], ["x0", 40], ["x1", 35]]);
   });

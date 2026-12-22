@@ -124,6 +124,9 @@ the position. "What stands out" only says something when enough games support it
 Finished checks are kept in the browser, so a game is only checked once. The check asks the engine for one line per
 position (a review asks for two, to spot Great moves) and starts the next game while the last one finishes.
 
+**Why they were mistakes** counts the reasons the review gives (`src/lib/reasons.ts`): a piece left to be taken, a fork, a
+missed capture and so on. Checks saved before reasons existed can be run again from the Mistakes tab.
+
 **Your clock** uses the time left after each move, which both sites put in the PGN. It compares your clock with your
 opponents' after 10, 20, 30 and 40 moves, and counts mistakes after move 10 by how the move was played: quickly with time
 to spare, with some thought, or low on time. The rules are in `src/lib/clock.ts`.
@@ -189,6 +192,9 @@ in `next.config.ts`.
   (CC0, about 3,900 lines and 3,200 names), matched by position, so transpositions count.
   The list is built into `src/data/openings.json` by `node scripts/build-openings.mjs`
   and loaded only when a review needs it. Run the script again to pick up new lines.
+- The reason for a mistake comes from the engine's own lines, never from the look of the position. It is given only when
+  the opponent's best reply (or the better move) wins material or mates within five moves, the better move would have
+  avoided that, and it is big enough for the change in evaluation. Otherwise the review shows the best reply.
 - Accuracy uses the published [Lichess formula](https://lichess.org/page/accuracy). Given the
   same evaluations it matches Lichess to the rounding (two real games in `src/lib/classify.test.ts`). The engine here
   searches less deep, so expect numbers close to, but not the same as, other sites.

@@ -1,6 +1,7 @@
 import { Chess, type Square } from "chess.js";
 import { isBookPosition, openingName } from "./openings";
 import { uciToSan } from "./pgn";
+import { moveReason, strength, type Reason } from "./reasons";
 import { colorName, cpToWin, describeScore, other, winFor, whiteWin } from "./score";
 import type { Classification, Color, GameMove, GameReview, MoveReview, ParsedGame, PositionEval } from "./types";
 
@@ -16,7 +17,6 @@ const MISTAKE = 20;
 const ONLY_MOVE_GAP = 15; // second-best line must be this much worse for "great"
 
 const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-const PIECE_NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 
 export function reviewGame(game: ParsedGame, positions: PositionEval[], depth: number): GameReview {
   return reviewSoFar(game, positions, depth);
@@ -69,6 +69,9 @@ export function reviewSoFar(
     }
 
     const bestSan = best ? uciToSan(move.fenBefore, best) : undefined;
+    const prevMove = game.moves[i - 1];
+    const reason = SLIPS.includes(cls) ? moveReason(move, before, after, prevMove) : undefined;
+    const wins = cls === "best" || cls === "great" ? strength(before, mover, prevMove) : null;
     moves.push({
       ply: move.ply,
       classification: cls,
@@ -77,12 +80,15 @@ export function reviewSoFar(
       winAfter,
       bestUci: best,
       bestSan,
-      explanation: explain(cls, move, before, after, bestSan, opening),
+      explanation: explain(cls, move, before, after, bestSan, opening, reason, wins),
+      why: reason?.why,
     });
   }
 
   return { game, positions, moves, accuracy: gameAccuracy(game, positions, moves), opening, depth };
 }
+
+const SLIPS: Classification[] = ["inaccuracy", "mistake", "miss", "blunder"];
 
 /** Grade from win chance lost (0 to 100 points). Also grades moves tried on the board. */
 export function baseClass(loss: number, playedBest: boolean): Classification {
@@ -220,13 +226,15 @@ function explain(
   after: PositionEval,
   bestSan: string | undefined,
   opening: string | undefined,
+  reason: Reason | undefined, // for a move that lost something
+  wins: string | null, // for a good move: what it wins
 ): string {
   const who = colorName(move.color);
   const them = colorName(other(move.color));
   const now = positionSentence(after.score, move.color);
   const better = bestSan && bestSan !== move.san ? ` ${bestSan} was stronger.` : "";
   const mine = (sc: PositionEval["score"]) => sc.kind === "mate" && (sc.value > 0) === (move.color === "w");
-  const theirs = (sc: PositionEval["score"]) => sc.kind === "mate" && (sc.value > 0) !== (move.color === "w");
+  const sentence = (s?: string | null) => (s ? ` ${s}` : "");
 
   if (after.score.kind === "over") {
     if (after.score.result === "1/2-1/2") return `${move.san} ends the game in a draw.`;
@@ -243,32 +251,26 @@ function explain(
     case "great":
       return mine(after.score)
         ? `${move.san} is the only move that keeps the forced mate. ${now}`
-        : `${move.san} is the only move that holds the evaluation. Other moves were clearly worse. ${now}`;
+        : `${move.san} is the only move that holds the evaluation.${wins ? sentence(wins) : " Other moves were clearly worse."} ${now}`;
     case "best":
-      return `The engine's top choice. ${now}`;
+      return `The engine's top choice.${sentence(wins)} ${now}`;
     case "excellent":
       return `Nearly as good as the top move.${better}`;
     case "good":
       return `A reasonable move.${better}`;
     case "miss":
-      return `${them} had just made an error, and ${move.san} lets the chance go.${better}`;
     case "inaccuracy":
     case "mistake":
     case "blunder": {
-      if (theirs(after.score) && after.score.kind === "mate") {
-        return `It allows ${them} to force mate in ${Math.abs(after.score.value)}.${better}`;
-      }
-      if (mine(before.score) && !mine(after.score) && before.score.kind === "mate") {
-        return `${who} had a forced mate in ${Math.abs(before.score.value)}.${better}`;
-      }
-      const hanging = hangingAfter(move);
-      if (hanging.net >= 2 && hanging.piece && hanging.square) {
-        return `It leaves the ${PIECE_NAME[hanging.piece]} on ${hanging.square} open to capture.${better}`;
-      }
       const was = describeScore(before.score, move.color);
       const is = describeScore(after.score, move.color);
-      if (was !== is) return `The position was ${was} and is now ${is}.${better}`;
-      return `${now}${better}`;
+      const change = was === is ? now : `The position was ${was} and is now ${is}.`;
+      const answer = reason?.reply && !reason.better ? ` ${them}'s best reply is ${reason.reply}.` : "";
+      const stronger = reason?.better && better ? ` ${bestSan} was stronger: ${reason.better}.` : better;
+      if (cls === "miss") {
+        return `${them} had just made an error, and ${move.san} lets the chance go.${reason?.better ? "" : sentence(reason?.text)}${stronger}`;
+      }
+      return `${reason?.text ?? change + answer}${stronger}`;
     }
   }
 }

@@ -1,7 +1,7 @@
-import { Chess } from "chess.js";
 import type { GameSummary } from "./import-types";
 import { openingName } from "./openings";
 import { parsePgn } from "./pgn";
+import type { Why } from "./reasons";
 import { colorName, other } from "./score";
 import type { TrainLine } from "./trainer";
 import type { Color, GameReview, ParsedGame } from "./types";
@@ -104,20 +104,13 @@ export function phaseOf(fen: string, ply: number): Phase {
   return ply <= 20 ? "opening" : "middlegame";
 }
 
-/*
- * mate:   it let the opponent force mate
- * piece:  the best reply wins material straight away
- * chance: you could have won material or mated, and didn't
- * quiet:  none of these; the position just got worse
- */
-export type SlipKind = "mate" | "piece" | "chance" | "quiet";
-
 export interface Slip {
   ply: number;
   san: string;
   best?: string;
   phase: Phase;
-  kind: SlipKind;
+  why?: Why; // the reason; missing in checks saved before reasons existed, which have a rougher one:
+  kind?: "mate" | "piece" | "chance" | "quiet";
   lost: number; // win chance given up, in points out of 100
 }
 
@@ -151,35 +144,22 @@ export function checkGame(review: GameReview, color: Color, result: HabitGame["r
     if (!SLIPS.includes(r.classification)) return;
     phases[phase].slips++;
 
-    const before = review.positions[i];
-    const after = review.positions[i + 1];
-    const matesMe = (s: typeof after.score) => s.kind === "mate" && s.value > 0 !== (color === "w");
-    const iMate = before.score.kind === "mate" && !matesMe(before.score);
-    const reply = after.lines[0]?.pv[0];
-    const taken = move.captured ? VALUE[move.captured] : 0;
-    let kind: SlipKind = "quiet";
-    if (matesMe(after.score) && !matesMe(before.score)) kind = "mate";
-    else if (reply && gain(move.fenAfter, reply) - taken >= 2) kind = "piece";
-    else if (iMate || (r.bestUci && gain(move.fenBefore, r.bestUci) >= 2)) kind = "chance";
-    slips.push({ ply: move.ply, san: move.san, best: r.bestSan, phase, kind, lost: Math.round(Math.max(0, r.winBefore - r.winAfter)) });
+    slips.push({ ply: move.ply, san: move.san, best: r.bestSan, phase, why: r.why, lost: Math.round(Math.max(0, r.winBefore - r.winAfter)) });
   });
 
   return { id, accuracy: review.accuracy[color], letGo: winning && result !== "win", phases, slips };
 }
 
-const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+/** Checked before reasons were saved: another check would add them. */
+export const lacksReasons = (c: Checked) => c.slips.some((s) => !s.why);
 
-/** Material a capture wins, allowing for one recapture. */
-function gain(fen: string, uci: string): number {
-  try {
-    const c = new Chess(fen);
-    const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    if (!m.captured) return 0;
-    const retaken = c.moves({ verbose: true }).some((x) => x.to === m.to);
-    return VALUE[m.captured] - (retaken ? VALUE[m.piece] : 0);
-  } catch {
-    return 0;
-  }
+/** The reasons behind the mistakes, most common first; the ones without a clear reason last. */
+export function reasonRows(checked: Checked[]): { why: Why; count: number }[] {
+  const n = new Map<Why, number>();
+  for (const { why } of checked.flatMap((c) => c.slips)) if (why) n.set(why, (n.get(why) ?? 0) + 1);
+  return [...n]
+    .map(([why, count]) => ({ why, count }))
+    .sort((a, b) => Number(a.why === "quiet") - Number(b.why === "quiet") || b.count - a.count);
 }
 
 export interface PhaseRow {
@@ -205,11 +185,24 @@ export interface Finding {
   row?: OpeningRow; // for a link to a matching trainer line
 }
 
-const KINDS: Record<Exclude<SlipKind, "quiet">, { title: string; tip: string }> = {
+type Pattern = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "chance";
+
+const PATTERNS: Record<Pattern, { title: string; tip: string }> = {
   mate: { title: "You walk into checkmates", tip: "Before each move, look at every check your opponent would have after it." },
   piece: { title: "You leave pieces where they can be taken", tip: "Before you let go of a piece, look at every capture your opponent would have." },
+  pawn: { title: "You give pawns away", tip: "Before each move, count what attacks and what protects the pawns near it." },
+  fork: { title: "You walk into forks", tip: "Before each move, look for a square where one enemy piece could attack two of yours. Check the knights first." },
+  line: { title: "Your pieces get caught on one line", tip: "Look for your king or queen on the same line as another of your pieces, with an enemy bishop, rook or queen aiming along it." },
+  trap: { title: "Your pieces get trapped", tip: "Before a piece goes deep into enemy territory, make sure it has a way back." },
+  later: { title: "You lose pieces a few moves later", tip: "Look one step further: after your opponent's best check or capture, find their next one too." },
   chance: { title: "You miss chances to win material", tip: "After each of your opponent's moves, look at every capture and check you have first." },
 };
+
+function patternOf({ why, kind }: Slip): Pattern | null {
+  if (!why) return kind && kind !== "quiet" ? kind : null;
+  if (why === "quiet") return null;
+  return why === "missed-mate" || why === "missed-piece" || why === "missed-tactic" ? "chance" : why;
+}
 
 const every = (r: PhaseRow) => Math.max(1, Math.round(r.moves / r.slips));
 
@@ -245,12 +238,13 @@ export function findings(games: HabitGame[], allChecked: Checked[]): Finding[] {
       }
     }
 
-    // What: the kind of slip that keeps coming back.
+    // Why: the reason that keeps coming back.
     const slips = checked.flatMap((c) => c.slips);
-    const count = (k: SlipKind) => slips.filter((s) => s.kind === k).length;
-    const kind = (Object.keys(KINDS) as (keyof typeof KINDS)[]).sort((a, b) => count(b) - count(a))[0];
-    if (slips.length >= 8 && count(kind) / slips.length >= 0.3) {
-      out.push({ id: "kind", title: KINDS[kind].title, text: `That was ${count(kind)} of your ${slips.length} mistakes. ${KINDS[kind].tip}` });
+    const count = (p: Pattern) => slips.filter((s) => patternOf(s) === p).length;
+    const top = (Object.keys(PATTERNS) as Pattern[]).sort((a, b) => count(b) - count(a))[0];
+    const explained = slips.filter(patternOf).length;
+    if (slips.length >= 8 && count(top) >= 4 && count(top) / explained >= 0.35) {
+      out.push({ id: "why", title: PATTERNS[top].title, text: `That was ${count(top)} of your ${slips.length} mistakes. ${PATTERNS[top].tip}` });
     }
 
     const letGo = checked.filter((c) => c.letGo).length;

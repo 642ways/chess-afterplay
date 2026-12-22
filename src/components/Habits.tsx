@@ -9,11 +9,13 @@ import {
   boardMoves,
   checkGame,
   findings,
+  lacksReasons,
   lineFor,
   openingRows,
   phaseRows,
   readChecked,
   readGames,
+  reasonRows,
   tally,
   worstSlips,
   type Checked,
@@ -26,6 +28,7 @@ import { CHECKED_KEY, newGames, playerId, readPlayer, USER_KEY, type Player, typ
 import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
 import { progressPoints, stampChecked } from "@/lib/progress";
+import type { Why } from "@/lib/reasons";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
 import { ClockSection } from "./ClockSection";
@@ -281,6 +284,20 @@ export function Habits() {
   );
 }
 
+const WHY: Record<Why, string> = {
+  piece: "Left a piece to be taken",
+  pawn: "Left a pawn to be taken",
+  fork: "Allowed a fork",
+  line: "Allowed a pin or an attack along a line",
+  trap: "Got a piece trapped",
+  mate: "Allowed checkmate",
+  later: "Lost material a few moves later",
+  "missed-piece": "Didn't take what you could",
+  "missed-tactic": "Missed a way to win material",
+  "missed-mate": "Missed a checkmate",
+  quiet: "Got a worse position, no single reason",
+};
+
 const TABS = [
   { id: "mistakes", label: "Mistakes" },
   { id: "openings", label: "Openings" },
@@ -321,6 +338,8 @@ function Report({
   const found = [...general.filter((f) => !f.good), ...clockFindings(games, mine), ...general.filter((f) => f.good)]; // problems first
   const rows = openingRows(games);
   const slips = worstSlips(games, mine, 5);
+  const reasons = reasonRows(mine);
+  const again = games.filter((g) => mine.some((c) => c.id === g.id && lacksReasons(c)));
   const all = tally(games);
   const [tab, setTab] = useState<Tab>(
     () => TABS.find((t) => `#${t.id}` === location.hash)?.id ?? (mine.length ? "mistakes" : "openings"),
@@ -457,6 +476,42 @@ function Report({
         </section>
       )}
 
+      {tab === "mistakes" && (reasons.length > 0 || again.length > 0) && (
+        <section>
+          <h2>Why they were mistakes</h2>
+          {reasons.length > 0 && (
+            <table className="habits-table">
+              <thead>
+                <tr>
+                  <th scope="col">Reason</th>
+                  <th scope="col">Mistakes</th>
+                </tr>
+              </thead>
+              <tbody>
+                {reasons.map((r) => (
+                  <tr key={r.why}>
+                    <th scope="row">{WHY[r.why]}</th>
+                    <td>{r.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {again.length > 0 && !run && (
+            <div className="stack">
+              <p className="muted habits-empty">
+                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page looked for reasons.
+              </p>
+              <div className="actions">
+                <button type="button" className="btn btn-plain" onClick={() => onCheck(again.slice(0, BATCH))}>
+                  Check {Math.min(BATCH, again.length)} again
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
       {tab === "mistakes" && slips.length > 0 && (
         <section>
           <h2>Your most expensive moves</h2>
@@ -471,6 +526,7 @@ function Report({
                       {slip.san}
                       {slip.best && <span className="muted"> instead of {slip.best}</span>}
                     </span>
+                    {slip.why && slip.why !== "quiet" && <span>{WHY[slip.why]}</span>}
                     <span className="muted">
                       {colorName(game.color)} against {game.opponent}, {new Date(game.playedAt).toLocaleDateString()}
                       {thought(game, slip.ply)}

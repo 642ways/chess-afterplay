@@ -97,6 +97,31 @@ describe("reviewGame", () => {
   });
 });
 
+describe("the text under a move", () => {
+  const PGN = "1. e4 e5 2. Nf3 Nc6 3. Bc4 h6 4. a3 Qg5 5. Nxg5 hxg5";
+
+  test("says why a move was bad and what was better", () => {
+    const r = fakeReview(PGN, { 7: { best: "g8f6" }, 8: { score: cp(900), best: "f3g5" } });
+    expect(r.moves[7].why).toBe("piece");
+    expect(r.moves[7].explanation).toBe("It lets White take the queen on g5 with Nxg5. Nf6 was stronger.");
+  });
+  test("says what the better move would have won", () => {
+    const r = fakeReview("1. e4 e5 2. Nf3 Nc6 3. Bc4 h6 4. a3 Qg5 5. a4 Qg6", { 7: { best: "g8f6" }, 8: { score: cp(900), best: "f3g5" }, 9: { score: cp(0) } });
+    expect(r.moves[8].classification).toBe("miss");
+    expect(r.moves[8].explanation).toBe("Black had just made an error, and a4 lets the chance go. Nxg5 was stronger: it takes the queen on g5.");
+  });
+  test("shows the best reply when there is no clear reason", () => {
+    const r = fakeReview(KING_PAWN, { 0: { score: cp(300), best: "e2e4" }, 1: { score: cp(0), best: "e8d7" } });
+    expect(r.moves[0].why).toBe("quiet");
+    expect(r.moves[0].explanation).toBe("The position was winning for White and is now about equal. Black's best reply is Kd7. e4 was stronger.");
+  });
+  test("says what a good move wins", () => {
+    const r = fakeReview(PGN, { 7: { best: "g8f6" }, 8: { score: cp(900), best: "f3g5" }, 9: { score: cp(900) } });
+    expect(r.moves[8].classification).toBe("best");
+    expect(r.moves[8].explanation).toContain("It takes the queen on g5.");
+  });
+});
+
 describe("game accuracy", () => {
   // Real games with Lichess's evaluations (centipawns, or # and moves to mate) and the accuracy it
   // shows for them, rounded to whole numbers.

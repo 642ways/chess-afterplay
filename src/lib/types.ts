@@ -1,3 +1,5 @@
+import type { Why } from "./reasons";
+
 export type Color = "w" | "b";
 
 /** Engine score, always from White's point of view. */
@@ -64,6 +66,7 @@ export interface MoveReview {
   bestUci?: string;
   bestSan?: string;
   explanation: string;
+  why?: Why; // the reason behind an inaccuracy, mistake, miss or blunder
 }
 
 export interface GameReview {
