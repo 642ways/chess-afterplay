@@ -114,7 +114,7 @@ interface LichessGame {
 }
 
 async function fromLichess(user: string, max: number): Promise<GameSummary[]> {
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=${max}&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence&pgnInJson=true&clocks=false&evals=false&opening=false`;
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=${max}&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence&pgnInJson=true&clocks=true&evals=false&opening=false`;
   const res = await get(url, "application/x-ndjson");
   if (res.status === 404) throw new HttpError(404, `No Lichess player named ${user}.`);
   if (res.status === 429) throw new HttpError(429, "Lichess is rate limiting requests. Wait a minute and try again.");

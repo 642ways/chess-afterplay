@@ -19,6 +19,13 @@ export function parsePgn(text: string): ParsedGame {
   const verbose = chess.history({ verbose: true });
   if (verbose.length === 0) throw new PgnError("This PGN has no moves to review.");
 
+  // chess.com and Lichess write the time left in a comment after each move: {[%clk 0:02:58.1]}
+  const clocks = new Map<string, number>();
+  for (const { fen, comment } of chess.getComments()) {
+    const m = /\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(comment ?? "");
+    if (m) clocks.set(fen, Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+  }
+
   const moves: GameMove[] = verbose.map((m, i) => ({
     ply: i + 1,
     san: m.san,
@@ -30,6 +37,7 @@ export function parsePgn(text: string): ParsedGame {
     fenAfter: m.after,
     captured: m.captured,
     promotion: m.promotion,
+    clock: clocks.get(m.after),
   }));
 
   return {

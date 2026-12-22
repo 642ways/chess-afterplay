@@ -29,6 +29,7 @@ export interface GameMove {
   fenAfter: string;
   captured?: string;
   promotion?: string;
+  clock?: number; // seconds left after the move, when the PGN says so
 }
 
 export interface ParsedGame {

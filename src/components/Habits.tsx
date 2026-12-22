@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { LINES } from "@/data/training-lines";
 import { analyzeGames, engineCount } from "@/lib/analyze";
+import { clockFindings, moveTime } from "@/lib/clock";
 import { Engine } from "@/lib/engine";
 import {
   boardMoves,
@@ -26,6 +27,7 @@ import { loadOpenings } from "@/lib/openings";
 import { stampChecked } from "@/lib/progress";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
+import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
 import { Topbar } from "./Topbar";
 
@@ -268,7 +270,8 @@ function Report({
   }, [games, checked]);
   const left = games.filter((g) => !mine.some((c) => c.id === g.id));
   const next = left.slice(0, BATCH);
-  const found = findings(games, mine);
+  const general = findings(games, mine);
+  const found = [...general.filter((f) => !f.good), ...clockFindings(games, mine), ...general.filter((f) => f.good)]; // problems first
   const rows = openingRows(games);
   const slips = worstSlips(games, mine, 5);
   const all = tally(games);
@@ -377,6 +380,8 @@ function Report({
         </section>
       )}
 
+      <ClockSection games={games} checked={mine} />
+
       {slips.length > 0 && (
         <section>
           <h2>Your most expensive moves</h2>
@@ -393,6 +398,7 @@ function Report({
                     </span>
                     <span className="muted">
                       {colorName(game.color)} against {game.opponent}, {new Date(game.playedAt).toLocaleDateString()}
+                      {thought(game, slip.ply)}
                     </span>
                   </span>
                   <span className="muted">Open</span>
@@ -437,6 +443,14 @@ function Report({
       </section>
     </div>
   );
+}
+
+/** ", 2 seconds of thought" for a move with a known clock. */
+function thought(game: HabitGame, ply: number): string {
+  const t = moveTime(game, ply);
+  if (!t) return "";
+  const s = Math.round(t.spent);
+  return s < 1 ? ", played instantly" : `, ${s} ${s === 1 ? "second" : "seconds"} of thought`;
 }
 
 const record = (t: Tally) => `${t.wins}, ${t.draws}, ${t.losses}`;

@@ -120,6 +120,10 @@ the position. "What stands out" only says something when enough games support it
 Finished checks are kept in the browser, so a game is only checked once. The check asks the engine for one line per
 position (a review asks for two, to spot Great moves) and starts the next game while the last one finishes.
 
+**Your clock** uses the time left after each move, which both sites put in the PGN. It compares your clock with your
+opponents' after 10, 20, 30 and 40 moves, and counts mistakes after move 10 by how the move was played: quickly with time
+to spare, with some thought, or low on time. The rules are in `src/lib/clock.ts`.
+
 **Your progress** charts accuracy and mistakes per game over every checked game (the last 300), one time control at a time.
 From 20 games on it compares the newest games (up to 20) with as many before them, and only says better or worse when
 the gap is more than twice its standard error. The rules are in `src/lib/progress.ts`.
