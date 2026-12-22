@@ -1,0 +1,439 @@
+"use client";
+
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { LINES } from "@/data/training-lines";
+import { analyzeGame, engineCount } from "@/lib/analyze";
+import { Engine } from "@/lib/engine";
+import {
+  boardMoves,
+  checkGame,
+  findings,
+  lineFor,
+  openingRows,
+  phaseRows,
+  readChecked,
+  readGames,
+  tally,
+  worstSlips,
+  type Checked,
+  type Finding,
+  type HabitGame,
+  type Tally,
+} from "@/lib/habits";
+import type { GameSummary } from "@/lib/import-types";
+import { loadOpenings } from "@/lib/openings";
+import { colorName } from "@/lib/score";
+import { boardUrl } from "./AnalysisBoard";
+
+const USER_KEY = "afterplay:habits-user";
+const CHECKED_KEY = "afterplay:habits-checked";
+const KEEP = 300; // checked games to remember
+const LOAD = 50; // games to load
+const BATCH = 20; // games to check in one go
+
+type Source = "chesscom" | "lichess";
+const SITE: Record<Source, string> = { chesscom: "chess.com", lichess: "Lichess" };
+
+type State =
+  | { kind: "idle" }
+  | { kind: "loading"; user: string }
+  | { kind: "error"; message: string }
+  | { kind: "done"; user: string; games: HabitGame[] };
+
+interface Run {
+  done: number; // games finished
+  total: number;
+  part: number; // 0..1 of the current game
+}
+
+export function Habits() {
+  const [source, setSource] = useState<Source>("chesscom");
+  const [user, setUser] = useState("");
+  const [state, setState] = useState<State>({ kind: "idle" });
+  const [checked, setChecked] = useState<Checked[]>([]);
+  const [run, setRun] = useState<Run | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const enginesRef = useRef<Engine[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestRef = useRef(0); // only the newest search may show its games
+  const inputId = useId();
+
+  useEffect(() => {
+    const restore = () => {
+      setChecked(readChecked(localStorage.getItem(CHECKED_KEY)));
+      const m = /^(chesscom|lichess):(.+)$/.exec(localStorage.getItem(USER_KEY) ?? "");
+      if (m) {
+        setSource(m[1] as Source);
+        setUser(m[2]);
+      }
+    };
+    restore();
+  }, []);
+
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
+    enginesRef.current.forEach((e) => e.terminate());
+    enginesRef.current = [];
+    setRun(null);
+  }, []);
+
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+      enginesRef.current.forEach((e) => e.terminate());
+    },
+    [],
+  );
+
+  const load = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = user.trim();
+    if (!name) return;
+    stop();
+    setRunError(null);
+    const request = ++requestRef.current;
+    setState({ kind: "loading", user: name });
+    try {
+      const [res] = await Promise.all([
+        fetch(`/api/games?source=${source}&user=${encodeURIComponent(name)}&max=${LOAD}`),
+        loadOpenings(),
+      ]);
+      const body = (await res.json()) as { games?: GameSummary[]; error?: string };
+      if (!res.ok || !body.games) throw new Error(body.error ?? `${SITE[source]} didn't return any games.`);
+      if (request !== requestRef.current) return;
+      setState({ kind: "done", user: name, games: readGames(body.games, name) });
+      try {
+        localStorage.setItem(USER_KEY, `${source}:${name}`);
+      } catch {
+        // Storage blocked; you type the name again next time.
+      }
+    } catch (err) {
+      if (request !== requestRef.current) return;
+      setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const check = async (queue: HabitGame[]) => {
+    stop();
+    setRunError(null);
+    const abort = new AbortController();
+    abortRef.current = abort;
+    setRun({ done: 0, total: queue.length, part: 0 });
+    try {
+      const engines = Array.from({ length: engineCount() }, () => new Engine());
+      enginesRef.current = engines;
+      for (const [i, g] of queue.entries()) {
+        const review = await analyzeGame(
+          g.game,
+          "fast",
+          engines,
+          (p) => {
+            if (!abort.signal.aborted) setRun({ done: i, total: queue.length, part: p.done / p.total });
+          },
+          abort.signal,
+        );
+        if (abort.signal.aborted) return;
+        const result = checkGame(review, g.color, g.result, g.id);
+        setChecked((old) => {
+          const next = [result, ...old.filter((c) => c.id !== result.id)].slice(0, KEEP);
+          try {
+            localStorage.setItem(CHECKED_KEY, JSON.stringify(next));
+          } catch {
+            // Storage full or blocked; the results still show for this visit.
+          }
+          return next;
+        });
+      }
+      stop();
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      stop();
+      setRunError(`The check stopped: ${err instanceof Error ? err.message : String(err)} Try again.`);
+    }
+  };
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        {/* Full page loads on purpose: the review page would otherwise come back as it was left. */}
+        {/* eslint-disable @next/next/no-html-link-for-pages */}
+        <a href="/" className="wordmark" aria-label="Afterplay, back to the start screen">
+          Afterplay
+        </a>
+        <a href="/" className="btn btn-quiet">
+          Review a game
+        </a>
+        {/* eslint-enable @next/next/no-html-link-for-pages */}
+      </header>
+
+      <main className="main">
+        <div className="import">
+          <h1 className="import-title">Your habits</h1>
+          <p className="import-sub">
+            One game shows one mistake. Your last {LOAD} show what you do again and again: the openings that cost you
+            points, and the part of the game where you slip.
+          </p>
+
+          <form className="card" onSubmit={load}>
+            <div className="segmented" role="group" aria-label="Where you play">
+              {(Object.keys(SITE) as Source[]).map((s) => (
+                <button key={s} type="button" aria-pressed={source === s} className="segmented-item" onClick={() => setSource(s)}>
+                  {SITE[s]}
+                </button>
+              ))}
+            </div>
+            <div className="stack">
+              <label htmlFor={inputId} className="field-label">
+                {SITE[source]} username
+              </label>
+              <div className="inline">
+                <input
+                  id={inputId}
+                  className="input"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="username"
+                  value={user}
+                  onChange={(e) => setUser(e.target.value)}
+                />
+                <button type="submit" className="btn btn-primary" disabled={!user.trim() || state.kind === "loading"}>
+                  {state.kind === "loading" ? "Loading…" : "Load games"}
+                </button>
+              </div>
+            </div>
+            {state.kind === "loading" && (
+              <p className="status" role="status">
+                <span className="spinner" aria-hidden="true" /> Fetching recent games for {state.user}.
+              </p>
+            )}
+            {state.kind === "error" && (
+              <p className="form-error" role="alert">
+                {state.message}
+              </p>
+            )}
+            {state.kind === "done" && state.games.length === 0 && (
+              <p className="status" role="status">
+                No recent standard games found for {state.user}. Check the spelling and the site.
+              </p>
+            )}
+          </form>
+
+          {state.kind === "done" && state.games.length > 0 && (
+            <Report games={state.games} user={state.user} checked={checked} run={run} error={runError} onCheck={check} onStop={stop} />
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function Report({
+  games,
+  user,
+  checked,
+  run,
+  error,
+  onCheck,
+  onStop,
+}: {
+  games: HabitGame[];
+  user: string;
+  checked: Checked[];
+  run: Run | null;
+  error: string | null;
+  onCheck: (queue: HabitGame[]) => void;
+  onStop: () => void;
+}) {
+  const mine = useMemo(() => {
+    const ids = new Set(games.map((g) => g.id));
+    return checked.filter((c) => ids.has(c.id));
+  }, [games, checked]);
+  const left = games.filter((g) => !mine.some((c) => c.id === g.id));
+  const next = left.slice(0, BATCH);
+  const found = findings(games, mine);
+  const rows = openingRows(games);
+  const slips = worstSlips(games, mine, 5);
+  const all = tally(games);
+
+  return (
+    <div className="habits">
+      <section>
+        <h2>
+          {games.length} {games.length === 1 ? "game" : "games"} by {user}
+        </h2>
+        <p className="muted">
+          {all.wins} won, {all.draws} drawn, {all.losses} lost.{" "}
+          {mine.length === 0 ? "None checked with the engine yet." : `${mine.length} checked with the engine.`}
+        </p>
+        {run ? (
+          <div className="stack">
+            <div
+              className="progress"
+              role="progressbar"
+              aria-label="Checking your games"
+              aria-valuemin={0}
+              aria-valuemax={run.total}
+              aria-valuenow={run.done}
+            >
+              <div className="progress-fill" style={{ width: `${((run.done + run.part) / run.total) * 100}%` }} />
+            </div>
+            <div className="actions">
+              <button type="button" className="btn btn-plain" onClick={onStop}>
+                Stop
+              </button>
+              <span className="muted">
+                Checking game {run.done + 1} of {run.total}. Results below update as it goes.
+              </span>
+            </div>
+          </div>
+        ) : (
+          next.length > 0 && (
+            <div className="stack">
+              <div className="actions">
+                <button type="button" className={mine.length ? "btn btn-plain" : "btn btn-primary"} onClick={() => onCheck(next)}>
+                  {mine.length ? `Check ${next.length} more` : "Check games with the engine"}
+                </button>
+              </div>
+              {mine.length === 0 && (
+                <p className="fineprint">
+                  Finds where you make mistakes in your newest {next.length} games. It runs on this device and takes a minute
+                  or more; keep this tab open.
+                </p>
+              )}
+            </div>
+          )
+        )}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+
+      <section>
+        <h2>What stands out</h2>
+        {found.length === 0 ? (
+          <p className="muted">
+            {left.length > 0
+              ? "Nothing clear from the results alone. Checking games with the engine shows more."
+              : "Nothing clear. Your results are fairly even across openings, colors and parts of the game."}
+          </p>
+        ) : (
+          <ul className="habits-findings">
+            {found.map((f) => (
+              <FindingCard key={f.id} finding={f} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {mine.length > 0 && (
+        <section>
+          <h2>Where you make mistakes</h2>
+          <table className="habits-table">
+            <thead>
+              <tr>
+                <th scope="col">Part of the game</th>
+                <th scope="col">Moves</th>
+                <th scope="col">Mistakes</th>
+                <th scope="col">One every</th>
+              </tr>
+            </thead>
+            <tbody>
+              {phaseRows(mine).map((r) => (
+                <tr key={r.phase}>
+                  <th scope="row">{r.phase[0].toUpperCase() + r.phase.slice(1)}</th>
+                  <td>{r.moves}</td>
+                  <td>{r.slips}</td>
+                  <td>{r.slips ? `${Math.round(r.moves / r.slips)} moves` : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="fineprint">
+            Mistakes, misses and blunders. The opening is your first 10 moves; the endgame starts when six pieces or fewer
+            are left, not counting kings and pawns.
+          </p>
+        </section>
+      )}
+
+      {slips.length > 0 && (
+        <section>
+          <h2>Your most expensive moves</h2>
+          <ul className="gamelist habits-slips">
+            {slips.map(({ game, slip }) => (
+              <li key={`${game.id}-${slip.ply}`}>
+                <a className="gamelist-item" href={boardUrl(game.game.startFen, boardMoves(game, slip.ply))}>
+                  <span className="gamelist-players">
+                    <span>
+                      {Math.ceil(slip.ply / 2)}
+                      {slip.ply % 2 ? "." : "..."}
+                      {slip.san}
+                      {slip.best && <span className="muted"> instead of {slip.best}</span>}
+                    </span>
+                    <span className="muted">
+                      {colorName(game.color)} against {game.opponent}, {new Date(game.playedAt).toLocaleDateString()}
+                    </span>
+                  </span>
+                  <span className="muted">Open</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section>
+        <h2>Your openings</h2>
+        {(["w", "b"] as const).map((color) => {
+          const mineAs = rows.filter((r) => r.color === color);
+          if (mineAs.length === 0) return null;
+          const total = tally(games.filter((g) => g.color === color));
+          return (
+            <table key={color} className="habits-table">
+              <caption>
+                As {colorName(color)}: {Math.round(total.score)}% in {total.games} {total.games === 1 ? "game" : "games"}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Opening</th>
+                  <th scope="col">Won, drawn, lost</th>
+                  <th scope="col">Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {mineAs.slice(0, 8).map((r) => (
+                  <tr key={r.opening}>
+                    <th scope="row">{r.opening}</th>
+                    <td>{record(r)}</td>
+                    <td>{Math.round(r.score)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        })}
+        <p className="fineprint">A draw counts as half a win. Results from one or two games don&apos;t say much.</p>
+      </section>
+    </div>
+  );
+}
+
+const record = (t: Tally) => `${t.wins}, ${t.draws}, ${t.losses}`;
+
+function FindingCard({ finding }: { finding: Finding }) {
+  const line = finding.row && !finding.good ? lineFor(finding.row.list, LINES) : undefined;
+  const link = line ? { href: `/train#line=${line.id}`, label: `Train a line: ${line.name}` } : finding.link;
+  return (
+    <li className="coach" style={{ "--tone": finding.good ? "var(--c-best)" : "var(--c-mistake)" } as React.CSSProperties}>
+      <h3 className="coach-title">{finding.title}</h3>
+      <p className="coach-text">{finding.text}</p>
+      {link && (
+        <a href={link.href} className="btn btn-plain btn-small">
+          {link.label}
+        </a>
+      )}
+    </li>
+  );
+}

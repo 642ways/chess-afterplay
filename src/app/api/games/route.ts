@@ -10,10 +10,12 @@ import type { GameSummary } from "@/lib/import-types";
 const USER_AGENT = "game-review-app/0.1 (open-source chess game reviewer)";
 const USERNAME = /^[A-Za-z0-9_-]{2,30}$/;
 const LIMIT = 20;
+const MAX = 50; // for the habits page: ?max=50
 
 export async function GET(request: NextRequest) {
   const source = request.nextUrl.searchParams.get("source");
   const user = request.nextUrl.searchParams.get("user")?.trim() ?? "";
+  const max = Math.min(MAX, Math.max(1, Math.floor(Number(request.nextUrl.searchParams.get("max"))) || LIMIT));
 
   if (source !== "chesscom" && source !== "lichess") {
     return error(400, "Choose chess.com or Lichess.");
@@ -23,7 +25,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const games = source === "chesscom" ? await fromChessCom(user) : await fromLichess(user);
+    const games = source === "chesscom" ? await fromChessCom(user, max) : await fromLichess(user, max);
     return Response.json({ games }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     if (e instanceof HttpError) return error(e.status, e.message);
@@ -60,7 +62,7 @@ interface ChessComGame {
   black: { username: string; rating: number; result: string };
 }
 
-async function fromChessCom(user: string): Promise<GameSummary[]> {
+async function fromChessCom(user: string, max: number): Promise<GameSummary[]> {
   const archivesRes = await get(`https://api.chess.com/pub/player/${encodeURIComponent(user.toLowerCase())}/games/archives`);
   if (archivesRes.status === 404) throw new HttpError(404, `No chess.com player named ${user}.`);
   if (archivesRes.status === 429) throw new HttpError(429, "chess.com is rate limiting requests. Wait a minute and try again.");
@@ -74,10 +76,10 @@ async function fromChessCom(user: string): Promise<GameSummary[]> {
     if (!res.ok) continue;
     const month = (await res.json()) as { games: ChessComGame[] };
     games.push(...month.games.filter((g) => g.rules === "chess" && g.pgn).reverse());
-    if (games.length >= LIMIT) break;
+    if (games.length >= max) break;
   }
 
-  return games.slice(0, LIMIT).map((g) => ({
+  return games.slice(0, max).map((g) => ({
     id: g.url,
     url: g.url,
     white: g.white.username,
@@ -111,8 +113,8 @@ interface LichessGame {
   pgn?: string;
 }
 
-async function fromLichess(user: string): Promise<GameSummary[]> {
-  const url = `https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=${LIMIT}&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence&pgnInJson=true&clocks=false&evals=false&opening=false`;
+async function fromLichess(user: string, max: number): Promise<GameSummary[]> {
+  const url = `https://lichess.org/api/games/user/${encodeURIComponent(user)}?max=${max}&perfType=ultraBullet,bullet,blitz,rapid,classical,correspondence&pgnInJson=true&clocks=false&evals=false&opening=false`;
   const res = await get(url, "application/x-ndjson");
   if (res.status === 404) throw new HttpError(404, `No Lichess player named ${user}.`);
   if (res.status === 429) throw new HttpError(429, "Lichess is rate limiting requests. Wait a minute and try again.");

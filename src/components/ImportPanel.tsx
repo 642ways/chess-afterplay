@@ -113,6 +113,16 @@ export function ImportPanel({ onAnalyze, onBoard, error, resume }: Props) {
         <span className="resume-label">Opening trainer</span>
         <span className="resume-title">Learn opening lines, play them from memory, and see the plan for the middlegame.</span>
       </Link>
+
+      <Link href="/middlegame" className="resume board-entry">
+        <span className="resume-label">Middlegame trainer</span>
+        <span className="resume-title">Look at a real position, choose a plan, and see why one works better than the others.</span>
+      </Link>
+
+      <Link href="/habits" className="resume board-entry">
+        <span className="resume-label">Your habits</span>
+        <span className="resume-title">Load your recent games and see which openings cost you points and where you slip most.</span>
+      </Link>
     </div>
   );
 }

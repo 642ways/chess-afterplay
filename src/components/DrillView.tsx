@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { PLANS } from "@/data/plans";
+import { planAfterLine } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
 import {
@@ -326,6 +328,7 @@ function Finished({
   onList: () => void;
 }) {
   const learned = drill.mode === "learn";
+  const middlegame = planAfterLine(line, PLANS);
   const clean = !learned && drill.missed.length === 0;
   const title = learned ? "That's the whole line" : clean ? "No mistakes" : "Finished, with help";
   const text = learned
@@ -367,6 +370,11 @@ function Finished({
             <h2 className="line-title">Your plan from here</h2>
             <p>{line.plan}</p>
           </>
+        )}
+        {middlegame && (
+          <a href={`/middlegame#p=${middlegame.id}`} className="btn btn-plain btn-small">
+            Practice a middlegame from this line
+          </a>
         )}
         <a href={boardUrl(START_FEN, line.sans)} className="btn btn-plain btn-small">
           Play on with the engine&apos;s help

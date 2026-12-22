@@ -91,6 +91,24 @@ The lines are in `src/data/lines/` (`white.ts` and `black.ts`: moves with a note
 the plan) and the logic is in `src/lib/trainer.ts`. The list groups them by first move and has a search box. You can add your own lines by typing or pasting moves, or with "Train these
 moves" on the analysis board. Progress and your own lines are stored in the browser only (`localStorage`).
 
+## Middlegame trainer
+
+`/middlegame` shows real middlegame positions, each with three or four plans. Pick one from the list or play its move
+on the board, read why it works or doesn't, then step through the best plan. Positions are grouped by theme (attack the
+king, break in the center, improve your pieces, weak pawns, trades, stop their plan) or come mixed, and the ones you
+miss come back. Some opening lines link to a middlegame that grows out of them.
+
+The positions are in `src/data/plans.ts` and the logic is in `src/lib/plans.ts`. Every plan was scored with Stockfish
+before it went in: the wrong ones are at least a third of a pawn worse. Results stay in the browser.
+
+## Your habits
+
+`/habits` loads up to 50 recent chess.com or Lichess games for a username. Results by color and opening, and losses on
+time, show straight away. **Check games with the engine** then reviews 20 games at a time in the browser and adds where
+you slip (opening, middlegame, endgame), what kind of mistake it is, and the most expensive moves, each with a link to
+the position. "What stands out" only says something when enough games support it. The rules are in `src/lib/habits.ts`.
+Finished checks are kept in the browser, so a game is only checked once.
+
 ## Tests
 
 ```bash

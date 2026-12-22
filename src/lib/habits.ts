@@ -1,0 +1,340 @@
+import { Chess } from "chess.js";
+import type { GameSummary } from "./import-types";
+import { openingName } from "./openings";
+import { parsePgn } from "./pgn";
+import { colorName, other } from "./score";
+import type { TrainLine } from "./trainer";
+import type { Color, GameReview, ParsedGame } from "./types";
+
+/*
+ * Habits: patterns across a player's recent games. Results and openings come straight
+ * from the games; where the mistakes happen needs the engine (checkGame).
+ * Plain data in, plain data out; the screen is Habits.tsx.
+ */
+
+export type Phase = "opening" | "middlegame" | "endgame";
+export const PHASES: Phase[] = ["opening", "middlegame", "endgame"];
+
+export interface HabitGame {
+  id: string; // the site's id and your side: both players can look at the same game
+  url: string;
+  color: Color; // your side
+  result: "win" | "draw" | "loss"; // yours
+  opponent: string;
+  timeClass: string;
+  playedAt: number;
+  opening: string; // the family, e.g. "Sicilian Defense"
+  lostOnTime: boolean;
+  game: ParsedGame;
+}
+
+/** The games from the player's side. Call loadOpenings() first. */
+export function readGames(list: GameSummary[], user: string): HabitGame[] {
+  const me = user.trim().toLowerCase();
+  return list.flatMap((g) => {
+    const color: Color | null = g.white.toLowerCase() === me ? "w" : g.black.toLowerCase() === me ? "b" : null;
+    if (!color) return [];
+    let game: ParsedGame;
+    try {
+      game = parsePgn(g.pgn);
+    } catch {
+      return []; // abandoned before the first move, or damaged
+    }
+    const result = g.result === "1-0" || g.result === "0-1" ? ((g.result === "1-0") === (color === "w") ? "win" : "loss") : "draw";
+    return [
+      {
+        id: `${g.id}#${color}`,
+        url: g.url,
+        color,
+        result,
+        opponent: color === "w" ? g.black : g.white,
+        timeClass: g.timeClass,
+        playedAt: g.playedAt,
+        opening: familyOf(game),
+        // chess.com: "Ann won on time"; Lichess: "Time forfeit"
+        lostOnTime: result === "loss" && /\bon time\b|time forfeit/i.test(game.headers.Termination ?? ""),
+        game,
+      },
+    ];
+  });
+}
+
+/** The deepest named opening the game reached, without the variation. */
+function familyOf(game: ParsedGame): string {
+  for (let i = Math.min(game.moves.length, 30) - 1; i >= 0; i--) {
+    const name = openingName(game.moves[i].fenAfter);
+    if (name) return name.split(":")[0];
+  }
+  return "Other openings";
+}
+
+export interface Tally {
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  score: number; // percent, a draw counting half
+}
+
+export function tally(games: Pick<HabitGame, "result">[]): Tally {
+  const n = (r: HabitGame["result"]) => games.filter((g) => g.result === r).length;
+  const wins = n("win");
+  const draws = n("draw");
+  return { games: games.length, wins, draws, losses: n("loss"), score: games.length ? ((wins + draws / 2) / games.length) * 100 : 0 };
+}
+
+export interface OpeningRow extends Tally {
+  color: Color;
+  opening: string;
+  list: HabitGame[];
+}
+
+export function openingRows(games: HabitGame[]): OpeningRow[] {
+  const groups = new Map<string, HabitGame[]>();
+  for (const g of games) groups.set(g.color + g.opening, [...(groups.get(g.color + g.opening) ?? []), g]);
+  return [...groups.values()]
+    .map((list) => ({ color: list[0].color, opening: list[0].opening, list, ...tally(list) }))
+    .sort((a, b) => b.games - a.games);
+}
+
+/** Moves 1 to 10 are the opening; the endgame starts at six pieces or fewer besides kings and pawns. */
+export function phaseOf(fen: string, ply: number): Phase {
+  const pieces = fen.split(" ")[0].match(/[nbrq]/gi)?.length ?? 0;
+  if (pieces <= 6) return "endgame";
+  return ply <= 20 ? "opening" : "middlegame";
+}
+
+/*
+ * mate:   it let the opponent force mate
+ * piece:  the best reply wins material straight away
+ * chance: you could have won material or mated, and didn't
+ * quiet:  none of these; the position just got worse
+ */
+export type SlipKind = "mate" | "piece" | "chance" | "quiet";
+
+export interface Slip {
+  ply: number;
+  san: string;
+  best?: string;
+  phase: Phase;
+  kind: SlipKind;
+  lost: number; // win chance given up, in points out of 100
+}
+
+/** What the engine check keeps from one game. */
+export interface Checked {
+  id: string;
+  accuracy: number;
+  letGo: boolean; // was winning, didn't win
+  phases: Record<Phase, { moves: number; slips: number }>;
+  slips: Slip[];
+}
+
+const SLIPS = ["mistake", "miss", "blunder"];
+const WINNING = 85; // win chance, about +4.7 pawns
+
+export function checkGame(review: GameReview, color: Color, result: HabitGame["result"], id: string): Checked {
+  const phases: Checked["phases"] = { opening: { moves: 0, slips: 0 }, middlegame: { moves: 0, slips: 0 }, endgame: { moves: 0, slips: 0 } };
+  const slips: Slip[] = [];
+  let winning = false;
+
+  review.game.moves.forEach((move, i) => {
+    if (move.color !== color) return;
+    const r = review.moves[i];
+    const phase = phaseOf(move.fenBefore, move.ply);
+    phases[phase].moves++;
+    if (r.winBefore >= WINNING) winning = true;
+    if (!SLIPS.includes(r.classification)) return;
+    phases[phase].slips++;
+
+    const before = review.positions[i];
+    const after = review.positions[i + 1];
+    const matesMe = (s: typeof after.score) => s.kind === "mate" && s.value > 0 !== (color === "w");
+    const iMate = before.score.kind === "mate" && !matesMe(before.score);
+    const reply = after.lines[0]?.pv[0];
+    const taken = move.captured ? VALUE[move.captured] : 0;
+    let kind: SlipKind = "quiet";
+    if (matesMe(after.score) && !matesMe(before.score)) kind = "mate";
+    else if (reply && gain(move.fenAfter, reply) - taken >= 2) kind = "piece";
+    else if (iMate || (r.bestUci && gain(move.fenBefore, r.bestUci) >= 2)) kind = "chance";
+    slips.push({ ply: move.ply, san: move.san, best: r.bestSan, phase, kind, lost: Math.round(Math.max(0, r.winBefore - r.winAfter)) });
+  });
+
+  return { id, accuracy: review.accuracy[color], letGo: winning && result !== "win", phases, slips };
+}
+
+const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+/** Material a capture wins, allowing for one recapture. */
+function gain(fen: string, uci: string): number {
+  try {
+    const c = new Chess(fen);
+    const m = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    if (!m.captured) return 0;
+    const retaken = c.moves({ verbose: true }).some((x) => x.to === m.to);
+    return VALUE[m.captured] - (retaken ? VALUE[m.piece] : 0);
+  } catch {
+    return 0;
+  }
+}
+
+export interface PhaseRow {
+  phase: Phase;
+  moves: number;
+  slips: number;
+}
+
+export function phaseRows(checked: Checked[]): PhaseRow[] {
+  return PHASES.map((phase) => ({
+    phase,
+    moves: checked.reduce((s, c) => s + c.phases[phase].moves, 0),
+    slips: checked.reduce((s, c) => s + c.phases[phase].slips, 0),
+  }));
+}
+
+export interface Finding {
+  id: string;
+  good?: boolean;
+  title: string;
+  text: string;
+  link?: { href: string; label: string };
+  row?: OpeningRow; // for a link to a matching trainer line
+}
+
+const KINDS: Record<Exclude<SlipKind, "quiet">, { title: string; tip: string }> = {
+  mate: { title: "You walk into checkmates", tip: "Before each move, look at every check your opponent would have after it." },
+  piece: { title: "You leave pieces where they can be taken", tip: "Before you let go of a piece, look at every capture your opponent would have." },
+  chance: { title: "You miss chances to win material", tip: "After each of your opponent's moves, look at every capture and check you have first." },
+};
+
+const every = (r: PhaseRow) => Math.max(1, Math.round(r.moves / r.slips));
+
+/**
+ * What stands out, problems first. Each one needs enough games behind it, so a few bad
+ * days don't read as a habit.
+ */
+export function findings(games: HabitGame[], allChecked: Checked[]): Finding[] {
+  const shown = new Set(games.map((g) => g.id));
+  const checked = allChecked.filter((c) => shown.has(c.id));
+  const all = tally(games);
+  const out: Finding[] = [];
+
+  if (checked.length >= 5) {
+    // Where: the phase with the most slips per move, if clearly above the next one.
+    const [worst, second] = phaseRows(checked)
+      .filter((r) => r.moves >= 30)
+      .sort((a, b) => b.slips / b.moves - a.slips / a.moves);
+    if (second && worst.slips >= 5) {
+      if (worst.slips / worst.moves >= 1.4 * (second.slips / second.moves)) {
+        const compare = second.slips ? `, against one every ${every(second)} in the ${second.phase}` : ", and none in the rest of the game";
+        out.push({
+          id: "phase",
+          title: `You slip most in the ${worst.phase}`,
+          text: `There you make a mistake every ${every(worst)} moves${compare}.`,
+          link:
+            worst.phase === "middlegame"
+              ? { href: "/middlegame", label: "Practice middlegame plans" }
+              : worst.phase === "opening"
+                ? { href: "/train", label: "Train your openings" }
+                : undefined,
+        });
+      }
+    }
+
+    // What: the kind of slip that keeps coming back.
+    const slips = checked.flatMap((c) => c.slips);
+    const count = (k: SlipKind) => slips.filter((s) => s.kind === k).length;
+    const kind = (Object.keys(KINDS) as (keyof typeof KINDS)[]).sort((a, b) => count(b) - count(a))[0];
+    if (slips.length >= 8 && count(kind) / slips.length >= 0.3) {
+      out.push({ id: "kind", title: KINDS[kind].title, text: `That was ${count(kind)} of your ${slips.length} mistakes. ${KINDS[kind].tip}` });
+    }
+
+    const letGo = checked.filter((c) => c.letGo).length;
+    if (letGo >= 3) {
+      out.push({
+        id: "let-go",
+        title: "Winning games get away from you",
+        text: `In ${letGo} of ${checked.length} checked games you were clearly winning and didn't win. When you're ahead, trade pieces and keep your king safe.`,
+      });
+    }
+  }
+
+  const timeouts = games.filter((g) => g.lostOnTime).length;
+  if (games.length >= 8 && timeouts >= 3 && timeouts / all.losses >= 0.25) {
+    out.push({
+      id: "time",
+      title: "The clock costs you games",
+      text: `${timeouts} of your ${all.losses} losses were on time. Try a slower time control, or one with extra seconds per move.`,
+    });
+  }
+
+  const rows = openingRows(games).filter((r) => r.games >= 4 && r.opening !== "Other openings");
+  const bad = [...rows].sort((a, b) => a.score - b.score)[0];
+  if (bad && bad.score <= 40 && bad.score <= all.score - 10) {
+    out.push({ id: "opening-bad", title: `The ${bad.opening} goes badly as ${colorName(bad.color)}`, text: `You scored ${Math.round(bad.score)}% in ${bad.games} games. Your average is ${Math.round(all.score)}%.`, row: bad });
+  }
+
+  const side = (c: Color) => tally(games.filter((g) => g.color === c));
+  const w = side("w");
+  const b = side("b");
+  if (w.games >= 10 && b.games >= 10 && Math.abs(w.score - b.score) >= 25) {
+    const weak: Color = w.score < b.score ? "w" : "b";
+    const [low, high] = weak === "w" ? [w, b] : [b, w];
+    out.push({
+      id: "color",
+      title: `You do worse as ${colorName(weak)}`,
+      text: `${Math.round(low.score)}% as ${colorName(weak)}, ${Math.round(high.score)}% as ${colorName(other(weak))}.`,
+      link: { href: "/train", label: `Train an opening for ${colorName(weak)}` },
+    });
+  }
+
+  const best = [...rows].sort((a, b) => b.score - a.score)[0];
+  if (best && best.score >= 60 && best.score >= all.score + 10) {
+    out.push({ id: "opening-good", good: true, title: `The ${best.opening} works for you as ${colorName(best.color)}`, text: `You scored ${Math.round(best.score)}% in ${best.games} games. Keep playing it.` });
+  }
+  return out;
+}
+
+/** The trainer line these games follow the longest, if they share at least four moves with it. */
+export function lineFor(games: HabitGame[], lines: TrainLine[]): TrainLine | undefined {
+  let best: TrainLine | undefined;
+  let most = 0;
+  for (const line of lines) {
+    if (line.side !== games[0]?.color) continue;
+    let shared = 0;
+    for (const { game } of games) {
+      let i = 0;
+      while (i < line.sans.length && game.moves[i]?.san === line.sans[i]) i++;
+      shared += i;
+    }
+    if (shared > most) [best, most] = [line, shared];
+  }
+  return most >= 4 * games.length ? best : undefined;
+}
+
+export function worstSlips(games: HabitGame[], checked: Checked[], max: number): { game: HabitGame; slip: Slip }[] {
+  return games
+    .flatMap((game) => {
+      const c = checked.find((x) => x.id === game.id);
+      return [...(c?.slips ?? [])].sort((a, b) => b.lost - a.lost).slice(0, 2).map((slip) => ({ game, slip }));
+    })
+    .sort((a, b) => b.slip.lost - a.slip.lost)
+    .slice(0, max);
+}
+
+/** The moves up to the position where a slip was made. */
+export const boardMoves = (g: HabitGame, ply: number) => g.game.moves.slice(0, ply - 1).map((m) => m.san);
+
+/** Saved engine checks. */
+export function readChecked(raw: string | null): Checked[] {
+  try {
+    const v: unknown = JSON.parse(raw ?? "[]");
+    if (!Array.isArray(v)) return [];
+    return (v as Partial<Checked>[]).filter(
+      (c): c is Checked =>
+        typeof c?.id === "string" && Array.isArray(c.slips) && !!c.phases && PHASES.every((p) => typeof c.phases?.[p]?.moves === "number"),
+    );
+  } catch {
+    return [];
+  }
+}
