@@ -96,3 +96,28 @@ describe("reviewGame", () => {
     expect(r.accuracy.b).toBe(100);
   });
 });
+
+describe("game accuracy", () => {
+  // Real games with Lichess's evaluations (centipawns, or # and moves to mate) and the accuracy it
+  // shows for them, rounded to whole numbers.
+  const LICHESS = [
+    {
+      moves: "e4 c5 b4 b6 Nf3 Bb7 bxc5 Bxe4 Nc3 Nf6 Nxe4 Nxe4 cxb6 Qxb6 Ba3 Qxf2#",
+      evals: "18 32 -34 14 -14 0 7 1 9 56 18 26 9 10 #-1 #0",
+      accuracy: { w: 44, b: 92 },
+    },
+    {
+      moves: "f4 d5 Nf3 c5 e3 Nc6 b3 Nf6 Bb2 Bf5 Ba3 e6 Bb5 a6 Bxc6+ bxc6 Ne5 Ne4 O-O Qh4 Nxc6 Bd6 d3 Nf6 Bb2 Ng4 h3 Nxe3 Qe1 Nxf1 Qxh4",
+      evals: "-23 -17 -24 -19 -28 -12 -22 0 -5 15 -64 -41 -47 24 23 23 -12 58 51 222 107 143 147 161 -638 -649 -632 -632 -655 682 721",
+      accuracy: { w: 61, b: 39 },
+    },
+  ];
+
+  test.each(LICHESS)("matches Lichess when the evaluations are the same: $accuracy.w and $accuracy.b", ({ moves, evals, accuracy }) => {
+    const scores = ["15", ...evals.split(" ")].map((e) => (e.startsWith("#") ? mate(Number(e.slice(1))) : cp(Number(e))));
+    // "a1a1": the engine's choice is never the move played, so only the evaluations count.
+    const r = fakeReview(moves, Object.fromEntries(scores.map((score, i) => [i, { score, best: "a1a1" }])));
+    expect(Math.abs(r.accuracy.w - accuracy.w)).toBeLessThanOrEqual(0.55);
+    expect(Math.abs(r.accuracy.b - accuracy.b)).toBeLessThanOrEqual(0.55);
+  });
+});

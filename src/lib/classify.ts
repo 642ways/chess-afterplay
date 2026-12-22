@@ -1,7 +1,7 @@
 import { Chess, type Square } from "chess.js";
 import { isBookPosition, openingName } from "./openings";
 import { uciToSan } from "./pgn";
-import { colorName, describeScore, other, winFor, whiteWin } from "./score";
+import { colorName, cpToWin, describeScore, other, winFor, whiteWin } from "./score";
 import type { Classification, Color, GameMove, GameReview, MoveReview, ParsedGame, PositionEval } from "./types";
 
 /*
@@ -72,7 +72,7 @@ export function reviewSoFar(
     moves.push({
       ply: move.ply,
       classification: cls,
-      accuracy: moveAccuracy(winBefore, winAfter, playedBest),
+      accuracy: moveAccuracy(accuracyWin(before.score, mover), accuracyWin(after.score, mover), playedBest),
       winBefore,
       winAfter,
       bestUci: best,
@@ -162,6 +162,16 @@ function isMiss(prev: MoveReview, winAfter: number): boolean {
   return winAfter >= oursBeforeTheirError - 5;
 }
 
+/**
+ * Win chance as the Lichess accuracy formula sees it: a mate counts as 10 pawns, not as
+ * certain, so walking into mate from a lost position costs little.
+ */
+function accuracyWin(score: PositionEval["score"], color: Color): number {
+  const win = whiteWin(score);
+  const white = win === 100 ? cpToWin(1000) : win === 0 ? cpToWin(-1000) : win;
+  return color === "w" ? white : 100 - white;
+}
+
 /** Lichess move accuracy formula, with its +1 uncertainty bonus. */
 function moveAccuracy(winBefore: number, winAfter: number, playedBest: boolean): number {
   if (playedBest || winAfter >= winBefore) return 100;
@@ -171,10 +181,12 @@ function moveAccuracy(winBefore: number, winAfter: number, playedBest: boolean):
 
 /**
  * Lichess game accuracy: per-move accuracies averaged two ways (volatility-
- * weighted mean and harmonic mean), then the two averaged.
+ * weighted mean and harmonic mean), then the two averaged. In the harmonic mean no move
+ * counts as less than 1, or a single blunder would decide the whole game. Checked against
+ * the accuracies Lichess gives for its own evaluations (see classify.test.ts).
  */
 function gameAccuracy(game: ParsedGame, positions: PositionEval[], moves: MoveReview[]): { w: number; b: number } {
-  const wins = positions.map((p) => whiteWin(p.score));
+  const wins = positions.map((p) => accuracyWin(p.score, "w"));
   const n = moves.length;
   const windowSize = clamp(Math.floor(n / 10), 2, 8);
   const windows: number[][] = [];
@@ -195,7 +207,7 @@ function gameAccuracy(game: ParsedGame, positions: PositionEval[], moves: MoveRe
     }
     const wSum = items.reduce((s, x) => s + x.weight, 0);
     const weighted = items.reduce((s, x) => s + x.acc * x.weight, 0) / wSum;
-    const harmonic = items.length / items.reduce((s, x) => s + 1 / Math.max(x.acc, 0.1), 0);
+    const harmonic = items.length / items.reduce((s, x) => s + 1 / Math.max(x.acc, 1), 0);
     result[color] = (weighted + harmonic) / 2;
   }
   return result;

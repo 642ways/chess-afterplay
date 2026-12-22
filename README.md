@@ -185,8 +185,9 @@ in `next.config.ts`.
   (CC0, about 3,900 lines and 3,200 names), matched by position, so transpositions count.
   The list is built into `src/data/openings.json` by `node scripts/build-openings.mjs`
   and loaded only when a review needs it. Run the script again to pick up new lines.
-- Accuracy uses the published [Lichess formula](https://lichess.org/page/accuracy). Expect numbers close to,
-  but not the same as, other sites.
+- Accuracy uses the published [Lichess formula](https://lichess.org/page/accuracy). Given the
+  same evaluations it matches Lichess to the rounding (two real games in `src/lib/classify.test.ts`). The engine here
+  searches less deep, so expect numbers close to, but not the same as, other sites.
 
 ## Project layout
 
