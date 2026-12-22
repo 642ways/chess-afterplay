@@ -189,6 +189,97 @@ a {
   background: conic-gradient(var(--board-light) 0 25%, var(--board-dark) 0 50%, var(--board-light) 0 75%, var(--board-dark) 0);
 }
 
+.menu {
+  display: flex;
+  gap: 4px;
+}
+
+.menu-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  color: var(--label-2);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.menu-item:hover {
+  background: var(--surface-2);
+  color: var(--label);
+}
+
+.menu-item[aria-current="page"] {
+  background: var(--surface-3);
+  color: var(--label);
+}
+
+.menu-icon {
+  display: none;
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* On a phone the menu is a bar at the bottom, within reach of the thumb. */
+@media (max-width: 640px) {
+  .app {
+    padding-bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+
+  /* A blurred parent would hold the fixed menu inside itself. */
+  .topbar {
+    background: var(--bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .menu {
+    position: fixed;
+    inset: auto 0 0;
+    gap: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--separator);
+  }
+
+  .menu-item {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 58px;
+    padding: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    border-radius: 0;
+    font-size: 12px;
+    line-height: 16px;
+    color: var(--label-3);
+  }
+
+  .menu-item:hover,
+  .menu-item[aria-current="page"] {
+    background: none;
+  }
+
+  .menu-item[aria-current="page"] {
+    color: var(--c-best);
+  }
+
+  .menu-item:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .menu-icon {
+    display: block;
+  }
+}
+
 .main {
   flex: 1;
 }
@@ -413,6 +504,110 @@ a {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+
+/* Home: the review form next to what's due and the tools; one column on narrow screens. */
+.home {
+  max-width: 1000px;
+  margin: 40px auto 24px;
+  padding: 0 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-rows: auto auto 1fr;
+  grid-template-areas: "head head" "review today" "review tools";
+  gap: 28px 32px;
+}
+
+.home-head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.home-review {
+  grid-area: review;
+}
+
+.home-today {
+  grid-area: today;
+}
+
+.home-tools {
+  grid-area: tools;
+}
+
+/* First visit: no Today, so the tools move up beside the form. */
+.home:not(:has(.home-today)) {
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "head head" "review tools";
+}
+
+.home-title {
+  margin: 0 0 4px;
+  font-size: 20px;
+  line-height: 26px;
+  font-weight: 600;
+}
+
+.home-text {
+  margin: 0;
+}
+
+.home .card,
+.home .home-list {
+  margin-top: 12px;
+}
+
+.home .resume {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.home-list a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.home .home-list {
+  max-height: none;
+  background: var(--surface);
+}
+
+.home-tool-text {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.home-go {
+  color: var(--c-best);
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .home,
+  .home:not(:has(.home-today)) {
+    max-width: 600px;
+    margin-top: 28px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: "head" "today" "review" "tools";
+  }
+
+  .home:not(:has(.home-today)) {
+    grid-template-areas: "head" "review" "tools";
+  }
+}
+
+.panel-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-top .btn {
+  margin: -6px -10px -6px 0;
 }
 
 .import-title {

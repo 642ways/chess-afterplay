@@ -2,8 +2,8 @@ import type { Plan, Theme } from "@/lib/plans";
 
 /*
  * The middlegame trainer's positions. The first plan in each is the best one.
- * Every plan was scored with Stockfish (depth 16 and 17): the best is the engine's first choice or
- * close to it, and each of the others came out at least a third of a pawn worse.
+ * Every plan was scored with Stockfish (depth 16 and 17): the best is the engine's first choice,
+ * close to it, or wins just as surely, and each of the others came out at least a third of a pawn worse.
  * Ids are the keys of saved results: don't change them.
  */
 
@@ -128,6 +128,34 @@ export const PLANS: Plan[] = [
     ],
     line: "b5 Kb1 b4 Nd5 Bxd5 exd5 Qb5",
     lesson: "Before you prepare a push, check whether you can simply play it. Attacks are won by saved moves.",
+  },
+  {
+    id: "legal-trap",
+    theme: "attack",
+    start: "e4 e5 Nf3 d6 Bc4 Bg4 Nc3 g6",
+    ask: "Black's bishop pins your knight to the queen, and Black hasn't developed anything else. What's your plan?",
+    plans: [
+      { san: "Nxe5", text: "Break the pin by taking on e5", why: "If Black takes your queen, Bxf7+ and Nd5 is checkmate. If Black takes the knight, you take the bishop on g4 and stay a pawn up." },
+      { san: "h3", text: "Ask the bishop what it wants", why: "Black takes on f3 or steps back and gets time to develop. You had something much stronger." },
+      { san: "d3", text: "Protect e4 and open your bishop", why: "A calm move that lets Black calmly fix the problem. The chance lasts for one move." },
+      { san: "O-O", text: "Castle", why: "Your king wasn't in danger. Black plays ...Nf6 and the trick is gone." },
+    ],
+    line: "Nxe5 dxe5 Qxg4",
+    lesson: "A pin on the queen isn't always real. Check whether moving the pinned piece gives you mate or wins material.",
+  },
+  {
+    id: "king-walk",
+    theme: "attack",
+    start: "e4 Nf6 e5 Nd5 d4 d6 Nf3 g6 Bc4 Nb6 Bb3 Bg7 Qe2 Nc6 O-O O-O h3 a5 a4 dxe5 dxe5 Nd4 Nxd4 Qxd4 Re1 e6 Nd2 Nd5 Nf3 Qc5 Qe4 Qb4 Bc4 Nb6 b3 Nxc4 bxc4 Re8 Rd1 Qc5 Qh4 b6 Be3 Qc6 Bh6 Bh8 Rd8 Bb7 Rad1 Bg7 R8d7 Rf8 Bxg7 Kxg7 R1d4 Rae8 Qf6+ Kg8 h4 h5",
+    ask: "Black can hardly move, but your queen needs one more helper to give mate on g7. Which piece can come?",
+    plans: [
+      { san: "Kh2", text: "Walk your king up the board", why: "Black's pieces are all tied down, so nobody can stop it. The king goes g3, f4, g5 and h6, and then Qg7 is mate." },
+      { san: "Rd8", text: "Trade the rooks", why: "You trade off your own attackers. Without the rooks, Black's queen is free and the game is level." },
+      { san: "g4", text: "Open lines with the g-pawn", why: "The pawn was protecting your knight. Black just takes it with the queen." },
+      { san: "Ng5", text: "Bring the knight closer", why: "The knight was blocking the long diagonal. Now ...Qxg2 is checkmate." },
+    ],
+    line: "Kh2 Rc8 Kg3 Rce8 Kf4 Bc8 Kg5",
+    lesson: "When your opponent can't move, count your pieces: even the king can attack. Nigel Short won this way in 1991.",
   },
 
   // ---------- Break in the center ----------
@@ -257,6 +285,34 @@ export const PLANS: Plan[] = [
     line: "d5 exd5 Nxd5 Nxd5 Bxd5",
     lesson: "If your opponent falls behind in development, open the center before they catch up.",
   },
+  {
+    id: "grunfeld-c5",
+    theme: "center",
+    start: "d4 Nf6 c4 g6 Nc3 d5 cxd5 Nxd5 e4 Nxc3 bxc3 Bg7 Bc4",
+    ask: "You let White build a big pawn center on purpose. What do you do about it?",
+    plans: [
+      { san: "c5", text: "Hit d4 with the c-pawn", why: "Your bishop on g7 already looks at d4. The pawn adds pressure, and ...Nc6 and ...Bg4 can follow." },
+      { san: "Nd7", text: "Develop the knight to d7", why: "It gets in the way of your c8 bishop and puts no pressure on d4. White finishes developing with a perfect center." },
+      { san: "h6", text: "Keep pieces off g5", why: "Nothing was coming to g5. White gets a free move to support the center." },
+      { san: "b5", text: "Chase the bishop away", why: "White takes the pawn with check. You lose it for nothing." },
+    ],
+    line: "c5 Ne2 Nc6 Be3 O-O O-O Bg4",
+    lesson: "If you let them have the center, attack it before it's fully supported.",
+  },
+  {
+    id: "kid-d5",
+    theme: "center",
+    start: "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 O-O Nc6",
+    ask: "Black attacks your d4 pawn with a pawn and a knight. What do you do with the center?",
+    plans: [
+      { san: "d5", text: "Push past and gain space", why: "The pawn chases the knight and takes room away from Black's pieces. The center is closed, and your queenside play comes next." },
+      { san: "dxe5", text: "Trade on e5", why: "Black takes back and is comfortable. You gave up your extra space for nothing." },
+      { san: "h3", text: "Keep pieces off g4", why: "After ...exd4 and Nxd4, Black plays ...Nxe4 and wins a pawn, because the g7 bishop hits your knight." },
+      { san: "a3", text: "Prepare b4 on the queenside", why: "It's too early for that. Black takes on d4 and then on e4, and you're a pawn down." },
+    ],
+    line: "d5 Ne7 Ne1 Nd7 Be3",
+    lesson: "When a center pawn is attacked you can protect it, trade it or push it. If pushing gains time on a piece, look at that first.",
+  },
 
   // ---------- Improve your pieces ----------
   {
@@ -343,6 +399,61 @@ export const PLANS: Plan[] = [
     line: "Qb6 Rb1 Rfb8 Qc2 Qa5",
     lesson: "In the Benko the pressure is worth the pawn. Put the queen and both rooks on the open files, and don't rush.",
   },
+  {
+    id: "karpov-retreat",
+    theme: "pieces",
+    start: "e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 d6 Be2 Be7 O-O O-O f4 Nc6 Be3 Bd7 Nb3 a5 a4 Nb4 Bf3 Bc6 Nd4 g6 Rf2 e5 Nxc6 bxc6 fxe5 dxe5 Qf1 Qc8 h3 Nd7 Bg4 h5 Bxd7 Qxd7 Qc4 Bh4 Rd2 Qe7 Rf1 Rfd8",
+    ask: "Black's knight on b4 looks strong, and your knight on c3 has nothing to do. What's the plan?",
+    plans: [
+      { san: "Nb1", text: "Bring the knight back to b1", why: "Now c3 can chase the b4 knight, and yours gets a new route over d2 to b3, where it attacks a5. One retreat fixes two problems." },
+      { san: "Rxd8+", text: "Trade a pair of rooks", why: "Not bad, but Black's other rook takes over the open d-file. The knight move keeps more of your advantage." },
+      { san: "Nd1", text: "Bring the knight back to d1", why: "It looks similar, but from d1 the knight no longer supports d2. Black trades there and takes the d-file." },
+      { san: "b3", text: "Protect the queen's side with b3", why: "Black trades rooks, takes the d-file and wins your c2 pawn." },
+    ],
+    line: "Nb1 Rxd2 Nxd2 Rd8 Nb3",
+    lesson: "A backward move can be the strongest one on the board. Anatoly Karpov played this against Boris Spassky in 1974.",
+  },
+  {
+    id: "lasker-f5",
+    theme: "pieces",
+    start: "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 d4 exd4 Qxd4 Qxd4 Nxd4 Bd6 Nc3 Ne7 O-O O-O f4 Re8 Nb3 f6",
+    ask: "Black has two bishops, but the one on c8 hasn't moved yet. How do you keep it that way?",
+    plans: [
+      { san: "f5", text: "Push f5 to shut in the c8 bishop", why: "The pawn takes the f5 and e6 squares away from the bishop. A knight of yours may land on e6 later." },
+      { san: "Be3", text: "Develop the bishop", why: "...Nd5 is a nasty answer: if you take the knight, Black's rook takes your bishop on e3." },
+      { san: "a4", text: "Take space on the queenside", why: "Black plays ...Be6 and the problem piece becomes a good one." },
+      { san: "e5", text: "Open the center", why: "Open positions are what two bishops want. You'd be helping Black." },
+    ],
+    line: "f5 b6 Bf4 Bxf4 Rxf4",
+    lesson: "You don't only improve your own pieces: keep their worst piece bad. Emanuel Lasker beat Capablanca with this plan in 1914.",
+  },
+  {
+    id: "sveshnikov-bishop",
+    theme: "pieces",
+    start: "e4 c5 Nf3 Nc6 d4 cxd4 Nxd4 Nf6 Nc3 e5 Ndb5 d6 Bg5 a6 Na3 b5 Nd5 Be7 Bxf6 Bxf6 c3 O-O Nc2",
+    ask: "Your bishop on f6 stares at your own pawn on e5. What do you do?",
+    plans: [
+      { san: "Bg5", text: "Move the bishop to g5", why: "Outside the pawns it has an open diagonal and controls e3, a square White's knight would like." },
+      { san: "Ne7", text: "Trade off the strong d5 knight", why: "White takes on f6 first, and you have to take back with the pawn. Your king loses its cover." },
+      { san: "a5", text: "Start pushing on the queenside", why: "The pawn on b5 was protected by the a-pawn. Now White's bishop just takes it." },
+    ],
+    line: "Bg5 a4 bxa4 Rxa4 a5",
+    lesson: "A bishop stuck behind its own pawn is a bad bishop. Get it outside the pawns, where it sees something.",
+  },
+  {
+    id: "block-the-file",
+    theme: "pieces",
+    start: "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3 Na5 Bc2 c5 d4 Qc7 Nbd2 Nc6 d5 Nd8 a4 Rb8 axb5 axb5 b4 Nb7 Nf1 Bd7 Be3 Ra8 Qd2 Rfc8 Bd3 g6 Ng3 Bf8 Ra2 c4 Bb1 Qd8",
+    ask: "The a-file is the only open line, and both sides want it. How do you win it?",
+    plans: [
+      { san: "Ba7", text: "Block the file with your bishop", why: "Black can't trade rooks anymore. Behind the bishop you double your rooks in peace, and when it moves away the file is yours." },
+      { san: "Rxa8", text: "Trade the rooks", why: "Black takes back and holds the a-file, so your advantage gets smaller." },
+      { san: "Nh2", text: "Bring the knight to the kingside", why: "Black trades on a2 and puts the other rook on a8. The only open file is lost." },
+      { san: "Kh2", text: "Make the king safer", why: "Nothing threatens your king. Black uses the move to take over the a-file." },
+    ],
+    line: "Ba7 Ne8 Bc2 Nc7 Rea1",
+    lesson: "You can win an open file by blocking it first. Karpov played this against Unzicker in 1974.",
+  },
 
   // ---------- Weak pawns ----------
   {
@@ -401,6 +512,76 @@ export const PLANS: Plan[] = [
     line: "e5 Nd2 O-O d5 Ne7",
     lesson: "Keep their weak pawns weak: don't trade the ones that fix the problem. With knights against bishops, close the game.",
   },
+  {
+    id: "exchange-kid",
+    theme: "pawns",
+    start: "d4 Nf6 c4 g6 Nc3 Bg7 e4 d6 Nf3 O-O Be2 e5 dxe5 dxe5 Qxd8 Rxd8 Bg5 Re8 Nd5 Nxd5 cxd5",
+    ask: "White's pawn on d5 presses against your c7 pawn. What do you do?",
+    plans: [
+      { san: "c6", text: "Challenge the d5 pawn with ...c6", why: "The c7 pawn is no longer a target, and White's strong pawn has to be traded or defended." },
+      { san: "Nd7", text: "Develop the knight", why: "White's rook comes to c1 and hits c7, a pawn you can't protect comfortably." },
+      { san: "f6", text: "Chase the bishop with ...f6", why: "You shut in your own g7 bishop, and c7 is still weak." },
+      { san: "a6", text: "Keep the bishop off b5", why: "White brings the knight to c4 and keeps the strong d5 pawn. Your real problem hasn't changed." },
+    ],
+    line: "c6 Bc4 cxd5 Bxd5 Nd7",
+    lesson: "Got a weak pawn on an open file? Often the best defense is to push it and trade it off.",
+  },
+  {
+    id: "qga-chain",
+    theme: "pawns",
+    start: "d4 d5 c4 dxc4 e3 b5",
+    ask: "Black tries to keep the extra pawn on c4 with ...b5. How do you answer?",
+    plans: [
+      { san: "a4", text: "Attack the chain at b5", why: "If Black supports it with ...c6, you trade on b5 and play Qf3, which hits the rook in the corner. The chain falls apart." },
+      { san: "Nf3", text: "Develop first", why: "Black gets time for ...a6 and ...Bb7 and holds the pawns together a bit longer." },
+      { san: "Nc3", text: "Attack b5 with the knight", why: "...a6 protects it. If you play a4 now, ...b4 comes with an attack on your knight." },
+      { san: "b3", text: "Attack c4 with the b-pawn", why: "You get the pawn back, but Black hits your center with ...e5 and has no problems." },
+    ],
+    line: "a4 c6 axb5 cxb5 Qf3",
+    lesson: "Pawns that protect each other are only as strong as the one at the bottom. Attack that one.",
+  },
+  {
+    id: "hanging-pawns",
+    theme: "pawns",
+    start: "c4 e6 Nf3 d5 d4 Nf6 Nc3 Be7 Bg5 O-O e3 h6 Bh4 b6 cxd5 Nxd5 Bxe7 Qxe7 Nxd5 exd5 Rc1 Be6 Qa4 c5 Qa3 Rc8 Bb5 a6 dxc5 bxc5 O-O Ra7 Be2 Nd7 Nd4 Qf8 Nxe6 fxe6",
+    ask: "Black's pawns on c5, d5 and e6 stand together and control the center. How do you test them?",
+    plans: [
+      { san: "e4", text: "Strike at d5 with the e-pawn", why: "If Black pushes ...d4, your bishop gets the c4 square and the pawns stop moving. If Black takes, they're all weak." },
+      { san: "Rfd1", text: "Put a rook opposite d5", why: "Black plays ...c4 and the pawns roll forward, with the knight coming to c5." },
+      { san: "Bg4", text: "Attack e6 with the bishop", why: "Black's queen protects it with one move, and nothing has changed in the center." },
+      { san: "f4", text: "Take space on the kingside", why: "It weakens your e-pawn, and the e4 square goes to Black's knight." },
+    ],
+    line: "e4 d4 f4 Qe7 e5",
+    lesson: "Pawns side by side are strong while they can move. Force them to choose, then block them. Bobby Fischer played this in the 1972 match for the world title.",
+  },
+  {
+    id: "blockade-e5",
+    theme: "pawns",
+    start: "e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Bd3 Bd7 dxc5 Bxc5 O-O f6 b4 Be7 Bf4 fxe5 Nxe5 Nxe5 Bxe5 Nf6 Nd2 O-O Nf3 Bd6 Qe2 Rac8",
+    ask: "Black's e6 pawn is weak as long as it can't advance. How do you keep it there?",
+    plans: [
+      { san: "Bd4", text: "Keep the bishop and hit the queen", why: "You gain time on the queen, and your knight gets the e5 square. Black's pawns stay stuck." },
+      { san: "Bxd6", text: "Trade bishops on d6", why: "You trade off the piece that was holding the pawn back. Black gets counterplay and your edge is gone." },
+      { san: "a4", text: "Push on the queenside", why: "Black takes on e5 and trades off your best blocking piece." },
+      { san: "c4", text: "Open the center", why: "You drop the b4 pawn, and Black's stuck pawns get moving." },
+    ],
+    line: "Bd4 Qc7 Ne5",
+    lesson: "First stop a weak pawn, then attack it. The best piece to stop it is a knight on the square in front.",
+  },
+  {
+    id: "nimzo-pressure",
+    theme: "pawns",
+    start: "d4 Nf6 c4 e6 Nc3 Bb4 a3 Bxc3+ bxc3 c5 e3 b6 Bd3 Bb7 f3 Nc6 Ne2 O-O O-O",
+    ask: "White has the bishops and wants to play e4. You have better pawns. What's your plan?",
+    plans: [
+      { san: "Na5", text: "Go after the c4 pawn", why: "No white pawn can protect it. With ...Ba6 next, White's pieces have to defend instead of attack." },
+      { san: "e5", text: "Take space with ...e5", why: "White closes the center with d5. Your knight has to move and your b7 bishop looks at a wall." },
+      { san: "d5", text: "Open the center with ...d5", why: "White trades the weak c4 pawn for your good d5 pawn. You did White a favor." },
+      { san: "d6", text: "Protect c5 first", why: "White gets e4 in and starts a kingside attack before you've started anything." },
+    ],
+    line: "Na5 e4 Ne8 Bf4 Ba6",
+    lesson: "Know which pawn is weak and aim everything at it. An opponent who has to defend can't attack.",
+  },
 
   // ---------- Make the right trades ----------
   {
@@ -458,6 +639,89 @@ export const PLANS: Plan[] = [
     ],
     line: "Qxd4 Nxd4 Bd7 Be3 O-O-O",
     lesson: "Behind in development? Trade queens. Attacks need a queen, and good bishops don't.",
+  },
+  {
+    id: "trade-defender",
+    theme: "trades",
+    start: "e4 c5 Nf3 e6 d4 cxd4 Nxd4 Nf6 Nc3 d6 Be2 Be7 O-O O-O Be3 Nc6 f4 Qc7 Qe1 Nxd4 Bxd4 e5 Be3 Be6 f5 Bc4 Bxc4 Qxc4",
+    ask: "The d5 square would be a dream for your knight. What stands in the way?",
+    plans: [
+      { san: "Bg5", text: "Trade your bishop for the f6 knight", why: "That knight is the last piece guarding d5, and it attacks e4 too. After the trade your knight rules the board." },
+      { san: "Rd1", text: "Put the rook on the d-file", why: "Black takes the pawn on e4. The f6 knight was doing two jobs, and you left it alone." },
+      { san: "Rf3", text: "Bring the rook to the kingside", why: "Too slow: Black takes on e4 and the attack never starts." },
+      { san: "g4", text: "Push the g-pawn at the knight", why: "Black takes on e4 and your own king is the one without cover." },
+    ],
+    line: "Bg5 Rfe8 Bxf6 Bxf6 Nd5",
+    lesson: "Find the piece that guards your dream square and trade it. A strong knight against a bishop stuck behind pawns often wins. Vasily Smyslov did it here in 1945.",
+  },
+  {
+    id: "caro-trade",
+    theme: "trades",
+    start: "e4 c6 d4 d5 Nc3 dxe4 Nxe4 Bf5 Ng3 Bg6 h4 h6 Nf3 Nd7 h5 Bh7",
+    ask: "Black's bishop on h7 is hidden, but it covers a long diagonal. What do you do about it?",
+    plans: [
+      { san: "Bd3", text: "Offer to trade it", why: "It's Black's best piece. After the trade your queen stands well on d3 and you can castle long." },
+      { san: "Be2", text: "Develop and castle short", why: "Black's bishop keeps watching e4 and c2 for the rest of the game." },
+      { san: "Bc4", text: "Point the bishop at f7", why: "Black plays ...e6 and your bishop looks at a wall. You often have to spend another move on Bd3." },
+      { san: "b3", text: "Put the other bishop on b2", why: "It gives Black time to develop, and the bishop on h7 stays as strong as before." },
+    ],
+    line: "Bd3 Bxd3 Qxd3 e6 Bf4",
+    lesson: "If their best piece is better than yours, trade it. Compare the two pieces, not only their values.",
+  },
+  {
+    id: "fischer-trade",
+    theme: "trades",
+    start: "c4 e6 Nf3 d5 d4 Nf6 Nc3 Be7 Bg5 O-O e3 h6 Bh4 b6 cxd5 Nxd5 Bxe7 Qxe7 Nxd5 exd5 Rc1 Be6 Qa4 c5 Qa3 Rc8 Bb5 a6 dxc5 bxc5 O-O Ra7 Be2 Nd7 Nd4 Qf8",
+    ask: "Your knight on d4 is attacked by the c5 pawn. What do you do with it?",
+    plans: [
+      { san: "Nxe6", text: "Take the bishop on e6", why: "The bishop was holding d5. Now e4 comes quickly, and your bishop will be better than Black's knight." },
+      { san: "Nb3", text: "Step back and attack c5", why: "Black defends easily and gets pressure on the b-file." },
+      { san: "Nf3", text: "Go back to f3", why: "The knight does little there, and Black's center pawns are well protected." },
+      { san: "Rfd1", text: "Leave it and bring a rook", why: "Black takes the knight, and the queens come off too. You're a piece down." },
+    ],
+    line: "Nxe6 fxe6 e4",
+    lesson: "Don't keep a knight just because it looks good. Trade it if what's left on the board suits you better.",
+  },
+  {
+    id: "remove-defender",
+    theme: "trades",
+    start: "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 O-O",
+    ask: "Black just castled. Is this a good moment to trade something?",
+    plans: [
+      { san: "Bxc6", text: "Trade your bishop for the c6 knight", why: "The knight was the only piece protecting e5. You win the pawn, and your rook on e1 makes sure Black can't win one back on e4." },
+      { san: "c3", text: "Prepare d4", why: "A good plan in general, but ...b5 chases your bishop away and the chance is gone." },
+      { san: "d3", text: "Protect e4", why: "The rook already protects e4. Black plays ...b5 and ...d6 and everything is safe." },
+      { san: "h3", text: "Stop a bishop coming to g4", why: "Nobody was going there yet. Black uses the time to protect e5." },
+    ],
+    line: "Bxc6 dxc6 Nxe5 Qd4 Nf3",
+    lesson: "Before each move, look at what their pieces protect. Trading a piece that protects something can win it.",
+  },
+  {
+    id: "london-trade",
+    theme: "trades",
+    start: "d4 d5 Bf4 Nf6 e3 c5 c3 Nc6 Nd2 e6 Ngf3 Bd6",
+    ask: "Black offers to trade bishops. How do you answer?",
+    plans: [
+      { san: "Bg3", text: "Step back and let Black take", why: "If Black takes on g3, you take back with the h-pawn and your rook gets an open file toward the king." },
+      { san: "Ne5", text: "Put the knight on e5", why: "Black plays ...Qc7 and your knight and bishop come under pressure." },
+      { san: "h3", text: "Make a hole for the bishop on h2", why: "Black takes on f4 right away, and your pawns are doubled." },
+      { san: "Be2", text: "Develop and allow the trade", why: "Black takes on f4. Your pawns are doubled, and your e-pawn no longer supports d4." },
+    ],
+    line: "Bg3 O-O Bd3 Bxg3 hxg3",
+    lesson: "If a trade is coming, arrange it so that taking back helps you. Here it opens a file for your rook.",
+  },
+  {
+    id: "release-tension",
+    theme: "trades",
+    start: "d4 Nf6 c4 e6 Nf3 Bb4+ Bd2 Bxd2+ Qxd2 O-O Nc3 d5 e3 Qe7 Rc1 Rd8",
+    ask: "The pawns on c4 and d5 face each other. Do you trade them now?",
+    plans: [
+      { san: "cxd5", text: "Yes: take on d5", why: "After ...exd5 the c-file is open for your rook, and your bishop goes to d3 in one move." },
+      { san: "Bd3", text: "No: develop the bishop to d3", why: "Black takes on c4 and your bishop has to move again. Then ...c5 makes the game level." },
+      { san: "Be2", text: "No: develop the bishop to e2", why: "The same story: ...dxc4 makes the bishop move twice." },
+    ],
+    line: "cxd5 exd5 Bd3 c6 O-O",
+    lesson: "Pawn trades are trades too. Take when it opens a file for your rook, or when waiting would cost you time.",
   },
 
   // ---------- Stop their plan ----------
@@ -544,5 +808,75 @@ export const PLANS: Plan[] = [
     ],
     line: "Nb3 Bb6 Bf4",
     lesson: "The best defensive moves also do something. Look for one that attacks a piece while it solves your problem.",
+  },
+  {
+    id: "stop-e4",
+    theme: "stop",
+    start: "d4 Nf6 c4 e6 Nf3 b6 g3 Bb7 Bg2 Be7 O-O O-O Nc3",
+    ask: "White wants to push d5 or e4 and take the whole center. How do you prevent it?",
+    plans: [
+      { san: "Ne4", text: "Put your knight on e4", why: "It blocks the e-pawn and asks White's c3 knight a question. With fewer knights on the board you have enough room." },
+      { san: "d6", text: "Prepare ...Nbd7 and ...e5", why: "White plays d5 and your b7 bishop looks at a wall." },
+      { san: "c5", text: "Attack d4", why: "White pushes d5 and gets a lot more space." },
+      { san: "a6", text: "Prepare ...b5", why: "It's too slow. White plays d5, takes the space and shuts your b7 bishop out." },
+    ],
+    line: "Ne4 Bd2 d5 cxd5 exd5",
+    lesson: "Short of space? Put a piece on the square their pawns want, and trade a pair of pieces.",
+  },
+  {
+    id: "caro-h5",
+    theme: "stop",
+    start: "e4 c6 d4 d5 e5 Bf5 h4",
+    ask: "White just pushed the h-pawn. What are they up to?",
+    plans: [
+      { san: "h5", text: "Stop g4 with ...h5", why: "White wanted g4 and h5 to trap your bishop. Now it's safe, and you can go on with ...e6." },
+      { san: "e6", text: "Open the f8 bishop", why: "This is the trap. After g4 Be4 f3 Bg6 h5 your bishop has no way out." },
+      { san: "Nd7", text: "Develop the knight", why: "White plays g4. Your bishop has to go to e6 or g6, where it stands badly." },
+      { san: "a6", text: "Wait on the queenside", why: "White plays g4 and gains space and time against your bishop." },
+    ],
+    line: "h5 c4 e6 Nc3 Be7",
+    lesson: "A strange-looking pawn move usually has a reason. Ask which of your pieces has the fewest squares.",
+  },
+  {
+    id: "noahs-ark",
+    theme: "stop",
+    start: "e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6 d4 b5 Bb3 Nxd4 Nxd4 exd4",
+    ask: "Black has a pawn on d4 that you could take. What happens if you do?",
+    plans: [
+      { san: "c3", text: "Offer a pawn yourself with c3", why: "If Black takes, you develop with Nxc3 and have a lead for the pawn. Your b3 bishop is out of danger." },
+      { san: "Qxd4", text: "Take the pawn back", why: "...c5 hits your queen, and then ...c4 traps your bishop on b3. The trap is hundreds of years old." },
+      { san: "Qf3", text: "Threaten mate on f7", why: "...Nf6 stops the mate and develops a piece. Black keeps the extra pawn." },
+      { san: "h3", text: "Keep pieces off g4", why: "Black plays ...c5, and ...c4 will trap your bishop. You lose time saving it." },
+    ],
+    line: "c3 dxc3 Nxc3",
+    lesson: "Before you take a pawn, look for the reply that attacks two things. Here the bishop on b3 had nowhere to go.",
+  },
+  {
+    id: "fried-liver",
+    theme: "stop",
+    start: "e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5",
+    ask: "White's knight and bishop both attack f7. How do you defend?",
+    plans: [
+      { san: "d5", text: "Block the bishop with ...d5", why: "It cuts off the bishop and opens your own. You often give a pawn, but you get active pieces for it." },
+      { san: "Qe7", text: "Protect f7 with the queen", why: "White takes on f7 with check. The queen can't take back because the knight protects the bishop." },
+      { san: "h6", text: "Chase the knight away", why: "The knight takes on f7 and forks your queen and rook." },
+      { san: "d6", text: "Protect e5 and open your bishop", why: "It does nothing about f7. The knight takes there and forks your queen and rook." },
+    ],
+    line: "d5 exd5 Na5 Bb5+ c6",
+    lesson: "When two pieces attack one square, you don't have to protect it. Blocking one of them is often better.",
+  },
+  {
+    id: "petrosian-rook",
+    theme: "stop",
+    start: "d4 Nf6 c4 e6 Nc3 Bb4 e3 O-O Bd3 d5 Nf3 c5 O-O Nc6 a3 Bxc3 bxc3 b6 cxd5 exd5 Bb2 c4 Bc2 Bg4 Qe1 Ne4 Nd2 Nxd2 Qxd2 Bh5 f3 Bg6 e4 Qd7 Rae1 dxe4 fxe4 Rfe8 Qf4 b5 Bd1 Re7 Bg4 Qe8 e5 a5 Re3 Rd8 Rfe1",
+    ask: "White's center pawns are ready to roll with d5 and e6. How do you stop them?",
+    plans: [
+      { san: "Re6", text: "Block the pawns with your rook", why: "It looks odd, because the bishop can take it. But after ...fxe6 the pawns stand still, and your knight gets a great square on d5." },
+      { san: "h6", text: "Give the king some air", why: "The danger is in the center. White plays d5 and the pawns roll." },
+      { san: "b4", text: "Attack on the queenside", why: "White is faster: the pawns go through the center first." },
+      { san: "Rb7", text: "Move the rook away", why: "White pushes e6 at once and breaks your kingside open." },
+    ],
+    line: "Re6 a4 Ne7 Bxe6 fxe6",
+    lesson: "Stop pawns before they start moving, even if it costs something. Tigran Petrosian became famous for this move in 1953.",
   },
 ];

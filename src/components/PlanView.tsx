@@ -97,10 +97,15 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
 
       <aside className="panel" aria-label="Plans">
         <div className="panel-head">
-          <p className="muted panel-opening">
-            {position.total > 1 ? `Position ${position.at + 1} of ${position.total}` : "One position"}
-            {solved && `, ${theme.name.toLowerCase()}`}
-          </p>
+          <div className="panel-top">
+            <p className="muted panel-opening">
+              {position.total > 1 ? `Position ${position.at + 1} of ${position.total}` : "One position"}
+              {solved && `, ${theme.name.toLowerCase()}`}
+            </p>
+            <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
+              All themes
+            </button>
+          </div>
           <h1 className="panel-title">You play {colorName(setup.side)}</h1>
         </div>
 

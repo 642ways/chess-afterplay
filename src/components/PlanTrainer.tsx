@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { PLANS, THEMES } from "@/data/plans";
-import { mixed, nextUp, readSolved, type Plan, type Solved } from "@/lib/plans";
+import { mixed, nextUp, readSolved, SOLVED_KEY, type Plan, type Solved } from "@/lib/plans";
 import { PlanView } from "./PlanView";
+import { Topbar } from "./Topbar";
 
-const SOLVED_KEY = "afterplay:plans-solved";
 const PATH = "/middlegame";
 
 type View = { kind: "list" } | { kind: "play"; run: number; queue: Plan[]; at: number };
@@ -14,6 +14,7 @@ type View = { kind: "list" } | { kind: "play"; run: number; queue: Plan[]; at: n
  * The middlegame trainer. The address says what's open, so Back works:
  *   /middlegame          the themes
  *   /middlegame#p=<id>   one position (then the rest of its theme)
+ *   /middlegame#missed   the positions you missed
  */
 export function PlanTrainer() {
   const [view, setView] = useState<View>({ kind: "list" });
@@ -27,7 +28,8 @@ export function PlanTrainer() {
       const id = /^#p=(.+)$/.exec(location.hash)?.[1];
       const plan = PLANS.find((p) => p.id === id);
       if (!plan) {
-        setView({ kind: "list" });
+        const queue = location.hash === "#missed" ? mixed(PLANS).filter((p) => results[p.id] === false) : [];
+        setView(queue.length ? { kind: "play", run: Date.now(), queue, at: 0 } : { kind: "list" });
         return;
       }
       const rest = nextUp(PLANS.filter((p) => p.theme === plan.theme), results).filter((p) => p !== plan);
@@ -66,23 +68,7 @@ export function PlanTrainer() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        {/* Full page loads on purpose: the review page would otherwise come back as it was left. */}
-        {/* eslint-disable @next/next/no-html-link-for-pages */}
-        <a href="/" className="wordmark" aria-label="Afterplay, back to the start screen">
-          Afterplay
-        </a>
-        {view.kind === "list" ? (
-          <a href="/" className="btn btn-quiet">
-            Review a game
-          </a>
-        ) : (
-          <button type="button" className="btn btn-quiet" onClick={openList}>
-            All themes
-          </button>
-        )}
-        {/* eslint-enable @next/next/no-html-link-for-pages */}
-      </header>
+      <Topbar current="middlegame" onCurrent={openList} />
 
       <main className="main">
         {view.kind === "list" && <ThemeList solved={solved} onOpen={openQueue} />}

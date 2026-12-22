@@ -153,7 +153,7 @@ export function record(p: Progress, id: string, clean: boolean, now: number): Pr
 }
 
 /** Whole days until a review. Rounded, so a line trained in the evening is due the next morning. */
-const daysLeft = (e: Entry, now: number) => Math.round((e.due - now) / DAY);
+export const daysLeft = (e: Entry, now: number) => Math.round((e.due - now) / DAY);
 
 /** Lines to review now, longest overdue first. Lines never trained aren't due, they're new. */
 export function dueLines(lines: TrainLine[], p: Progress, now: number): TrainLine[] {
@@ -167,6 +167,9 @@ export function statusText(e: Entry | undefined, now: number): string {
 }
 
 // ---------- Your own lines, and saved data ----------
+
+/** Where the browser keeps your progress. */
+export const PROGRESS_KEY = "afterplay:trainer-progress";
 
 /** 20 moves each: past any opening, and short enough to remember. */
 const MAX_OWN_PLIES = 40;

@@ -26,6 +26,7 @@ import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { Summary } from "./Summary";
+import { Topbar } from "./Topbar";
 
 const STORAGE_KEY = "game-review:last";
 
@@ -553,16 +554,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <button type="button" className="wordmark" onClick={cancel} aria-label="Afterplay, back to the start screen">
-          Afterplay
-        </button>
-        {phase.kind !== "import" && (
-          <button type="button" className="btn btn-quiet" onClick={cancel}>
-            {phase.kind === "board" ? "Review a game" : "Review another game"}
-          </button>
-        )}
-      </header>
+      <Topbar current={phase.kind === "board" ? "analysis" : "review"} onHome={cancel} onCurrent={phase.kind === "board" ? undefined : cancel} />
 
       <main className="main">
         {phase.kind === "import" && (
@@ -709,6 +701,9 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                     <RetryStart review={phase.review} onStart={(c) => startRetry(c)} />
                     <button type="button" className="btn btn-primary btn-block" onClick={() => seek(Math.max(ply, 1))}>
                       {ply > 0 ? "Back to the moves" : "Start the move-by-move review"}
+                    </button>
+                    <button type="button" className="btn btn-plain btn-block" onClick={cancel}>
+                      Review another game
                     </button>
                   </>
                 ) : (

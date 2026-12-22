@@ -80,6 +80,9 @@ export function planSteps(p: Plan): LineMove[] {
   return pvToLine(fen, ucis, ucis.length);
 }
 
+/** Where the browser keeps your results. */
+export const SOLVED_KEY = "afterplay:plans-solved";
+
 /** Position id -> found on the first try. */
 export type Solved = Record<string, boolean>;
 

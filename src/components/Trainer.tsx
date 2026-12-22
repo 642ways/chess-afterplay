@@ -9,6 +9,7 @@ import {
   fenAt,
   matches,
   movesText,
+  PROGRESS_KEY,
   readOwnLines,
   readProgress,
   readUserLine,
@@ -20,8 +21,8 @@ import {
 } from "@/lib/trainer";
 import type { Color } from "@/lib/types";
 import { DrillView } from "./DrillView";
+import { Topbar } from "./Topbar";
 
-const PROGRESS_KEY = "afterplay:trainer-progress";
 const OWN_KEY = "afterplay:trainer-lines";
 const TRAIN_PATH = "/train";
 
@@ -50,6 +51,7 @@ function queueFrom(line: TrainLine, all: TrainLine[]): string[] {
  * The opening trainer. The address says what's open, so Back works:
  *   /train            all lines
  *   /train#line=<id>  one line
+ *   /train#review     the lines due for review
  *   /train#add        a new line; #add=<code> brings moves over from the analysis board
  */
 export function Trainer() {
@@ -68,11 +70,12 @@ export function Trainer() {
     const route = async () => {
       const mine = readOwnLines(localStorage.getItem(OWN_KEY));
       setOwn(mine);
-      setProgress(readProgress(localStorage.getItem(PROGRESS_KEY)));
+      const saved = readProgress(localStorage.getItem(PROGRESS_KEY));
+      setProgress(saved);
       setNow(Date.now());
       window.scrollTo(0, 0);
 
-      const [, what, arg] = /^#(line|add)(?:=(.+))?$/.exec(location.hash) ?? [];
+      const [, what, arg] = /^#(line|add|review)(?:=(.+))?$/.exec(location.hash) ?? [];
       const lines = [...LINES, ...mine];
       const line = what === "line" ? lines.find((l) => l.id === arg) : undefined;
       if (line) {
@@ -89,7 +92,8 @@ export function Trainer() {
         }
         setView({ kind: "add", name: await nameOf(sans), moves: movesText(sans) });
       } else {
-        setView({ kind: "list" });
+        const queue = what === "review" ? dueLines(lines, saved, Date.now()).map((l) => l.id) : [];
+        setView(queue.length ? { kind: "drill", run: Date.now(), queue, at: 0 } : { kind: "list" });
       }
     };
     void route();
@@ -152,24 +156,7 @@ export function Trainer() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        {/* eslint-disable @next/next/no-html-link-for-pages -- a full page load is the point */}
-        {/* Plain links: "/" and /analysis read their state from the address on load, and a
-            client-side Link would bring back the hidden page as it was left. */}
-        <a href="/" className="wordmark" aria-label="Afterplay, back to the start screen">
-          Afterplay
-        </a>
-        {view.kind === "list" ? (
-          <a href="/" className="btn btn-quiet">
-            Review a game
-          </a>
-        ) : (
-          <button type="button" className="btn btn-quiet" onClick={openList}>
-            All lines
-          </button>
-        )}
-        {/* eslint-enable @next/next/no-html-link-for-pages */}
-      </header>
+      <Topbar current="train" onCurrent={openList} />
 
       <main className="main">
         {view.kind === "list" && (

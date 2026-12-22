@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { DEPTHS, type DepthPreset } from "@/lib/analyze";
 import type { GameSummary } from "@/lib/import-types";
 import { SAMPLE_PGN } from "@/lib/pgn";
+import { readSolved, SOLVED_KEY } from "@/lib/plans";
+import { today, type Today } from "@/lib/today";
+import { PROGRESS_KEY, readProgress } from "@/lib/trainer";
 
 type Source = "pgn" | "chesscom" | "lichess";
 
@@ -21,28 +24,31 @@ interface Props {
   resume?: { title: string; onResume: () => void };
 }
 
+/** The home page: what to do today, the form to review a game, and the practice tools. */
 export function ImportPanel({ onAnalyze, onBoard, error, resume }: Props) {
   const [source, setSource] = useState<Source>("pgn");
   const [pgn, setPgn] = useState("");
   const [preset, setPreset] = useState<DepthPreset>("standard");
-  const ids = { pgn: useId(), user: useId(), depth: useId() };
+  const ids = { review: useId(), tools: useId(), pgn: useId(), user: useId(), depth: useId() };
 
   return (
-    <div className="import">
-      <h1 className="import-title">Review a chess game</h1>
-      <p className="import-sub">
-        Each move gets a grade (best, inaccuracy, blunder and so on) and each player gets an accuracy score.
-        Stockfish runs in this browser tab, so you don&apos;t need an account.
-      </p>
+    <div className="home">
+      <div className="home-head">
+        <h1 className="import-title">Get better at chess</h1>
+        <p className="import-sub">
+          Review your games, then practice what went wrong. The engine runs in your browser, so you don&apos;t need
+          an account.
+        </p>
+      </div>
 
-      {resume && (
-        <button type="button" className="resume" onClick={resume.onResume}>
-          <span className="resume-label">Open your last review</span>
-          <span className="resume-title">{resume.title}</span>
-        </button>
-      )}
+      <TodayCard />
 
-      <div className="card">
+      <section className="home-review" aria-labelledby={ids.review}>
+        <h2 id={ids.review} className="home-title">
+          Review a game
+        </h2>
+        <p className="muted home-text">Each move gets a grade, from best to blunder, and each player gets an accuracy score.</p>
+        <div className="card">
         <div className="segmented" role="group" aria-label="Where the game comes from">
           {SOURCES.map((s) => (
             <button
@@ -104,26 +110,89 @@ export function ImportPanel({ onAnalyze, onBoard, error, resume }: Props) {
         )}
       </div>
 
-      <button type="button" className="resume board-entry" onClick={onBoard}>
-        <span className="resume-label">Analysis board</span>
-        <span className="resume-title">Set up any position or paste a FEN, and see the engine&apos;s best lines as you move.</span>
-      </button>
+        {resume && (
+          <button type="button" className="resume" onClick={resume.onResume}>
+            <span className="resume-label">Open your last review</span>
+            <span className="resume-title">{resume.title}</span>
+          </button>
+        )}
+      </section>
 
-      <Link href="/train" className="resume board-entry">
-        <span className="resume-label">Opening trainer</span>
-        <span className="resume-title">Learn opening lines, play them from memory, and see the plan for the middlegame.</span>
-      </Link>
-
-      <Link href="/middlegame" className="resume board-entry">
-        <span className="resume-label">Middlegame trainer</span>
-        <span className="resume-title">Look at a real position, choose a plan, and see why one works better than the others.</span>
-      </Link>
-
-      <Link href="/habits" className="resume board-entry">
-        <span className="resume-label">Your habits</span>
-        <span className="resume-title">Load your recent games and see which openings cost you points and where you slip most.</span>
-      </Link>
+      <section className="home-tools" aria-labelledby={ids.tools}>
+        <h2 id={ids.tools} className="home-title">
+          Practice and explore
+        </h2>
+        <ul className="gamelist home-list">
+          <li>
+            <Link href="/train" className="gamelist-item">
+              <Tool name="Opening trainer" text="Learn opening lines and play them from memory." />
+            </Link>
+          </li>
+          <li>
+            <Link href="/middlegame" className="gamelist-item">
+              <Tool name="Middlegame trainer" text="Choose a plan in a real position and see why it works." />
+            </Link>
+          </li>
+          <li>
+            <Link href="/habits" className="gamelist-item">
+              <Tool name="Your habits" text="See what keeps going wrong across your recent games." />
+            </Link>
+          </li>
+          <li>
+            <button type="button" className="gamelist-item" onClick={onBoard}>
+              <Tool name="Analysis board" text="Set up any position and see the engine's best lines." />
+            </button>
+          </li>
+        </ul>
+      </section>
     </div>
+  );
+}
+
+const Tool = ({ name, text }: { name: string; text: string }) => (
+  <span className="gamelist-players">
+    <span className="trainer-name">{name}</span>
+    <span className="muted home-tool-text">{text}</span>
+  </span>
+);
+
+/** Reviews that are due, from results saved in this browser. Nothing for a first visit. */
+function TodayCard() {
+  const [plan, setPlan] = useState<Today | null>(null);
+
+  useEffect(() => {
+    const read = () => {
+      try {
+        setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now()));
+      } catch {
+        // Storage blocked: no saved results to show.
+      }
+    };
+    read();
+    // Coming back to this tab after training in another one, or the next day.
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, []);
+
+  if (!plan) return null;
+  return (
+    <section className="home-today" aria-label="Today">
+      <h2 className="home-title">Today</h2>
+      {plan.note && <p className="muted home-text">{plan.note}</p>}
+      {plan.tasks.length > 0 && (
+        <ul className="gamelist home-list">
+          {plan.tasks.map((t) => (
+            <li key={t.id}>
+              {/* A full page load: the trainer reads what to open from the address. */}
+              <a href={t.href} className="gamelist-item">
+                <span className="trainer-name">{t.title}</span>
+                <span className="home-go">Start</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

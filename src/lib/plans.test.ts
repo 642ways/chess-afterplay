@@ -89,7 +89,7 @@ describe("planAfterLine", () => {
 describe("the positions", () => {
   it("have unique ids and a theme that exists", () => {
     expect(new Set(PLANS.map((p) => p.id)).size).toBe(PLANS.length);
-    for (const t of THEMES) expect(PLANS.filter((p) => p.theme === t.id).length).toBeGreaterThanOrEqual(4);
+    for (const t of THEMES) expect(PLANS.filter((p) => p.theme === t.id).length).toBeGreaterThanOrEqual(9);
     for (const p of PLANS) expect(THEMES.some((t) => t.id === p.theme)).toBe(true);
   });
   it.each(PLANS.map((p) => [p.id, p] as const))("%s: legal, explained, and shows its best plan", (_, p) => {

@@ -24,6 +24,7 @@ import type { GameSummary } from "@/lib/import-types";
 import { loadOpenings } from "@/lib/openings";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
+import { Topbar } from "./Topbar";
 
 const USER_KEY = "afterplay:habits-user";
 const CHECKED_KEY = "afterplay:habits-checked";
@@ -154,17 +155,7 @@ export function Habits() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        {/* Full page loads on purpose: the review page would otherwise come back as it was left. */}
-        {/* eslint-disable @next/next/no-html-link-for-pages */}
-        <a href="/" className="wordmark" aria-label="Afterplay, back to the start screen">
-          Afterplay
-        </a>
-        <a href="/" className="btn btn-quiet">
-          Review a game
-        </a>
-        {/* eslint-enable @next/next/no-html-link-for-pages */}
-      </header>
+      <Topbar current="habits" />
 
       <main className="main">
         <div className="import">

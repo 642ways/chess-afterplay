@@ -91,9 +91,16 @@ The lines are in `src/data/lines/` (`white.ts` and `black.ts`: moves with a note
 the plan) and the logic is in `src/lib/trainer.ts`. The list groups them by first move and has a search box. You can add your own lines by typing or pasting moves, or with "Train these
 moves" on the analysis board. Progress and your own lines are stored in the browser only (`localStorage`).
 
+## Home page and menu
+
+Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Openings, Middlegame, Habits. On phones it
+is a bar at the bottom. The home page has the review form, the practice tools, and **Today**: opening lines due for
+review and middlegame positions you missed, read from the results saved in the browser (`src/lib/today.ts`). First-time
+visitors don't see Today. `/train#review` and `/middlegame#missed` open those lists directly.
+
 ## Middlegame trainer
 
-`/middlegame` shows real middlegame positions, each with three or four plans. Pick one from the list or play its move
+`/middlegame` shows 61 middlegame positions, some from famous games, each with three or four plans. Pick one from the list or play its move
 on the board, read why it works or doesn't, then step through the best plan. Positions are grouped by theme (attack the
 king, break in the center, improve your pieces, weak pawns, trades, stop their plan) or come mixed, and the ones you
 miss come back. Some opening lines link to a middlegame that grows out of them.

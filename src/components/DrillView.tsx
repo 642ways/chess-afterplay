@@ -144,10 +144,15 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
 
       <aside className="panel" aria-label="Training">
         <div className="panel-head">
-          <p className="muted panel-opening">
-            {line.opening}
-            {position.total > 1 && `, line ${position.at + 1} of ${position.total}`}
-          </p>
+          <div className="panel-top">
+            <p className="muted panel-opening">
+              {line.opening}
+              {position.total > 1 && `, line ${position.at + 1} of ${position.total}`}
+            </p>
+            <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
+              All lines
+            </button>
+          </div>
           <h1 className="panel-title">{line.name}</h1>
         </div>
 

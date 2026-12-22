@@ -1,0 +1,27 @@
+import type { Solved } from "./plans";
+import { daysLeft, type Progress } from "./trainer";
+
+export interface Today {
+  tasks: { id: string; title: string; href: string }[];
+  note?: string; // when there's nothing to do
+}
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What's waiting for you, from saved results. Null for someone who hasn't trained yet. */
+export function today(progress: Progress, solved: Solved, now: number): Today | null {
+  const days = Object.values(progress).map((e) => daysLeft(e, now));
+  const results = Object.values(solved);
+  if (!days.length && !results.length) return null;
+
+  const due = days.filter((d) => d <= 0).length;
+  const missed = results.filter((ok) => !ok).length;
+  const tasks: Today["tasks"] = [];
+  if (due) tasks.push({ id: "openings", title: `${plural(due, "opening line", "opening lines")} to review`, href: "/train#review" });
+  if (missed) tasks.push({ id: "middlegame", title: `${plural(missed, "middlegame position", "middlegame positions")} you missed`, href: "/middlegame#missed" });
+  if (tasks.length) return { tasks };
+
+  if (!days.length) return { tasks, note: "All done. No missed positions left." };
+  const next = Math.min(...days);
+  return { tasks, note: `All done. Your next opening review is ${next === 1 ? "tomorrow" : `in ${next} days`}.` };
+}
