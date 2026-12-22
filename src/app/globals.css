@@ -519,7 +519,11 @@ label {
   gap: 20px;
 }
 
-/* Home: the review form next to what's due and the tools; one column on narrow screens. */
+/*
+ * Home: the review form next to what's due and the tools; one column on narrow screens.
+ * Today appears after the page has loaded, or not at all, so nothing here may depend on it:
+ * a :has(.home-today) rule was not updated by Safari and squeezed the page on iPhones.
+ */
 .home {
   max-width: 1000px;
   margin: 40px auto 24px;
@@ -527,33 +531,24 @@ label {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 340px;
   grid-template-rows: auto auto 1fr;
-  grid-template-areas: "head head" "review today" "review tools";
   gap: 28px 32px;
 }
 
 .home-head {
-  grid-area: head;
+  grid-area: 1 / 1 / 2 / -1;
   display: flex;
   flex-direction: column;
   gap: 20px;
 }
 
 .home-review {
-  grid-area: review;
+  grid-area: 2 / 1 / 4 / 2;
 }
 
-.home-today {
-  grid-area: today;
-}
-
+/* The next free row on the right: without Today the tools move up beside the form. */
+.home-today,
 .home-tools {
-  grid-area: tools;
-}
-
-/* First visit: no Today, so the tools move up beside the form. */
-.home:not(:has(.home-today)) {
-  grid-template-rows: auto 1fr;
-  grid-template-areas: "head head" "review tools";
+  grid-column: 2;
 }
 
 .home-title {
@@ -598,17 +593,11 @@ label {
 }
 
 @media (max-width: 860px) {
-  .home,
-  .home:not(:has(.home-today)) {
+  .home {
     max-width: 600px;
     margin-top: 28px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-    grid-template-areas: "head" "today" "review" "tools";
-  }
-
-  .home:not(:has(.home-today)) {
-    grid-template-areas: "head" "review" "tools";
+    display: flex;
+    flex-direction: column;
   }
 }
 
