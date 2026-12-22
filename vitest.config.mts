@@ -7,5 +7,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Some tests replay hundreds of games, and Vercel's build machines are about three times slower than a laptop.
+    testTimeout: 30_000,
   },
 });
