@@ -633,4 +633,452 @@ export const BLACK_LINES = [
      g3 Qe7 {Back to protect e5, with something gained.}
      Nf3 f6 {Holds e5 for good.}`,
     "You have the center, White has pressure on e5. Play ...Bg4 or ...Bd7 and castle long if it's safe. The weak squares around White's king give you something to attack."),
+  line("b", "Sicilian Defense", "sicilian-rossolimo", "Against the Rossolimo (3.Bb5)",
+    `e4 c5
+     Nf3 Nc6
+     Bb5 g6 {The bishop gets a long diagonal, and White has to decide about c6.}
+     Bxc6 dxc6 {Taking toward the d-file opens the way for the c8 bishop.}
+     d3 Bg7
+     h3 Nf6 {Develops and gets ready to castle.}
+     Nc3 O-O`,
+    "You have the two bishops, White has the better pawns. Play ...Nd7 and ...e5 to hold the center, then bring that knight to f8 and e6, where it looks at d4 and f4."),
+  line("b", "Sicilian Defense", "sicilian-grand-prix", "Against the Grand Prix Attack",
+    `e4 c5
+     Nc3 Nc6
+     f4 g6 {Meets the kingside plan with a strong bishop on g7.}
+     Nf3 Bg7
+     Bc4 e6 {Blocks the bishop's diagonal and prepares ...d5.}
+     f5 Nge7 {Develops instead of opening lines for White's attack.}
+     fxe6 dxe6 {Opens your own bishop and the d-file.}`,
+    "You control d4 and White's c4 bishop bites on e6. Castle, play ...a6 and ...b5 to gain time on the bishop, and put a knight on d4 or e5. White's attack runs dry if you stay calm."),
+  line("b", "Sicilian Defense", "sicilian-wing", "Against the Wing Gambit (2.b4)",
+    `e4 c5
+     b4 cxb4 {Take the pawn.}
+     a3 d5 {Hits the center while White is busy on the side.}
+     exd5 Qxd5 {White has no Nc3 to chase the queen: the pawn on b4 guards that square.}
+     Nf3 e5 {Takes the center for good.}`,
+    "You're a pawn up with a good center. Develop with ...Nc6, ...Nf6 and ...Be7 and castle. If White takes on b4, take back with the bishop and enjoy fast development."),
+  line("b", "Sicilian Defense", "sicilian-kan", "Kan (...e6 and ...a6)",
+    `e4 c5
+     Nf3 e6 {Flexible, and opens the f8 bishop.}
+     d4 cxd4
+     Nxd4 a6 {Keeps pieces off b5 and prepares ...b5.}
+     Bd3 Nf6 {Attacks e4.}
+     O-O Qc7 {Controls e5 and the c-file.}
+     Qe2 d6 {Stops e5 from chasing your knight.}`,
+    "A solid shell that's hard to attack. Finish with ...Be7, ...O-O, ...b6 and ...Bb7. Your pawn breaks are ...b5 and ...d5: wait for the right moment, then open the game."),
+  line("b", "Sicilian Defense", "sicilian-classical", "Classical, against the Richter-Rauzer",
+    `e4 c5
+     Nf3 d6
+     d4 cxd4
+     Nxd4 Nf6 {Attacks e4.}
+     Nc3 Nc6 {Natural development, and pressure on d4.}
+     Bg5 e6 {Now a trade on f6 can be answered with the queen or pawn.}
+     Qd2 a6 {Prepares ...b5 and keeps the knights off b5.}
+     O-O-O Bd7 {Gets the bishop out and clears c8 for a rook.}`,
+    "White castled long, so attack there: ...b5, ...Rc8 and ...Nxd4 followed by ...b4. Your king is often fine in the center for a while, behind the pawns on d6, e6 and f7."),
+  line("b", "Sicilian Defense", "sicilian-scheveningen", "Scheveningen, against Be2",
+    `e4 c5
+     Nf3 d6
+     d4 cxd4
+     Nxd4 Nf6
+     Nc3 e6 {The small center: pawns on d6 and e6 guard d5 and e5.}
+     Be2 Be7
+     O-O O-O {King safe before the center opens.}
+     Be3 Nc6 {Develops and eyes d4.}
+     f4 a6 {Prepares ...b5 and ...Qc7.}`,
+    "Play ...Qc7, ...Bd7 and rooks to c8 and d8 or e8. The c-file and ...b5 are your play. When White commits to an attack with g4 or f5, hit back in the center with ...d5 or ...e5."),
+  line("b", "Sicilian Defense", "sicilian-najdorf-bc4", "Najdorf, against Bc4",
+    `e4 c5
+     Nf3 d6
+     d4 cxd4
+     Nxd4 Nf6
+     Nc3 a6
+     Bc4 e6 {Shuts the bishop's diagonal toward f7.}
+     Bb3 b5 {Gains space and prepares ...Bb7 against e4.}
+     O-O Be7 {Safer than taking on e4 too early.}`,
+    "White wants to break through on e6 with f4 and f5. Castle, play ...Bb7 and ...Nbd7 to c5, where the knight attacks both the b3 bishop and e4. ...b4 chases the knight that protects e4."),
+  line("b", "Caro-Kann Defense", "caro-tartakower", "Tartakower (4...Nf6 5.Nxf6+ exf6)",
+    `e4 c6
+     d4 d5
+     Nc3 dxe4
+     Nxe4 Nf6 {Offers a trade at once.}
+     Nxf6+ exf6 {Opens the e-file and lets your pieces out quickly.}
+     c3 Bd6 {An active square, looking at h2.}
+     Bd3 O-O
+     Qc2 Re8+ {Takes the open file with check.}
+     Ne2 h5 {Gives up nothing: h7 was attacked, and ...h4 is a real plan.}`,
+    "Push ...h4 to annoy the kingside, and play ...Nd7, ...Nf8 and ...Be6. White's extra queenside pawn matters mostly in the endgame, so play actively while there are pieces on the board."),
+  line("b", "Caro-Kann Defense", "caro-advance-h4", "Advance, against 4.h4",
+    `e4 c6
+     d4 d5
+     e5 Bf5 {Out before ...e6 closes the door.}
+     h4 h5 {Stops g4 and h5 from trapping the bishop.}
+     c4 e6 {Holds d5.}
+     Nc3 Ne7 {Supports d5 and the bishop on f5.}`,
+    "Finish with ...Nd7, and look for ...dxc4 and a knight on d5. ...c5 is still your main pawn break. Your pawn on h5 needs a little care, but White's kingside is loose too."),
+  line("b", "French Defense", "french-rubinstein", "Rubinstein (3...dxe4)",
+    `e4 e6
+     d4 d5
+     Nc3 dxe4 {Clears up the center. One line works against both 3.Nc3 and 3.Nd2.}
+     Nxe4 Nd7 {Prepares ...Ngf6, so you can take back with a knight.}
+     Nf3 Ngf6
+     Nxf6+ Nxf6
+     Bd3 c5 {Attacks White's only center pawn.}
+     dxc5 Bxc5
+     O-O O-O`,
+    "Solid and easy to learn. Your one problem is the c8 bishop, so play ...b6 and ...Bb7, where it looks at f3 and g2. Trade a few pieces and the game is even."),
+  line("b", "French Defense", "french-steinitz", "Against 4.e5 (Steinitz)",
+    `e4 e6
+     d4 d5
+     Nc3 Nf6 {Attacks e4.}
+     e5 Nfd7 {From here the knight helps ...c5 and watches e5.}
+     f4 c5 {Attack the base of the pawn chain.}
+     Nf3 Nc6 {More pressure on d4.}
+     Be3 cxd4
+     Nxd4 Bc5 {Trades the pieces that hold d4.}
+     Qd2 O-O`,
+    "Trade on d4, then play on the queenside with ...a6, ...b5 and ...b4. White will aim at your king with h4 and Rh3, so don't be slow. The break ...f6 can free your game."),
+  line("b", "French Defense", "french-kia", "Against the King's Indian Attack (2.d3)",
+    `e4 e6
+     d3 d5
+     Nd2 Nf6 {Develops and puts pressure on e4.}
+     Ngf3 c5 {White left the center to you, so take space.}
+     g3 Nc6
+     Bg2 Be7
+     O-O O-O {King safe, then start on the queenside.}`,
+    "White will play e5 and attack your king with h4 and Nf1. Get there first on the queenside: ...b5, ...a5 and ...b4. Trading on e4 at a good moment also takes the sting out of White's plan."),
+  line("b", "1.e4 e5", "e5-two-knights", "Two Knights, against 4.d3",
+    `e4 e5
+     Nf3 Nc6
+     Bc4 Nf6 {Attacks e4.}
+     d3 Be7 {Solid, and gets ready to castle.}
+     O-O O-O
+     Re1 d6
+     c3 Na5 {Chases the bishop from its best diagonal.}
+     Bb5 a6
+     Ba4 b5 {Gains more space with each move.}
+     Bc2 c5 {Takes hold of d4.}`,
+    "It looks like a Ruy Lopez that went well for you. Play ...Nc6 back to the center, ...Re8 and ...Bf8, and prepare ...d5. If you get ...d5 in safely, you have nothing to worry about."),
+  line("b", "1.e4 e5", "e5-marshall", "Marshall Attack (8...d5)",
+    `e4 e5
+     Nf3 Nc6
+     Bb5 a6
+     Ba4 Nf6
+     O-O Be7
+     Re1 b5
+     Bb3 O-O {Castles before ...d6, to keep ...d5 possible in one move.}
+     c3 d5 {Gives the e5 pawn for an attack.}
+     exd5 Nxd5
+     Nxe5 Nxe5
+     Rxe5 c6 {Protects the knight and clears the way for the bishop.}
+     d4 Bd6 {Hits the rook and aims at h2.}
+     Re1 Qh4 {Threatens ...Qxh2+ with a big attack.}
+     g3 Qh3 {Moves in on the light squares White just weakened.}`,
+    "Bring everything over: ...Bg4, ...Rae8 and ...Re6 to h6. Your pieces are active while White's queenside sleeps. Even if White defends well, the two bishops usually give you enough for the pawn."),
+  line("b", "1.e4 e5", "e5-ruy-exchange", "Against the Ruy Lopez Exchange",
+    `e4 e5
+     Nf3 Nc6
+     Bb5 a6
+     Bxc6 dxc6 {Opens lines for the c8 bishop and the queen.}
+     O-O f6 {Protects e5 firmly.}
+     d4 exd4
+     Nxd4 c5 {Pushes the knight away.}
+     Nb3 Qxd1 {With two bishops you don't mind an endgame.}
+     Rxd1 Bg4 {Gains time on the rook.}
+     f3 Be6 {A good square, and f3 is one more pawn move for White.}`,
+    "You have the two bishops, White has a better pawn structure. Keep both bishops and open the game slowly. Castle long, trade rooks on the d-file, and avoid a pure pawn endgame: that one is lost for you."),
+  line("b", "1.e4 e5", "e5-ruy-open", "Open Ruy Lopez (5...Nxe4)",
+    `e4 e5
+     Nf3 Nc6
+     Bb5 a6
+     Ba4 Nf6
+     O-O Nxe4 {Takes the pawn to get active pieces, not to keep it.}
+     d4 b5
+     Bb3 d5 {Supports the knight and blocks the b3 bishop.}
+     dxe5 Be6 {Protects d5.}
+     c3 Be7`,
+    "Castle, then play ...Nc5 to trade the b3 bishop, or ...Bg4 to pin the f3 knight. Your pieces are more active than in the closed lines. Keep d5 well protected: it holds your game together."),
+  line("b", "1.e4 e5", "e5-scotch-gambit", "Against the Scotch Gambit",
+    `e4 e5
+     Nf3 Nc6
+     d4 exd4
+     Bc4 Nf6 {Develops and attacks e4.}
+     e5 d5 {Hits back in the center instead of moving the knight.}
+     Bb5 Ne4 {A strong square in the middle.}
+     Nxd4 Bd7 {Breaks the pin and protects c6.}
+     Bxc6 bxc6 {The pawn protects d5 and will support ...c5.}`,
+    "Play ...Bc5 and castle. Then ...f6 opens the f-file against White's king, and ...c5 pushes the knight away. Your two bishops like the open position."),
+  line("b", "1.e4 e5", "e5-ponziani", "Against the Ponziani (3.c3)",
+    `e4 e5
+     Nf3 Nc6
+     c3 Nf6 {White's c3 took the best square from the b1 knight, so attack e4.}
+     d4 Nxe4
+     d5 Ne7
+     Nxe5 Ng6 {Offers a trade and gets the knight out of the bishop's way.}
+     Qd4 Qf6 {Attacks White's knight in return.}
+     Qxe4 Qxe5 {Each side has taken a knight.}`,
+    "The queens usually come off and the game is even. Play ...d6 to stop White's d-pawn, then ...Be7 and castle. White has a bit more space, you have no weaknesses."),
+  line("b", "1.e4 e5", "e5-center-game", "Against the Center Game (3.Qxd4)",
+    `e4 e5
+     d4 exd4
+     Qxd4 Nc6 {Attacks the queen, so you develop for free.}
+     Qe3 Nf6
+     Nc3 Bb4 {Pins the knight that protects e4.}
+     Bd2 O-O
+     O-O-O Re8 {The rook looks at e4 and at the queen behind it.}`,
+    "You're ahead in development. Pressure e4 with ...d6 and ...Ng4, or open the center with ...d5. White castled long, so ...a5 and ...Be6 give you an attack too."),
+  line("b", "1.e4 e5", "e5-vienna-g3", "Against the Vienna with g3",
+    `e4 e5
+     Nc3 Nf6 {Prepares ...d5.}
+     g3 d5 {White's slow move lets you open the center.}
+     exd5 Nxd5
+     Bg2 Nxc3 {Trades before the bishop puts pressure on d5.}
+     bxc3 Bd6 {Protects e5 and gets ready to castle.}`,
+    "Castle, then play ...Nd7 or ...c6 and ...Re8. The g2 bishop is strong, so keep b7 protected. White's doubled c-pawns are a long-term target."),
+  line("b", "Scandinavian Defense", "scandi-qd6", "Modern queen move (3...Qd6)",
+    `e4 d5
+     exd5 Qxd5
+     Nc3 Qd6 {From here the queen watches d4 and is hard to chase.}
+     d4 Nf6
+     Nf3 c6 {Gives the queen a way back and guards d5 and b5.}
+     g3 Bg4 {Pins the knight that supports d4.}
+     Bg2 e6 {The bishop is outside, so this pawn can move now.}
+     O-O Be7`,
+    "A solid setup like the Caro-Kann. Castle, play ...Nbd7, and step away with the queen if Bf4 comes. Trade on f3 when it helps you win control of d5."),
+  line("b", "Pirc Defense", "pirc-be3", "Against Be3 and Qd2",
+    `e4 d6
+     d4 Nf6 {Makes White protect e4.}
+     Nc3 g6
+     Be3 c6 {Wait with castling: White is preparing Bh6 and an attack there.}
+     Qd2 b5 {Gains space and threatens to push the c3 knight.}
+     Bd3 Nbd7
+     Nf3 e5 {Takes a share of the center.}`,
+    "Keep your king flexible until White has shown a plan. ...Bg7, ...Qe7 or ...Qc7 and ...a6 are useful. ...b4 followed by ...d5 can break up White's center."),
+  line("b", "Modern Defense", "modern", "Against Be3 and Qd2",
+    `e4 g6 {Lets White have the center, to attack it later.}
+     d4 Bg7
+     Nc3 d6
+     Be3 a6 {Prepares ...b5 to gain space.}
+     Qd2 Nd7 {Ready for ...c5 and ...b5.}
+     f3 b5`,
+    "Play ...Bb7 and ...c5 to attack the center from both sides. Don't hurry with castling, because White's attack is aimed there. You have less space for a while, so this suits you if you like to counterattack."),
+  line("b", "King's Indian Defense", "kid-four-pawns", "Against the Four Pawns Attack",
+    `d4 Nf6
+     c4 g6
+     Nc3 Bg7
+     e4 d6
+     f4 O-O {Don't panic: White has spent many moves on pawns.}
+     Nf3 c5 {Attacks the center before it's supported.}
+     d5 e6 {Opens the e-file against White's king.}
+     Be2 exd5
+     cxd5 Re8 {Puts pressure on e4.}`,
+    "White wants e5. Watch that square with ...Nbd7 or meet e5 by trading and attacking what's left. Your own play is ...b5 and ...a6, and ...Bg4 to remove a defender of e5."),
+  line("b", "Queen's Gambit Declined", "qgd-bf4", "Against 5.Bf4",
+    `d4 d5
+     c4 e6
+     Nc3 Nf6
+     Nf3 Be7
+     Bf4 O-O {King safe first.}
+     e3 c5 {Challenges the center while White's king is still at home.}
+     dxc5 Bxc5 {The bishop gets an active square.}`,
+    "Play ...Nc6 and ...Qa5, which makes castling long risky and pins the c3 knight. Take on c4 when it wins time against the bishop. If White takes on d5, your pieces are active enough."),
+  line("b", "Queen's Gambit Declined", "qgd-ragozin", "Ragozin (4...Bb4)",
+    `d4 d5
+     c4 e6
+     Nc3 Nf6
+     Nf3 Bb4 {Pins the knight and puts pressure on the center.}
+     Bg5 h6 {Asks the bishop to decide.}
+     Bxf6 Qxf6 {You have the two bishops and an active queen.}
+     e3 O-O`,
+    "Take on c4 and play ...c5 to open the game for your bishops. If White chases the b4 bishop with a3, trading on c3 is fine: White's c-pawns become targets."),
+  line("b", "Queen's Gambit Declined", "qgd-cambridge", "Cambridge Springs (6...Qa5)",
+    `d4 d5
+     c4 e6
+     Nc3 Nf6
+     Bg5 Nbd7 {Sets a trap: taking twice on d5 loses a piece to ...Bb4+.}
+     e3 c6
+     Nf3 Qa5 {Pins the c3 knight. If the d5 pawn moves, the queen also hits the bishop on g5.}
+     Nd2 Bb4 {Attacks the pinned knight again.}`,
+    "Castle and keep the pressure on c3. ...dxc4 opens your queen's line to the g5 bishop, so White has to be careful. If the queens come off, you have an easy game."),
+  line("b", "Tarrasch Defense", "tarrasch", "Main line (6.g3)",
+    `d4 d5
+     c4 e6
+     Nc3 c5 {Fights for the center at once, for free piece play.}
+     cxd5 exd5
+     Nf3 Nc6 {Pressure on d4.}
+     g3 Nf6
+     Bg2 Be7
+     O-O O-O {Ready for ...Re8 and ...Ne4.}`,
+    "You'll often get a lone pawn on d5 and active pieces in return. Put a rook on e8 and the bishop on g4 or e6, and use the e4 square for a knight. Avoid trading many pieces."),
+  line("b", "Slav Defense", "slav-chebanenko", "Chebanenko (4...a6)",
+    `d4 d5
+     c4 c6 {Protects d5 and keeps the c8 bishop free.}
+     Nf3 Nf6
+     Nc3 a6 {A useful waiting move that prepares ...b5.}
+     e3 b5 {Gains space and asks White about c4.}
+     b3 Bg4 {The bishop gets outside before ...e6.}`,
+    "Play ...Nbd7, ...e6 and ...Bd6 or ...Be7, then castle. Trade on f3 when it removes pressure from d5. If White pushes c5, answer with ...Nbd7 and prepare ...e5."),
+  line("b", "Semi-Slav Defense", "semi-slav-moscow", "Moscow (5.Bg5 h6)",
+    `d4 d5
+     c4 c6
+     Nf3 Nf6
+     Nc3 e6 {The solid triangle: c6, d5 and e6.}
+     Bg5 h6 {Makes White choose between a trade and a wild gambit.}
+     Bxf6 Qxf6 {You have the two bishops.}
+     e3 Nd7
+     Bd3 dxc4 {Wait for the bishop to move, then take: it has to move again.}
+     Bxc4 g6 {The other bishop gets the long diagonal.}`,
+    "Play ...Bg7, castle, and prepare ...c5 or ...e5 to open the game for your bishops. Until then you're a little cramped, so be patient. ...b6 and ...Bb7 solves the c8 bishop."),
+  line("b", "Queen's Gambit Accepted", "qga-e4", "Against 3.e4",
+    `d4 d5
+     c4 dxc4 {Takes the pawn to make White spend time.}
+     e4 Nf6 {Attacks e4 right away.}
+     e5 Nd5 {A strong square that no white pawn can easily attack.}
+     Bxc4 Nb6 {Gains time on the bishop.}
+     Bd3 Nc6 {Attacks d4, the pawn that supports e5.}`,
+    "White has space, you have the d5 square and a target on d4. Play ...Be6 or ...Bg4, then ...Qd7 and long castling, or ...g6 if White is slow. Put a knight on d5 or b4."),
+  line("b", "Nimzo-Indian Defense", "nimzo-samisch", "Against 4.a3 (Sämisch)",
+    `d4 Nf6
+     c4 e6
+     Nc3 Bb4 {Pins the knight to stop e4.}
+     a3 Bxc3+ {White spent a move to double their own pawns.}
+     bxc3 c5 {Fixes the doubled pawns as targets.}
+     f3 d5 {Stops e4.}
+     cxd5 Nxd5 {Attacks c3 at once.}`,
+    "The pawns on c3 and d4 are what you play against: ...Qa5, ...Nc6 and trades on d4. White has two bishops and wants e4, so act before that gets going."),
+  line("b", "Bogo-Indian Defense", "bogo", "Main line (4.Bd2 Qe7)",
+    `d4 Nf6
+     c4 e6
+     Nf3 Bb4+ {Develops with check and gets ready to castle.}
+     Bd2 Qe7 {Protects the bishop and prepares ...e5 later.}
+     g3 Nc6 {More support for ...e5.}
+     Bg2 Bxd2+ {Trade when the bishop's job is done.}
+     Nbxd2 d6 {Now your pawns go on dark squares, where the bishop used to stand.}`,
+    "Castle and play ...e5 to take your share of the center. If White closes it with d5, move the c6 knight to b8 and d7 or to d8, and use c5. Solid and easy to remember."),
+  line("b", "Grünfeld Defense", "grunfeld-g3", "Against the Fianchetto (g3)",
+    `d4 Nf6
+     c4 g6
+     Nf3 Bg7
+     g3 O-O {King safe before you open the center.}
+     Bg2 d5 {The Grünfeld idea: let White build a center, then attack it.}
+     cxd5 Nxd5
+     O-O Nb6 {Moves away before e4 chases it, and clears the d-file.}`,
+    "Put pressure on d4 with ...Nc6, and answer d5 with ...Na5 or ...Ne5. ...a5 gains space on the queenside. ...e5 is your main break if White protects d4 with e3."),
+  line("b", "Budapest Gambit", "budapest", "Main line (4.Bf4)",
+    `d4 Nf6
+     c4 e5 {Gives a pawn, but usually wins it back.}
+     dxe5 Ng4 {Attacks e5 at once.}
+     Bf4 Nc6 {A second attacker.}
+     Nf3 Bb4+ {Develops with check.}
+     Nbd2 Qe7 {A third attacker on e5.}
+     e3 Ngxe5 {The pawn is back.}`,
+    "You have your pawn back and easy development. Castle, play ...d6 and ...Re8, and trade on d2 or f3 when it suits you. Watch a3: be ready to trade the b4 bishop or keep it with ...Bc5."),
+  line("b", "Albin Countergambit", "albin", "Main line (5.g3)",
+    `d4 d5
+     c4 e5 {A surprise: gives a pawn for space.}
+     dxe5 d4 {This pawn cramps White. Playing e3 too soon walks into a famous trap.}
+     Nf3 Nc6 {Protects d4 and attacks e5.}
+     g3 Nge7 {Heads for g6 to win e5 back.}
+     Bg2 Ng6`,
+    "Take the pawn on e5 back, then develop with ...Be7 and ...O-O. The trap to know: 4.e3 Bb4+ 5.Bd2 dxe3! and White can't take the b4 bishop because of ...exf2+. With good play White is a bit better, so it's a surprise weapon."),
+  line("b", "Benoni Defense", "benoni-h3", "Modern Benoni, against h3 and Bd3",
+    `d4 Nf6
+     c4 c5 {Asks White's center a question from the side.}
+     d5 e6
+     Nc3 exd5
+     cxd5 d6 {You get a queenside majority and an open e-file.}
+     e4 g6
+     Nf3 Bg7 {The bishop is the star of this opening.}
+     h3 O-O
+     Bd3 b5 {Works because taking it allows ...Re8 and ...Nxe4 ideas.}`,
+    "If White takes on b5 with the bishop, ...Nxe4 wins the pawn back with a check on a5 to follow. If White leaves it, push ...b4 and ...c4. Active play is a must: a quiet game favors White's space."),
+  line("b", "Against the London", "vs-london-kid", "King's Indian setup with ...c5",
+    `d4 Nf6
+     Bf4 g6 {Your bishop won't meet White's f4 bishop here.}
+     e3 Bg7
+     Nf3 O-O
+     Be2 d6 {Takes e5 from White's knight and bishop.}
+     h3 c5 {Attacks d4.}
+     c3 Qb6 {Attacks b2, which the bishop left behind.}`,
+    "If White protects b2 with Qb3, let White be the one to trade: then ...axb6 opens the a-file for you. Develop with ...Nc6 and ...Be6 or ...Bf5. The push ...e5 is strong when it hits the f4 bishop."),
+  line("b", "Against the Jobava London", "vs-jobava", "Main line (3...c5)",
+    `d4 d5
+     Nc3 Nf6
+     Bf4 c5 {White's knight blocks the c-pawn, so attack d4 at once.}
+     e3 cxd4
+     exd4 a6 {Takes b5 from the knight, which wants to jump at c7.}
+     Nf3 Nc6 {Develops and puts pressure on d4.}`,
+    "The dangerous idea was Nb5, and ...a6 has stopped it. Now play ...Bg4 or ...Bf5, ...e6 and ...Bd6 to trade the f4 bishop. The half-open c-file is yours."),
+  line("b", "Against the Colle", "vs-colle", "Main line (dxc5 and e4)",
+    `d4 d5
+     Nf3 Nf6
+     e3 e6
+     Bd3 c5 {Attacks the center before White is ready.}
+     c3 Nc6
+     Nbd2 Bd6 {Controls e5.}
+     O-O O-O
+     dxc5 Bxc5
+     e4 Qc7 {Stops e5 and leaves the d-file.}`,
+    "White's plan was e4 and e5, and you've slowed it down. Next comes ...Bd6 or ...Ng4 with your eyes on h2, or a trade on e4. Develop the c8 bishop with ...b6 or ...Bd7."),
+  line("b", "Against the Stonewall Attack", "vs-stonewall", "The early ...Bg4",
+    `d4 d5
+     e3 Nf6
+     Bd3 c5 {Pressure on d4.}
+     c3 Nc6
+     f4 Bg4 {White's pawns stand on dark squares, so your light-squared bishop has a great time.}
+     Nf3 e6
+     O-O Bd6 {Watches e5, the square White built all this for.}`,
+    "Trade the light-squared bishops or the f3 knight, then put a knight on e4, where it's hard to chase away. ...cxd4 and the c-file give you play on the queenside. White's c1 bishop is stuck."),
+  line("b", "Against the Torre", "vs-torre", "Queenside fianchetto",
+    `d4 Nf6
+     Nf3 e6
+     Bg5 c5 {Attacks d4 right away.}
+     e3 Be7 {Breaks the pin.}
+     c3 b6 {The bishop belongs on the long diagonal.}
+     Nbd2 Bb7 {Watches e4, the square White wants.}
+     Bd3 O-O`,
+    "Play ...Nc6 or ...d6 with ...Nbd7, and trade on d4 when it opens the c-file for you. ...Nd5 or ...Nh5 trades White's active bishop. Meet e4 with ...d5 or ...cxd4."),
+  line("b", "Against the Veresov", "vs-veresov", "Solid setup with ...g6",
+    `d4 d5 {Stops e4.}
+     Nc3 Nf6
+     Bg5 Nbd7 {Now a trade on f6 leaves your pawns whole.}
+     Nf3 g6 {Gives the bishop a good home.}
+     e3 Bg7
+     Bd3 O-O`,
+    "White's knight on c3 blocks the c-pawn, so White has little pressure on d5. Play ...c5 to attack the center, or ...b6 and ...Bb7. If White goes e4, trade and hit d4."),
+  line("b", "Against the Blackmar-Diemer", "vs-blackmar", "Solid defense with ...c6",
+    `d4 d5
+     e4 dxe4 {Take the pawn.}
+     Nc3 Nf6
+     f3 exf3
+     Nxf3 c6 {Quiet and strong: guards d5 and gives the queen room.}
+     Bc4 Bf5 {Develops outside the pawns.}
+     O-O e6 {Shuts the c4 bishop's diagonal toward f7.}`,
+    "You're a pawn up with no weaknesses. Develop with ...Be7 and ...Nbd7, castle, and trade pieces whenever you can. White has to attack, so just make sure Ne5 and g4 don't trap your f5 bishop: ...Bg6 is ready."),
+  line("b", "Against the English", "vs-english-symmetrical", "Symmetrical (1...c5)",
+    `c4 c5 {Controls d4, just as White controls d5.}
+     Nc3 Nc6
+     g3 g6
+     Bg2 Bg7 {Looks at d4 and down to b2.}
+     Nf3 Nf6
+     O-O O-O
+     d4 cxd4
+     Nxd4 Nxd4 {Trades give you room, since White has more space.}
+     Qxd4 d6`,
+    "Develop with ...Be6 and ...Qa5 or ...a6, ...Rb8 and ...b5. When the white queen moves away from your g7 bishop, use the time to push ...b5. White's c4 pawn is your target."),
+  line("b", "Against rare first moves", "vs-sokolsky", "Sokolsky (1.b4)",
+    `b4 e5 {Attacks b4 with the bishop.}
+     Bb2 Bxb4 {Trade a side pawn for a center pawn and gain time.}
+     Bxe5 Nf6
+     Nf3 O-O {Already castled on move four.}
+     e3 d5 {Takes the center.}`,
+    "You're ahead in development. Play ...c5 and ...Nc6 to chase the e5 bishop, and put a rook on e8. White has more center pawns, so use your quick pieces before they start moving."),
+  line("b", "Against rare first moves", "vs-grob", "Grob (1.g4)",
+    `g4 d5 {Takes the center and attacks g4.}
+     Bg2 c6 {Protects d5. Taking on g4 at once allows c4 with tricks.}
+     h3 e5 {Now you have the whole center.}
+     d3 Bd6
+     c4 Ne7 {Supports d5 and can go to g6, looking at f4 and h4.}`,
+    "White's kingside is weak for the rest of the game. Castle, keep your center strong, and break with ...h5 or ...f5 to open lines there. There's no need to hurry."),
 ];
