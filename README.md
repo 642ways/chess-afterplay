@@ -98,8 +98,9 @@ moves" on the analysis board. Progress and your own lines are stored in the brow
 
 Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Openings, Middlegame, Habits. On phones it
 is a bar at the bottom. The home page has the review form, the practice tools, and **Today**: opening lines due for
-review and middlegame positions you missed, read from the results saved in the browser (`src/lib/today.ts`). First-time
-visitors don't see Today. `/train#review` and `/middlegame#missed` open those lists directly.
+review, middlegame positions you missed, and games you played since the last habits check (`src/lib/today.ts`). The
+first two come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
+minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed` and `/habits#check` start them directly.
 
 ## Middlegame trainer
 
@@ -113,7 +114,10 @@ before it went in: the wrong ones are at least a third of a pawn worse. Results 
 
 ## Your habits
 
-`/habits` loads up to 50 recent chess.com or Lichess games for a username. Results by color and opening, and losses on
+`/habits` loads up to 50 recent chess.com or Lichess games for a username. The username stays in the browser, so next
+time the page opens with your newest games. What stands out is at the top; the details are behind tabs, and the address
+remembers which one (`/habits#clock`). "New" games are the ones played after the last checked game
+(`src/lib/new-games.ts`). Results by color and opening, and losses on
 time, show straight away. **Check games with the engine** then reviews 20 games at a time in the browser and adds where
 you slip (opening, middlegame, endgame), what kind of mistake it is, and the most expensive moves, each with a link to
 the position. "What stands out" only says something when enough games support it. The rules are in `src/lib/habits.ts`.

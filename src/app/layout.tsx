@@ -9,6 +9,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   themeColor: "#1d1c1a",
   colorScheme: "dark",
+  viewportFit: "cover", // so env(safe-area-inset-*) keeps the menu clear of the iPhone home bar
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

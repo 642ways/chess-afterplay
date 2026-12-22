@@ -19,6 +19,12 @@ describe("today", () => {
   it("puts openings first when there are both", () => {
     expect(today({ a: { level: 0, due: now } }, { a: false }, now)!.tasks.map((x) => x.id)).toEqual(["openings", "middlegame"]);
   });
+  it("counts new games to check, after the training", () => {
+    const task = { id: "games", title: "3 new games to check", href: "/habits#check" };
+    expect(today({}, {}, now, 3)).toEqual({ tasks: [task] });
+    expect(today({}, { a: false }, now, 3)!.tasks.map((x) => x.id)).toEqual(["middlegame", "games"]);
+    expect(today({}, {}, now, 1)!.tasks[0].title).toBe("1 new game to check");
+  });
   it("says when the next review is once everything is done", () => {
     const at = (days: number) => today({ a: { level: 1, due: now + days * DAY }, b: { level: 5, due: now + 30 * DAY } }, { a: true }, now)!;
     expect(at(1)).toEqual({ tasks: [], note: "All done. Your next opening review is tomorrow." });

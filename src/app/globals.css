@@ -138,9 +138,19 @@ a {
 
 /* ---------- App shell ---------- */
 
+/* Tapping "next move" quickly must not count as a double tap, which zooms the page. */
+a,
+button,
+input,
+label {
+  touch-action: manipulation;
+}
+
 .app {
   min-height: 100vh;
   min-height: 100dvh;
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
   display: flex;
   flex-direction: column;
 }
@@ -2244,6 +2254,28 @@ a.resume {
   font-weight: 600;
 }
 
+.habits-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.habits-head h2 {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.habits-head .btn {
+  flex: none;
+}
+
+.habits-empty {
+  margin: 0;
+}
+
 .habits .actions {
   align-items: center;
 }
@@ -2697,7 +2729,9 @@ button.count:hover {
 
 @media (max-width: 980px) {
   :root {
-    --board: min(calc(100vw - 32px - 26px), 620px);
+    /* The height only matters on a phone held sideways: the whole board stays in view. */
+    --board: min(calc(100vw - 32px - 26px), calc(100vh - 110px), 620px);
+    --board: min(calc(100vw - 32px - 26px), calc(100svh - 110px), 620px);
   }
 
   .review {
@@ -2743,6 +2777,13 @@ button.count:hover {
   }
 }
 
+/* Review on a phone: what the move did comes right under the board, then the title and buttons. */
+@media (max-width: 980px) {
+  .panel-review > .coach {
+    order: -1;
+  }
+}
+
 /* Trainer on a phone: what to play comes right under the board. */
 @media (max-width: 980px) {
   .trainer .controls {
@@ -2763,6 +2804,36 @@ button.count:hover {
   .count,
   .line-move {
     min-height: 44px;
+  }
+
+  .segmented-item,
+  .engine-count .segmented-item,
+  .explorer-db .segmented-item,
+  .btn-quiet,
+  .btn-small {
+    min-height: 40px;
+  }
+
+  .engine-count .segmented-item {
+    min-width: 40px;
+  }
+
+  .coord {
+    font-size: 12px;
+  }
+
+  /* The switch looks the same but takes taps a little outside it. */
+  .switch input::before {
+    content: "";
+    position: absolute;
+    inset: -9px -6px;
+  }
+
+  /* iPhones zoom the page into any field with text under 16px. */
+  .textarea,
+  .fen-input {
+    font-size: 16px;
+    line-height: 22px;
   }
 
   .kbd-hint {

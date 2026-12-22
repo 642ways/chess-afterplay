@@ -830,7 +830,7 @@ function ReviewLayout({
         </nav>
         <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, Esc to go back to the game.</p>
       </div>
-      <aside className="panel" aria-label="Review">
+      <aside className="panel panel-review" aria-label="Review">
         {children}
       </aside>
     </div>

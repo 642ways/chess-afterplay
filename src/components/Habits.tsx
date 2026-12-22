@@ -22,22 +22,20 @@ import {
   type Tally,
 } from "@/lib/habits";
 import type { GameSummary } from "@/lib/import-types";
+import { CHECKED_KEY, newGames, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
 import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
-import { stampChecked } from "@/lib/progress";
+import { progressPoints, stampChecked } from "@/lib/progress";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
 import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
 import { Topbar } from "./Topbar";
 
-const USER_KEY = "afterplay:habits-user";
-const CHECKED_KEY = "afterplay:habits-checked";
 const KEEP = 300; // checked games to remember
 const LOAD = 50; // games to load
 const BATCH = 20; // games to check in one go
 
-type Source = "chesscom" | "lichess";
 const SITE: Record<Source, string> = { chesscom: "chess.com", lichess: "Lichess" };
 
 type State =
@@ -52,10 +50,17 @@ interface Run {
   part: number; // 0..1 of all the positions
 }
 
+/**
+ * Your habits. Once you've loaded a player, the page opens with their games:
+ *   /habits         the report, on its first tab
+ *   /habits#clock   the report on that tab
+ *   /habits#check   starts the engine on the games played since the last check
+ */
 export function Habits() {
   const [source, setSource] = useState<Source>("chesscom");
   const [user, setUser] = useState("");
   const [state, setState] = useState<State>({ kind: "idle" });
+  const [asking, setAsking] = useState(true); // the username form is open
   const [checked, setChecked] = useState<Checked[]>([]);
   const [run, setRun] = useState<Run | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -63,18 +68,6 @@ export function Habits() {
   const abortRef = useRef<AbortController | null>(null);
   const requestRef = useRef(0); // only the newest search may show its games
   const inputId = useId();
-
-  useEffect(() => {
-    const restore = () => {
-      setChecked(readChecked(localStorage.getItem(CHECKED_KEY)));
-      const m = /^(chesscom|lichess):(.+)$/.exec(localStorage.getItem(USER_KEY) ?? "");
-      if (m) {
-        setSource(m[1] as Source);
-        setUser(m[2]);
-      }
-    };
-    restore();
-  }, []);
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
@@ -91,22 +84,23 @@ export function Habits() {
     [],
   );
 
-  const remember = (update: (old: Checked[]) => Checked[]) =>
-    setChecked((old) => {
-      const next = update(old);
-      if (next === old) return old;
-      try {
-        localStorage.setItem(CHECKED_KEY, JSON.stringify(next));
-      } catch {
-        // Storage full or blocked; the results still show for this visit.
-      }
-      return next;
-    });
+  const remember = useCallback(
+    (update: (old: Checked[]) => Checked[]) =>
+      setChecked((old) => {
+        const next = update(old);
+        if (next === old) return old;
+        try {
+          localStorage.setItem(CHECKED_KEY, JSON.stringify(next));
+        } catch {
+          // Storage full or blocked; the results still show for this visit.
+        }
+        return next;
+      }),
+    [],
+  );
 
-  const load = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = user.trim();
-    if (!name) return;
+  /** Loads a player's games and returns them, or null when that failed or a newer search took over. */
+  const load = useCallback(async ({ source, name }: Player): Promise<HabitGame[] | null> => {
     stop();
     setRunError(null);
     const request = ++requestRef.current;
@@ -118,23 +112,27 @@ export function Habits() {
       ]);
       const body = (await res.json()) as { games?: GameSummary[]; error?: string };
       if (!res.ok || !body.games) throw new Error(body.error ?? `${SITE[source]} didn't return any games.`);
-      if (request !== requestRef.current) return;
-      const who = `${source}:${name.toLowerCase()}`;
+      if (request !== requestRef.current) return null;
+      const who = playerId({ source, name });
       const games = readGames(body.games, name);
       setState({ kind: "done", user: name, who, games });
+      setAsking(games.length === 0);
       remember((old) => stampChecked(old, games, who));
       try {
         localStorage.setItem(USER_KEY, `${source}:${name}`);
       } catch {
         // Storage blocked; you type the name again next time.
       }
+      return games;
     } catch (err) {
-      if (request !== requestRef.current) return;
+      if (request !== requestRef.current) return null;
       setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
+      setAsking(true);
+      return null;
     }
-  };
+  }, [remember, stop]);
 
-  const check = async (queue: HabitGame[], who: string) => {
+  const check = useCallback(async (queue: HabitGame[], who: string) => {
     stop();
     setRunError(null);
     const abort = new AbortController();
@@ -168,6 +166,34 @@ export function Habits() {
       stop();
       setRunError(`The check stopped: ${err instanceof Error ? err.message : String(err)} Try again.`);
     }
+  }, [remember, stop]);
+
+  // The player from last time: load their newest games without being asked.
+  useEffect(() => {
+    let gone = false;
+    const open = async () => {
+      const saved = readChecked(localStorage.getItem(CHECKED_KEY));
+      setChecked(saved);
+      const player = readPlayer(localStorage.getItem(USER_KEY));
+      if (!player) return;
+      setSource(player.source);
+      setUser(player.name);
+      setAsking(false);
+      const games = await load(player);
+      if (gone || !games || location.hash !== "#check") return;
+      history.replaceState(null, "", location.pathname); // so a reload doesn't check again
+      const fresh = newGames(games, saved, playerId(player)).slice(0, BATCH);
+      if (fresh.length) await check(fresh, playerId(player));
+    };
+    void open();
+    return () => {
+      gone = true;
+    };
+  }, [load, check]);
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (user.trim()) void load({ source, name: user.trim() });
   };
 
   return (
@@ -177,55 +203,64 @@ export function Habits() {
       <main className="main">
         <div className="import">
           <h1 className="import-title">Your habits</h1>
-          <p className="import-sub">
-            One game shows one mistake. Your last {LOAD} show what you do again and again: the openings that cost you
-            points, and the part of the game where you slip.
-          </p>
+          {asking && (
+            <p className="import-sub">
+              One game shows one mistake. Your last {LOAD} show what you do again and again: the openings that cost you
+              points, and the part of the game where you slip.
+            </p>
+          )}
+          {!asking && state.kind === "loading" && (
+            <p className="status" role="status">
+              <span className="spinner" aria-hidden="true" /> Loading recent games for {state.user}.
+            </p>
+          )}
 
-          <form className="card" onSubmit={load}>
-            <div className="segmented" role="group" aria-label="Where you play">
-              {(Object.keys(SITE) as Source[]).map((s) => (
-                <button key={s} type="button" aria-pressed={source === s} className="segmented-item" onClick={() => setSource(s)}>
-                  {SITE[s]}
-                </button>
-              ))}
-            </div>
-            <div className="stack">
-              <label htmlFor={inputId} className="field-label">
-                {SITE[source]} username
-              </label>
-              <div className="inline">
-                <input
-                  id={inputId}
-                  className="input"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="username"
-                  value={user}
-                  onChange={(e) => setUser(e.target.value)}
-                />
-                <button type="submit" className="btn btn-primary" disabled={!user.trim() || state.kind === "loading"}>
-                  {state.kind === "loading" ? "Loading…" : "Load games"}
-                </button>
+          {asking && (
+            <form className="card" onSubmit={submit}>
+              <div className="segmented" role="group" aria-label="Where you play">
+                {(Object.keys(SITE) as Source[]).map((s) => (
+                  <button key={s} type="button" aria-pressed={source === s} className="segmented-item" onClick={() => setSource(s)}>
+                    {SITE[s]}
+                  </button>
+                ))}
               </div>
-            </div>
-            {state.kind === "loading" && (
-              <p className="status" role="status">
-                <span className="spinner" aria-hidden="true" /> Fetching recent games for {state.user}.
-              </p>
-            )}
-            {state.kind === "error" && (
-              <p className="form-error" role="alert">
-                {state.message}
-              </p>
-            )}
-            {state.kind === "done" && state.games.length === 0 && (
-              <p className="status" role="status">
-                No recent standard games found for {state.user}. Check the spelling and the site.
-              </p>
-            )}
-          </form>
+              <div className="stack">
+                <label htmlFor={inputId} className="field-label">
+                  {SITE[source]} username
+                </label>
+                <div className="inline">
+                  <input
+                    id={inputId}
+                    className="input"
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="username"
+                    value={user}
+                    onChange={(e) => setUser(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-primary" disabled={!user.trim() || state.kind === "loading"}>
+                    {state.kind === "loading" ? "Loading…" : "Load games"}
+                  </button>
+                </div>
+              </div>
+              {state.kind === "loading" && (
+                <p className="status" role="status">
+                  <span className="spinner" aria-hidden="true" /> Fetching recent games for {state.user}.
+                </p>
+              )}
+              {state.kind === "error" && (
+                <p className="form-error" role="alert">
+                  {state.message}
+                </p>
+              )}
+              {state.kind === "done" && state.games.length === 0 && (
+                <p className="status" role="status">
+                  No recent standard games found for {state.user}. Check the spelling and the site.
+                </p>
+              )}
+            </form>
+          )}
 
           {state.kind === "done" && state.games.length > 0 && (
             <Report
@@ -237,6 +272,7 @@ export function Habits() {
               error={runError}
               onCheck={(queue) => check(queue, state.who)}
               onStop={stop}
+              onChange={asking ? undefined : () => setAsking(true)}
             />
           )}
         </div>
@@ -244,6 +280,14 @@ export function Habits() {
     </div>
   );
 }
+
+const TABS = [
+  { id: "mistakes", label: "Mistakes" },
+  { id: "openings", label: "Openings" },
+  { id: "clock", label: "Clock" },
+  { id: "progress", label: "Progress" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 function Report({
   games,
@@ -254,6 +298,7 @@ function Report({
   error,
   onCheck,
   onStop,
+  onChange,
 }: {
   games: HabitGame[];
   user: string;
@@ -263,25 +308,41 @@ function Report({
   error: string | null;
   onCheck: (queue: HabitGame[]) => void;
   onStop: () => void;
+  onChange?: () => void; // look at another player; missing while the form is open
 }) {
   const mine = useMemo(() => {
     const ids = new Set(games.map((g) => g.id));
     return checked.filter((c) => ids.has(c.id));
   }, [games, checked]);
   const left = games.filter((g) => !mine.some((c) => c.id === g.id));
-  const next = left.slice(0, BATCH);
+  const fresh = newGames(games, checked, who).slice(0, BATCH);
+  const next = fresh.length ? fresh : left.slice(0, BATCH);
   const general = findings(games, mine);
   const found = [...general.filter((f) => !f.good), ...clockFindings(games, mine), ...general.filter((f) => f.good)]; // problems first
   const rows = openingRows(games);
   const slips = worstSlips(games, mine, 5);
   const all = tally(games);
+  const [tab, setTab] = useState<Tab>(
+    () => TABS.find((t) => `#${t.id}` === location.hash)?.id ?? (mine.length ? "mistakes" : "openings"),
+  );
+  const pick = (id: Tab) => {
+    setTab(id);
+    history.replaceState(null, "", `#${id}`); // so coming back from a game opens the same tab
+  };
 
   return (
     <div className="habits">
       <section>
-        <h2>
-          {games.length} {games.length === 1 ? "game" : "games"} by {user}
-        </h2>
+        <div className="habits-head">
+          <h2>
+            {games.length} {games.length === 1 ? "game" : "games"} by {user}
+          </h2>
+          {onChange && (
+            <button type="button" className="btn btn-plain btn-small" onClick={onChange}>
+              Change player
+            </button>
+          )}
+        </div>
         <p className="muted">
           {all.wins} won, {all.draws} drawn, {all.losses} lost.{" "}
           {mine.length === 0 ? "None checked with the engine yet." : `${mine.length} checked with the engine.`}
@@ -311,8 +372,12 @@ function Report({
           next.length > 0 && (
             <div className="stack">
               <div className="actions">
-                <button type="button" className={mine.length ? "btn btn-plain" : "btn btn-primary"} onClick={() => onCheck(next)}>
-                  {mine.length ? `Check ${next.length} more` : "Check games with the engine"}
+                <button type="button" className={mine.length && !fresh.length ? "btn btn-plain" : "btn btn-primary"} onClick={() => onCheck(next)}>
+                  {fresh.length
+                    ? `Check ${fresh.length} new ${fresh.length === 1 ? "game" : "games"}`
+                    : mine.length
+                      ? `Check ${next.length} more`
+                      : "Check games with the engine"}
                 </button>
               </div>
               {mine.length === 0 && (
@@ -348,9 +413,21 @@ function Report({
         )}
       </section>
 
-      <ProgressSection checked={checked} who={who} />
+      <div className="segmented" role="group" aria-label="Details">
+        {TABS.map((t) => (
+          <button key={t.id} type="button" className="segmented-item" aria-pressed={tab === t.id} onClick={() => pick(t.id)}>
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-      {mine.length > 0 && (
+      {tab === "progress" && <ProgressSection checked={checked} who={who} />}
+      {tab === "clock" && <ClockSection games={games} checked={mine} />}
+      {(tab === "mistakes" ? !mine.length : tab === "progress" && !progressPoints(checked, who).length) && (
+        <p className="muted habits-empty">Check games with the engine first. This fills in as it goes.</p>
+      )}
+
+      {tab === "mistakes" && mine.length > 0 && (
         <section>
           <h2>Where you make mistakes</h2>
           <table className="habits-table">
@@ -380,9 +457,7 @@ function Report({
         </section>
       )}
 
-      <ClockSection games={games} checked={mine} />
-
-      {slips.length > 0 && (
+      {tab === "mistakes" && slips.length > 0 && (
         <section>
           <h2>Your most expensive moves</h2>
           <ul className="gamelist habits-slips">
@@ -409,38 +484,40 @@ function Report({
         </section>
       )}
 
-      <section>
-        <h2>Your openings</h2>
-        {(["w", "b"] as const).map((color) => {
-          const mineAs = rows.filter((r) => r.color === color);
-          if (mineAs.length === 0) return null;
-          const total = tally(games.filter((g) => g.color === color));
-          return (
-            <table key={color} className="habits-table">
-              <caption>
-                As {colorName(color)}: {Math.round(total.score)}% in {total.games} {total.games === 1 ? "game" : "games"}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Opening</th>
-                  <th scope="col">Won, drawn, lost</th>
-                  <th scope="col">Score</th>
-                </tr>
-              </thead>
-              <tbody>
-                {mineAs.slice(0, 8).map((r) => (
-                  <tr key={r.opening}>
-                    <th scope="row">{r.opening}</th>
-                    <td>{record(r)}</td>
-                    <td>{Math.round(r.score)}%</td>
+      {tab === "openings" && (
+        <section>
+          <h2>Your openings</h2>
+          {(["w", "b"] as const).map((color) => {
+            const mineAs = rows.filter((r) => r.color === color);
+            if (mineAs.length === 0) return null;
+            const total = tally(games.filter((g) => g.color === color));
+            return (
+              <table key={color} className="habits-table">
+                <caption>
+                  As {colorName(color)}: {Math.round(total.score)}% in {total.games} {total.games === 1 ? "game" : "games"}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Opening</th>
+                    <th scope="col">Won, drawn, lost</th>
+                    <th scope="col">Score</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          );
-        })}
-        <p className="fineprint">A draw counts as half a win. Results from one or two games don&apos;t say much.</p>
-      </section>
+                </thead>
+                <tbody>
+                  {mineAs.slice(0, 8).map((r) => (
+                    <tr key={r.opening}>
+                      <th scope="row">{r.opening}</th>
+                      <td>{record(r)}</td>
+                      <td>{Math.round(r.score)}%</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            );
+          })}
+          <p className="fineprint">A draw counts as half a win. Results from one or two games don&apos;t say much.</p>
+        </section>
+      )}
     </div>
   );
 }

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { DEPTHS, type DepthPreset } from "@/lib/analyze";
 import type { GameSummary } from "@/lib/import-types";
+import { readChecked } from "@/lib/habits";
+import { CHECKED_KEY, newGames, playedGames, playerId, readPlayer, USER_KEY } from "@/lib/new-games";
 import { SAMPLE_PGN } from "@/lib/pgn";
 import { readSolved, SOLVED_KEY } from "@/lib/plans";
 import { today, type Today } from "@/lib/today";
@@ -157,21 +159,51 @@ const Tool = ({ name, text }: { name: string; text: string }) => (
 );
 
 /** Reviews that are due, from results saved in this browser. Nothing for a first visit. */
+const RECENT_KEY = "afterplay:recent-games";
+const RECENT_FOR = 10 * 60 * 1000; // ask the game site at most every ten minutes
+
+/** How many games the habits page's player has played since the last check. */
+async function countNewGames(): Promise<number> {
+  const player = readPlayer(localStorage.getItem(USER_KEY));
+  const checked = readChecked(localStorage.getItem(CHECKED_KEY));
+  if (!player || !checked.length) return 0;
+  const who = playerId(player);
+  const saved = JSON.parse(sessionStorage.getItem(RECENT_KEY) ?? "null") as { who: string; at: number; games: ReturnType<typeof playedGames> } | null;
+  let games = saved?.who === who && Date.now() - saved.at < RECENT_FOR ? saved.games : null;
+  if (!games) {
+    const res = await fetch(`/api/games?source=${player.source}&user=${encodeURIComponent(player.name)}`);
+    const body = (await res.json()) as { games?: GameSummary[] };
+    if (!body.games) return 0;
+    games = playedGames(body.games, player.name);
+    sessionStorage.setItem(RECENT_KEY, JSON.stringify({ who, at: Date.now(), games }));
+  }
+  return newGames(games, checked, who).length;
+}
+
 function TodayCard() {
   const [plan, setPlan] = useState<Today | null>(null);
 
   useEffect(() => {
-    const read = () => {
+    let gone = false;
+    let fresh = 0;
+    const show = () =>
+      setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now(), fresh));
+    const read = async () => {
       try {
-        setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now()));
+        show(); // the training right away, the games once the site answers
+        fresh = await countNewGames();
+        if (!gone) show();
       } catch {
-        // Storage blocked: no saved results to show.
+        // Storage blocked, or the game site didn't answer: show what there is.
       }
     };
-    read();
+    void read();
     // Coming back to this tab after training in another one, or the next day.
     window.addEventListener("focus", read);
-    return () => window.removeEventListener("focus", read);
+    return () => {
+      gone = true;
+      window.removeEventListener("focus", read);
+    };
   }, []);
 
   if (!plan) return null;
@@ -183,7 +215,7 @@ function TodayCard() {
         <ul className="gamelist home-list">
           {plan.tasks.map((t) => (
             <li key={t.id}>
-              {/* A full page load: the trainer reads what to open from the address. */}
+              {/* A full page load: the page reads what to open from the address. */}
               <a href={t.href} className="gamelist-item">
                 <span className="trainer-name">{t.title}</span>
                 <span className="home-go">Start</span>

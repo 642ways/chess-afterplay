@@ -11,7 +11,8 @@ const PACE: Record<Pace, string> = {
 export function ClockSection({ games, checked }: { games: HabitGame[]; checked: Checked[] }) {
   const rows = clockRows(games, checked);
   const left = clockLeft(games);
-  if (!rows && left.length === 0) return null;
+  if (!rows && left.length === 0)
+    return <p className="muted habits-empty">Not enough games with clock times yet. Daily games aren&apos;t counted.</p>;
 
   return (
     <section>
