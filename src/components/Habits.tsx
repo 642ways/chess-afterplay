@@ -295,6 +295,10 @@ const WHY: Record<Why, string> = {
   "missed-piece": "Didn't take what you could",
   "missed-tactic": "Missed a way to win material",
   "missed-mate": "Missed a checkmate",
+  king: "Left the king unsafe, or missed an attack on theirs",
+  chased: "Let a piece be chased, or didn't chase one",
+  space: "Lost out on the center",
+  passer: "Let a passed pawn run, or didn't push yours",
   quiet: "Got a worse position, no single reason",
 };
 
@@ -500,7 +504,7 @@ function Report({
           {again.length > 0 && !run && (
             <div className="stack">
               <p className="muted habits-empty">
-                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page looked for reasons.
+                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page knew all of these reasons.
               </p>
               <div className="actions">
                 <button type="button" className="btn btn-plain" onClick={() => onCheck(again.slice(0, BATCH))}>

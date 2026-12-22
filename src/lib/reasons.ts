@@ -1,4 +1,6 @@
 import { Chess, type Color as ChessColor, type Move, type Square } from "chess.js";
+import { PIECE_NAME, play, VALUE } from "./line";
+import { positionalReason, type PositionalWhy } from "./positional";
 import { colorName, other } from "./score";
 import type { Color, EngineLine, GameMove, PositionEval, Score } from "./types";
 
@@ -7,9 +9,6 @@ import type { Color, EngineLine, GameMove, PositionEval, Score } from "./types";
  * the look of the position. A reason needs the engine's own moves to win something, and
  * a mistake is only blamed for what the better move would have avoided.
  */
-
-const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-export const PIECE_NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 
 const LOOK = 8; // how many moves of the line to follow
 const SEEN = 5; // a longer way to win something, or to mate, is more than a person can be expected to see
@@ -36,19 +35,6 @@ export interface Idea {
   line: string[]; // the moves up to the one that wins it
   free?: boolean; // take: nothing could take back
   mateIn?: number;
-}
-
-function play(fen: string, pv: string[]): Move[] {
-  const c = new Chess(fen);
-  const out: Move[] = [];
-  for (const uci of pv) {
-    try {
-      out.push(c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }));
-    } catch {
-      break;
-    }
-  }
-  return out;
 }
 
 const worth = (m: Move) => (m.captured ? VALUE[m.captured] : 0) + (m.promotion ? VALUE[m.promotion] - 1 : 0);
@@ -122,7 +108,7 @@ export function ideaOf(fen: string, line: EngineLine | undefined, owed = 0): Ide
   const target = { piece: won.captured as string, square: won.to as string };
 
   if (at === 0) return { ...base, kind: "take", targets: [target], free: owed === 0 && !canTake(first.after, first.to) };
-  if (gain < 2) return null; // a pawn some moves later is too little to call the reason
+  if (gain < 2 && at >= SEEN) return null; // a pawn that far away is no reason
   if (at === 2) {
     const how = tactic(moves, me, target);
     if (how) return { ...base, ...how };
@@ -163,7 +149,7 @@ function tactic(moves: Move[], me: ChessColor, target: Target): Pick<Idea, "kind
     return { kind: "discovered", targets: [at] };
   }
 
-  const behind = pinnedTo(c, square, me);
+  const behind = VALUE[target.piece] >= 3 ? pinnedTo(c, square, me) : null;
   if (behind) return { kind: "pin", targets: [at, behind] };
   if (VALUE[target.piece] >= 3 && hit(square).length > 0 && !c.isCheck() && !hasSafeSquare(c, square, me)) {
     return { kind: "trap", targets: [at] };
@@ -203,7 +189,7 @@ function hasSafeSquare(c: Chess, square: Square, attacker: ChessColor): boolean 
 /* ---------- One move ---------- */
 
 /** The reason behind a mistake, for counting. "missed-" means the better move won something. */
-export type Why = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "missed-mate" | "missed-piece" | "missed-tactic" | "quiet";
+export type Why = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "missed-mate" | "missed-piece" | "missed-tactic" | PositionalWhy | "quiet";
 
 export interface Reason {
   why: Why;
@@ -225,7 +211,11 @@ export function moveReason(move: GameMove, before: PositionEval, after: Position
   const differs = bestGain - played >= 1; // the better move ends with more material
   // The reason has to be big enough for the damage: a lost pawn doesn't explain a lost game, a lost piece does.
   // A line that breaks off mid-fight can hide the difference in material; then the evaluation has to show it.
-  const explains = (i: Idea) => i.gain >= Math.min(3, 0.4 * drop) && (differs || drop >= 0.75 * i.gain);
+  const explains = (i: Idea) => {
+    const piece = i.kind === "take" && VALUE[i.targets[0].piece] >= 3; // a whole piece, even if a pawn came back for it
+    if (i.kind === "later" && i.gain < 2 && !differs) return false;
+    return i.gain >= Math.min(piece ? 2 : 3, 0.4 * drop) && (differs || drop >= 0.75 * i.gain);
+  };
 
   let allowed = ideaOf(after.fen, reply, taken);
   if (allowed && allowed.kind !== "mate" && !explains(allowed)) allowed = null;
@@ -238,8 +228,11 @@ export function moveReason(move: GameMove, before: PositionEval, after: Position
 
   const san = play(after.fen, reply?.pv.slice(0, 1) ?? [])[0]?.san;
   const takesBack = prev?.captured && missed?.kind === "take" && missed.targets[0].square === prev.to;
+  const why = whyOf(allowed, missed);
+  const plan = why === "quiet" ? positionalReason(move, before, after, drop) : null;
+  if (plan) return { ...plan, reply: san };
   return {
-    why: whyOf(allowed, missed),
+    why,
     text: allowed ? `It lets ${colorName(other(move.color))} ${phrase(allowed, false)}.` : undefined,
     better: missed ? (takesBack ? `it takes back on ${prev.to}` : `it ${phrase(missed, true)}`) : undefined,
     reply: san,
@@ -276,7 +269,7 @@ const the = (t: Target) => `the ${PIECE_NAME[t.piece]}`;
 const list = (v: string[]) => (v.length < 2 ? v.join("") : `${v.slice(0, -1).join(", ")} and ${v.at(-1)}`);
 
 /** says: "forks the king and rook" about a move already named; otherwise "fork the king and rook with Nc2+". */
-function phrase(i: Idea, says: boolean): string {
+export function phrase(i: Idea, says: boolean): string {
   const s = says ? "s" : "";
   const [a, b] = i.targets;
   const by = says ? "" : ` with ${i.san}`;
@@ -310,6 +303,7 @@ const way = (i: Idea, says: boolean) =>
 /** What a longer line wins, without claiming a whole piece when something was given for it. */
 function prize(i: Idea): string {
   const [t] = i.targets;
+  if (i.gain === 1) return "a pawn";
   if (t.piece === "p") return i.gain === 2 ? "two pawns" : "material";
   if (VALUE[t.piece] - i.gain <= 1) return `${the(t)} on ${t.square}`;
   return "material";

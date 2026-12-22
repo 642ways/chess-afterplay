@@ -16,6 +16,7 @@ interface Props {
   lastMove?: { from: string; to: string };
   cls?: Classification;
   arrow?: { from: string; to: string };
+  threat?: { from: string; to: string }; // what the other side wants to play, in red
   label: string;
   hint?: string; // a square to point out (retry hints)
   /** When given, the side to move can play: drag a piece, click a piece then a square, or use the keyboard. */
@@ -28,7 +29,7 @@ interface Props {
  * The board, drawn as a CSS grid with the best-move arrow in an SVG layer on top.
  * Read-only unless onMove (playing) or onSquare (editing) is given.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove, onSquare }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint, onMove, onSquare }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
@@ -251,6 +252,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, label, hint, onMove,
       ))}
 
       {arrow && <Arrow from={xy(arrow.from)} to={xy(arrow.to)} />}
+      {threat && <Arrow from={xy(threat.from)} to={xy(threat.to)} color="var(--threat)" />}
 
       {lastMove && cls && (
         <div
@@ -328,7 +330,7 @@ function PromotionPicker({
   );
 }
 
-function Arrow({ from, to }: { from: { x: number; y: number }; to: { x: number; y: number } }) {
+function Arrow({ from, to, color = "var(--arrow)" }: { from: { x: number; y: number }; to: { x: number; y: number }; color?: string }) {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const len = Math.hypot(dx, dy);
@@ -342,10 +344,10 @@ function Arrow({ from, to }: { from: { x: number; y: number }; to: { x: number; 
   const py = ux;
   return (
     <svg className="board-arrows" viewBox="0 0 8 8" aria-hidden="true">
-      <line x1={start.x} y1={start.y} x2={base.x} y2={base.y} stroke="var(--arrow)" strokeWidth={0.17} strokeLinecap="round" />
+      <line x1={start.x} y1={start.y} x2={base.x} y2={base.y} stroke={color} strokeWidth={0.17} strokeLinecap="round" />
       <polygon
         points={`${tip.x},${tip.y} ${base.x + px * 0.22},${base.y + py * 0.22} ${base.x - px * 0.22},${base.y - py * 0.22}`}
-        fill="var(--arrow)"
+        fill={color}
       />
     </svg>
   );

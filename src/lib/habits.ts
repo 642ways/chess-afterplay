@@ -125,7 +125,10 @@ export interface Checked {
   who?: string; // "chesscom:ann"
   playedAt?: number;
   timeClass?: string;
+  v?: number; // REASONS when it was checked
 }
+
+const REASONS = 2; // goes up when the reasons get better, so older checks can be offered again
 
 const SLIPS = ["mistake", "miss", "blunder"];
 const WINNING = 85; // win chance, about +4.7 pawns
@@ -147,11 +150,11 @@ export function checkGame(review: GameReview, color: Color, result: HabitGame["r
     slips.push({ ply: move.ply, san: move.san, best: r.bestSan, phase, why: r.why, lost: Math.round(Math.max(0, r.winBefore - r.winAfter)) });
   });
 
-  return { id, accuracy: review.accuracy[color], letGo: winning && result !== "win", phases, slips };
+  return { id, accuracy: review.accuracy[color], letGo: winning && result !== "win", phases, slips, v: REASONS };
 }
 
-/** Checked before reasons were saved: another check would add them. */
-export const lacksReasons = (c: Checked) => c.slips.some((s) => !s.why);
+/** Checked when fewer reasons were known, or none: another check would add some. */
+export const lacksReasons = (c: Checked) => c.v !== REASONS && c.slips.some((s) => !s.why || s.why === "quiet");
 
 /** The reasons behind the mistakes, most common first; the ones without a clear reason last. */
 export function reasonRows(checked: Checked[]): { why: Why; count: number }[] {
@@ -185,7 +188,7 @@ export interface Finding {
   row?: OpeningRow; // for a link to a matching trainer line
 }
 
-type Pattern = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "chance";
+type Pattern = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "chance" | "king" | "chased" | "space" | "passer";
 
 const PATTERNS: Record<Pattern, { title: string; tip: string }> = {
   mate: { title: "You walk into checkmates", tip: "Before each move, look at every check your opponent would have after it." },
@@ -196,6 +199,10 @@ const PATTERNS: Record<Pattern, { title: string; tip: string }> = {
   trap: { title: "Your pieces get trapped", tip: "Before a piece goes deep into enemy territory, make sure it has a way back." },
   later: { title: "You lose pieces a few moves later", tip: "Look one step further: after your opponent's best check or capture, find their next one too." },
   chance: { title: "You miss chances to win material", tip: "After each of your opponent's moves, look at every capture and check you have first." },
+  king: { title: "Your king ends up unsafe", tip: "Castle early, and think twice before you move the pawns in front of your king." },
+  chased: { title: "Your pieces get chased around", tip: "Before you put a piece somewhere, check that a pawn or a smaller piece can't attack it there." },
+  space: { title: "You give up the center", tip: "In the opening, look first at whether you or your opponent can push a pawn to d4, e4, d5 or e5." },
+  passer: { title: "Passed pawns decide your games", tip: "In the endgame, push your own passed pawn, and stop your opponent's before it gets far." },
 };
 
 function patternOf({ why, kind }: Slip): Pattern | null {

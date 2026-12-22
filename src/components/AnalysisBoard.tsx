@@ -14,6 +14,7 @@ import { EvalBar } from "./EvalBar";
 import { ExplorerCard, type ExplorerSetting } from "./ExplorerCard";
 import { moveNumber, type TryMove } from "./ExploreCard";
 import { IconButton } from "./IconButton";
+import { ThreatBar, useThreat } from "./ThreatBar";
 import { applyTool, PositionSetup, type SetupState } from "./PositionSetup";
 
 /** Where the board opens: a position, the moves played from it, and how many of them to show. */
@@ -90,6 +91,8 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   const last = line.index > 0 ? line.moves[line.index - 1] : undefined;
   const { result: live, failed } = useLiveEval(engineOn && !setup ? fen : null, DEEP(lineCount));
 
+  const threat = useThreat(setup ? null : fen);
+
   useEffect(() => {
     const saved = Number(localStorage.getItem(LINES_KEY));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage once on mount
@@ -157,8 +160,10 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   };
 
   const editingRef = useRef(!!setup);
+  const threatRef = useRef(threat.toggle);
   useEffect(() => {
     editingRef.current = !!setup;
+    threatRef.current = threat.toggle;
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -166,6 +171,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
       else if (editingRef.current) return;
+      else if (e.key === "t" || e.key === "T") threatRef.current();
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
       else if (e.key === "Home") go(0);
@@ -204,6 +210,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}
               arrow={best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined}
+              threat={threat.threat?.move}
               label={last ? `Analysis board, after ${last.san}` : "Analysis board, starting position"}
               onMove={(from, to, promotion) => play([from + to + (promotion ?? "")])}
             />
@@ -217,10 +224,11 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
           <IconButton label="Last move" disabled={!!setup || line.index === line.moves.length} onClick={() => go(line.moves.length)} d="M18 5v14M6 6l8 6-8 6z" />
           <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
         </nav>
+        {!setup && <ThreatBar state={threat} />}
         <p className="fineprint kbd-hint">
           {setup
             ? "Select squares to place pieces. F flips the board."
-            : "Drag pieces to play moves for either side. Keys: ← → to step, Home and End to jump, F to flip."}
+            : "Drag pieces to play moves for either side. Keys: ← → to step, Home and End to jump, F to flip, T for the threat."}
         </p>
       </div>
 

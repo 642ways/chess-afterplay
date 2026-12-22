@@ -33,6 +33,7 @@
   --board-dark: #7b955a;
   --hl: rgba(246, 214, 72, 0.6);
   --arrow: #84b84c;
+  --threat: #e0463a;
   --eval-white: #f1efe8;
   --eval-black: #3a3834;
 
@@ -831,6 +832,31 @@ label {
 .kbd-hint {
   text-align: center;
   padding-left: 32px;
+}
+
+/* "What's the threat?" under the board. */
+.threat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-left: 32px;
+}
+
+.threat-text {
+  margin: 0;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--label-2);
+}
+
+.threat-text:empty {
+  display: none;
+}
+
+.threat-real {
+  color: var(--label);
+  font-weight: 600;
 }
 
 /* ---------- Board ---------- */
@@ -2763,6 +2789,7 @@ button.count:hover {
 
   .player,
   .controls,
+  .threat,
   .kbd-hint {
     padding-left: 26px;
   }

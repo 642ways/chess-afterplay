@@ -213,7 +213,9 @@ describe("the reasons behind your mistakes", () => {
     const f = why([...slips(5, undefined, "piece"), ...slips(5, undefined, "quiet")])!;
     expect(f.title).toBe("You leave pieces where they can be taken");
     expect(lacksReasons(checked("a", { slips: slips(1, undefined, "piece") }))).toBe(true);
-    expect(lacksReasons(checked("a", { slips: slips(1, "quiet") }))).toBe(false);
+    expect(lacksReasons(checked("a", { slips: slips(1, "quiet") }))).toBe(true); // the newer reasons may explain it
+    expect(lacksReasons(checked("a", { slips: slips(1, "fork") }))).toBe(false);
+    expect(lacksReasons(checked("a", { slips: slips(1, "quiet"), v: 2 }))).toBe(false);
     expect(lacksReasons(checked("a"))).toBe(false);
   });
 });
