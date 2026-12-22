@@ -3,7 +3,7 @@
 import { Chess } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGame, DEPTHS, engineCount, type DepthPreset } from "@/lib/analyze";
-import { baseClass, reviewGame } from "@/lib/classify";
+import { baseClass, reviewGame, reviewSoFar } from "@/lib/classify";
 import { Engine } from "@/lib/engine";
 import { knownEval, useLiveEval } from "@/lib/live-eval";
 import { loadOpenings } from "@/lib/openings";
@@ -78,8 +78,8 @@ interface Nav {
 
 type Phase =
   | { kind: "import"; error?: string }
-  | { kind: "analyzing"; game: ParsedGame; positions: (PositionEval | undefined)[]; done: number; engines: number }
-  | { kind: "review"; review: GameReview }
+  // busy: positions done, while the engines still run. The review then holds the moves graded so far.
+  | { kind: "review"; review: GameReview; busy?: { done: number; total: number } }
   // The analysis board; "from" is the review it was opened from, to go back to.
   | { kind: "board"; id: number; start: BoardStart; from?: { review: GameReview; ply: number } };
 
@@ -111,25 +111,38 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
 
   useEffect(() => stopEngine, [stopEngine]);
 
-  const openReview = useCallback((review: GameReview, atPly = 0) => {
+  /** Show a review from the given move. Pass busy when the engines have yet to grade it. */
+  const showReview = useCallback((review: GameReview, atPly: number, busy?: { done: number; total: number }) => {
     leaveBoardPath();
     window.scrollTo(0, 0);
-    setPhase({ kind: "review", review });
+    setPhase({ kind: "review", review, busy });
     setPly(atPly);
     setPreviewAt(null);
     setExplore(null);
     setRetry(null);
     setTab(atPly > 0 ? "moves" : "summary");
     setShareUrl(null);
-    // Put the game in the address bar, so the page itself is the share link.
+  }, []);
+
+  /** Put the game in the address bar, so the page itself is the share link. */
+  const publishLink = useCallback((review: GameReview, signal?: AbortSignal) => {
     encodeShare(review.game, presetOf(review.depth)).then(
       (code) => {
+        if (signal?.aborted) return; // left the review in the meantime
         history.replaceState(null, "", `${location.pathname}${location.search}#${code}`);
         setShareUrl(location.href);
       },
       () => undefined, // no link; the review still works
     );
   }, []);
+
+  const openReview = useCallback(
+    (review: GameReview, atPly = 0) => {
+      showReview(review, atPly);
+      publishLink(review);
+    },
+    [showReview, publishLink],
+  );
 
   /** Re-grade a stored review: grading code or the opening book may have changed since it was saved. */
   const openSaved = useCallback(
@@ -149,18 +162,16 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         setPhase({ kind: "import", error: e instanceof PgnError ? e.message : "This PGN could not be read." });
         return;
       }
-      leaveBoardPath();
       stopEngine();
       const abort = new AbortController();
       abortRef.current = abort;
       setFlipped(false);
-      setPly(0);
-      const count = engineCount();
-      setPhase({ kind: "analyzing", game, positions: [], done: 0, engines: count });
+      // The review opens at once; moves can be read as their grades come in.
+      showReview(reviewSoFar(game, [undefined], DEPTHS[preset].depth), 0, { done: 0, total: game.moves.length + 1 });
 
       try {
         // Several single-threaded engines, each in its own worker.
-        const engines = Array.from({ length: count }, () => new Engine());
+        const engines = Array.from({ length: engineCount() }, () => new Engine());
         enginesRef.current = engines;
         const review = await analyzeGame(
           game,
@@ -168,19 +179,22 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
           engines,
           (p) => {
             if (abort.signal.aborted) return;
-            setPhase({ kind: "analyzing", game, positions: p.positions, done: p.done, engines: count });
-            setPly(p.last);
+            setPhase({ kind: "review", review: p.review, busy: { done: p.done, total: p.total } });
           },
           abort.signal,
         );
-        stopEngine();
+        if (abort.signal.aborted) return;
+        // Only the grades are new: the move on show, and anything being tried on it, stay.
+        setPhase({ kind: "review", review });
+        publishLink(review, abort.signal);
+        enginesRef.current.forEach((e) => e.terminate());
+        enginesRef.current = [];
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(review));
           setSaved(review);
         } catch {
           // Storage full or blocked; the review still works for this visit.
         }
-        openReview(review);
       } catch (e) {
         if (abort.signal.aborted) return;
         stopEngine();
@@ -188,7 +202,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         setPhase({ kind: "import", error: `Analysis stopped: ${msg} Reload the page and try again.` });
       }
     },
-    [openReview, stopEngine],
+    [showReview, publishLink, stopEngine],
   );
 
   /** push: a new history entry (opened from the app); otherwise the address already asked for it. */
@@ -283,7 +297,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
     document.title = phase.kind === "board" ? "Afterplay: analysis board" : "Afterplay: chess game review";
   }, [phase.kind]);
 
-  const total = phase.kind === "review" ? phase.review.game.moves.length : phase.kind === "analyzing" ? phase.game.moves.length : 0;
+  // Moves you can open: all of them, or while the engines run, the ones graded so far.
+  const total = phase.kind === "review" ? phase.review.moves.length : 0;
 
   const seek = useCallback(
     (p: number) => {
@@ -297,6 +312,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   );
 
   const review = phase.kind === "review" ? phase.review : null;
+  // The summary needs the whole game, so until then the panel lists the moves.
+  const shownTab = phase.kind === "review" && phase.busy ? "moves" : tab;
   const line = useMemo(() => (review ? bestLineFor(review, ply) : []), [review, ply]);
   const preview = previewAt && previewAt.ply === ply && previewAt.index < line.length ? previewAt.index : null;
   const setPreview = useCallback((index: number | null) => setPreviewAt(index === null ? null : { ply, index }), [ply]);
@@ -426,7 +443,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       if (!played.length) return;
 
       // Playing the move that was played in the game just steps the game forward.
-      if (!exploring && preview === null && played.length === 1 && review.game.moves[ply]?.uci === played[0].uci) {
+      if (!exploring && preview === null && ply < total && played.length === 1 && review.game.moves[ply]?.uci === played[0].uci) {
         seek(ply + 1);
         return;
       }
@@ -440,6 +457,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         return;
       }
       const pos = review.positions[ply];
+      if (!pos) return; // the engines have only just started
       const lineTop = review.positions[ply - 1]?.lines[0];
       const baseEval =
         preview !== null && lineTop
@@ -448,7 +466,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       setExplore({ ply, baseFen: boardFen, baseEval, moves: played, index: played.length });
       setPreviewAt(null);
     },
-    [review, boardFen, exploring, preview, ply, seek],
+    [review, boardFen, exploring, preview, ply, total, seek],
   );
 
   const onBoardMove = useCallback(
@@ -579,45 +597,12 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
           />
         )}
 
-        {phase.kind === "analyzing" && (
-          <ReviewLayout
-            game={phase.game}
-            positions={phase.positions}
-            ply={ply}
-            flipped={flipped}
-            setFlipped={setFlipped}
-            seek={() => undefined}
-            controlsDisabled
-          >
-            <section className="panel-card analyzing" aria-live="polite">
-              <h1 className="panel-title">Analyzing the game</h1>
-              <p className="muted">
-                {phase.done} of {phase.game.moves.length + 1} positions analyzed
-                {phase.engines > 1 ? `, ${phase.engines} engines in parallel` : ""}
-              </p>
-              <div
-                className="progress"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={phase.game.moves.length + 1}
-                aria-valuenow={phase.done}
-                aria-label="Analysis progress"
-              >
-                <div className="progress-fill" style={{ width: `${(phase.done / (phase.game.moves.length + 1)) * 100}%` }} />
-              </div>
-              <p className="fineprint">Stockfish is running on this device. Keep this tab open until it finishes.</p>
-              <button type="button" className="btn btn-plain" onClick={cancel}>
-                Cancel analysis
-              </button>
-            </section>
-          </ReviewLayout>
-        )}
-
         {phase.kind === "review" && (
           <ReviewLayout
             game={phase.review.game}
             positions={phase.review.positions}
             review={phase.review}
+            busy={!!phase.busy}
             ply={ply}
             flipped={flipped}
             setFlipped={setFlipped}
@@ -629,14 +614,40 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
             <div className="panel-head">
               <div className="panel-head-row">
                 <h1 className="panel-title">Game review</h1>
+                {phase.busy && (
+                  <button type="button" className="btn btn-quiet share-btn" onClick={cancel}>
+                    Cancel
+                  </button>
+                )}
                 <ShareButton url={shareUrl} />
-                {!retry && (
+                {!retry && !phase.busy && (
                   <button type="button" className="btn btn-quiet" onClick={openBoardHere} title="Open this position on the analysis board">
                     Analysis board
                   </button>
                 )}
               </div>
-              {phase.review.opening && <p className="muted panel-opening">{phase.review.opening}</p>}
+              {phase.busy ? (
+                <div className="panel-progress">
+                  <p className="muted">
+                    {phase.busy.done} of {phase.busy.total} positions analyzed
+                  </p>
+                  <div
+                    className="progress"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={phase.busy.total}
+                    aria-valuenow={phase.busy.done}
+                    aria-label="Analysis progress"
+                  >
+                    <div className="progress-fill" style={{ width: `${(phase.busy.done / phase.busy.total) * 100}%` }} />
+                  </div>
+                </div>
+              ) : (
+                phase.review.opening && <p className="muted panel-opening">{phase.review.opening}</p>
+              )}
+              <span className="sr-only" role="status">
+                {phase.busy ? "Analyzing the game. You can read each move as soon as it has a grade." : "The review is complete."}
+              </span>
             </div>
             {retry ? (
               <RetryCard
@@ -675,21 +686,28 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
               <>
                 <EvalGraph
                   positions={phase.review.positions}
-                  total={phase.review.positions.length}
+                  total={phase.review.game.moves.length + 1}
                   classes={phase.review.moves.map((m) => m.classification)}
                   ply={ply}
                   onSeek={seek}
                 />
                 <div className="segmented" role="group" aria-label="Panel view">
-                  <button type="button" className="segmented-item" aria-pressed={tab === "summary"} onClick={() => setTab("summary")}>
+                  <button
+                    type="button"
+                    className="segmented-item"
+                    aria-pressed={shownTab === "summary"}
+                    disabled={!!phase.busy}
+                    title={phase.busy ? "Ready when the whole game is analyzed" : undefined}
+                    onClick={() => setTab("summary")}
+                  >
                     Summary
                   </button>
-                  <button type="button" className="segmented-item" aria-pressed={tab === "moves"} onClick={() => setTab("moves")}>
+                  <button type="button" className="segmented-item" aria-pressed={shownTab === "moves"} onClick={() => setTab("moves")}>
                     Moves
                   </button>
                 </div>
                 <div className="panel-scroll">
-                {tab === "summary" ? (
+                {shownTab === "summary" ? (
                   <>
                     <Summary
                       review={phase.review}
@@ -737,32 +755,32 @@ function ReviewLayout({
   game,
   positions,
   review,
+  busy,
   ply,
   flipped,
   setFlipped,
   seek,
-  controlsDisabled,
   view,
   nav,
   onMove,
   children,
 }: {
   game: ParsedGame;
-  positions: (PositionEval | undefined)[];
-  review?: GameReview;
+  positions: PositionEval[];
+  review: GameReview;
+  busy: boolean; // still analyzing: the review holds the moves graded so far
   ply: number;
   flipped: boolean;
   setFlipped: (f: (v: boolean) => boolean) => void;
   seek: (p: number) => void;
-  controlsDisabled?: boolean;
   view?: BoardView;
-  nav?: Nav;
+  nav: Nav;
   onMove?: (from: string, to: string, promotion?: string) => void;
   children: React.ReactNode;
 }) {
-  const total = game.moves.length;
+  const total = review.moves.length;
   const move = ply > 0 ? game.moves[ply - 1] : undefined;
-  const r = review && ply > 0 ? review.moves[ply - 1] : undefined;
+  const r = ply > 0 ? review.moves[ply - 1] : undefined;
   const showArrow = r && r.bestUci && !["best", "book", "brilliant", "great"].includes(r.classification);
   const gameView: Omit<BoardView, "note" | "onExit"> = {
     fen: move ? move.fenAfter : game.startFen,
@@ -773,10 +791,6 @@ function ReviewLayout({
     label: move ? `Board after ${Math.ceil(ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}` : "Starting position",
   };
   const shown = view ?? gameView;
-  const prev = nav?.prev ?? (() => seek(ply - 1));
-  const next = nav?.next ?? (() => seek(ply + 1));
-  const canPrev = nav ? nav.canPrev : ply > 0;
-  const canNext = nav ? nav.canNext : ply < total;
 
   const top = flipped ? "w" : "b";
   const bottom = flipped ? "b" : "w";
@@ -784,7 +798,7 @@ function ReviewLayout({
   return (
     <div className="review">
       <div className="board-col">
-        <PlayerStrip game={game} color={top} review={review} />
+        <PlayerStrip game={game} color={top} review={busy ? undefined : review} />
         <div className="board-wrap">
           <EvalBar score={shown.score} flipped={flipped} />
           <Board
@@ -798,7 +812,7 @@ function ReviewLayout({
             onMove={onMove}
           />
         </div>
-        <PlayerStrip game={game} color={bottom} review={review} />
+        <PlayerStrip game={game} color={bottom} review={busy ? undefined : review} />
         {view && (
           <p className="preview-note" role="status">
             {view.note}
@@ -808,15 +822,13 @@ function ReviewLayout({
           </p>
         )}
         <nav className="controls" aria-label="Move navigation">
-          <IconButton label="First move" disabled={controlsDisabled || (ply === 0 && !view)} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
-          <IconButton label="Previous move" disabled={controlsDisabled || !canPrev} onClick={prev} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={controlsDisabled || !canNext} onClick={next} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Last move" disabled={controlsDisabled || (ply === total && !view)} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
+          <IconButton label="First move" disabled={ply === 0 && !view} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
+          <IconButton label="Previous move" disabled={!nav.canPrev} onClick={nav.prev} d="M15 6l-7 6 7 6" stroke />
+          <IconButton label="Next move" disabled={!nav.canNext} onClick={nav.next} d="M9 6l7 6-7 6" stroke />
+          <IconButton label="Last move" disabled={ply === total && !view} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
           <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
         </nav>
-        {!controlsDisabled && (
-          <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, Esc to go back to the game.</p>
-        )}
+        <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, Esc to go back to the game.</p>
       </div>
       <aside className="panel" aria-label="Review">
         {children}

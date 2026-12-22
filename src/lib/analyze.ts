@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
-import { reviewGame } from "./classify";
-import { Engine } from "./engine";
+import { reviewSoFar } from "./classify";
+import type { Engine } from "./engine";
 import { loadOpenings } from "./openings";
 import type { GameReview, ParsedGame, PositionEval, Score } from "./types";
 
@@ -13,11 +13,14 @@ export const DEPTHS: Record<DepthPreset, { depth: number; maxMs: number; label: 
 };
 
 export interface Progress {
-  done: number;
+  done: number; // positions finished, over all the games
   total: number;
-  positions: (PositionEval | undefined)[]; // filled in as engines finish, not in order
-  last: number; // index of the position that just finished
+  game: number; // index of the game the last position belongs to
+  review: GameReview; // that game's grades so far (see reviewSoFar)
 }
+
+/** The part of Engine the analysis uses. */
+export type GameEngine = Pick<Engine, "newGame" | "analyze">;
 
 /**
  * Positions an engine takes in a row. Each block starts from a cleared engine,
@@ -29,8 +32,8 @@ const BLOCK = 4;
  * How many Stockfish engines to run side by side: one per spare core, capped by
  * device. Each is a single-threaded engine in its own Web Worker using roughly
  * 50 MB, so phones and low-memory devices get fewer.
- * Measured on a 14-core laptop, 81-position game at depth 16: 1 engine 32.9 s,
- * 4 engines 15.9-18 s, 6 engines 12.6 s.
+ * Measured on a 14-core laptop with blocks dealt out in advance, 81-position game
+ * at depth 16: 1 engine 32.9 s, 4 engines 15.9-18 s, 6 engines 12.6 s.
  */
 export function engineCount(): number {
   if (typeof navigator === "undefined") return 1;
@@ -42,49 +45,77 @@ export function engineCount(): number {
   return Math.max(1, Math.min(max, cores - 1));
 }
 
-/**
- * Analyse every position of the game (start position included) across all
- * engines, then classify.
- */
+/** Analyze every position of one game (start position included) and grade its moves. */
 export async function analyzeGame(
   game: ParsedGame,
   preset: DepthPreset,
-  engines: Engine[],
+  engines: GameEngine[],
   onProgress: (p: Progress) => void,
   signal: AbortSignal,
 ): Promise<GameReview> {
-  const { depth, maxMs } = DEPTHS[preset];
-  const fens = [game.startFen, ...game.moves.map((m) => m.fenAfter)];
-  const positions: (PositionEval | undefined)[] = new Array(fens.length).fill(undefined);
-  let done = 0;
-  const openings = loadOpenings(); // fetch the book while the engines work
+  let review: GameReview | undefined;
+  // Two lines per position: "great" needs to know how good the second-best move was.
+  await analyzeGames([game], { preset, lines: 2 }, engines, { onProgress, onGame: (_, r) => (review = r) }, signal);
+  return review!;
+}
 
-  // Round-robin blocks: engine k takes blocks k, k+n, k+2n... Every block starts
-  // with a cleared engine (ucinewgame), so a position's result doesn't depend on
-  // which engine ran it or how many engines the device has. The same game gets
-  // the same grades on any device, which matters for shared links. (A slow device
-  // that hits the per-position time limit can still differ.)
-  const run = async (engine: Engine, k: number) => {
-    for (let start = k * BLOCK; start < fens.length; start += engines.length * BLOCK) {
-      const end = Math.min(start + BLOCK, fens.length);
+/**
+ * Analyze several games at once. Engines share one queue of blocks, in game order:
+ * a free engine takes the next block, even if it belongs to the next game, so none
+ * of them waits for the slowest one until the very end. Games can finish out of order.
+ *
+ * Every block starts with a cleared engine (ucinewgame), so a position's result
+ * doesn't depend on which engine ran it or how many engines the device has. The same
+ * game gets the same grades on any device, which matters for shared links. (A slow
+ * device that hits the per-position time limit can still differ.)
+ */
+export async function analyzeGames(
+  games: ParsedGame[],
+  { preset, lines }: { preset: DepthPreset; lines: 1 | 2 },
+  engines: GameEngine[],
+  on: { onProgress?: (p: Progress) => void; onGame?: (index: number, review: GameReview) => void },
+  signal: AbortSignal,
+): Promise<void> {
+  const { depth, maxMs } = DEPTHS[preset];
+  const jobs = games.map((game) => {
+    const fens = [game.startFen, ...game.moves.map((m) => m.fenAfter)];
+    return { game, fens, left: fens.length, results: new Array<PositionEval | undefined>(fens.length).fill(undefined) };
+  });
+  const reviews: (GameReview | undefined)[] = games.map(() => undefined);
+  const queue = jobs.flatMap((job, index) =>
+    Array.from({ length: Math.ceil(job.fens.length / BLOCK) }, (_, k) => ({ index, start: k * BLOCK })),
+  );
+  const total = jobs.reduce((s, j) => s + j.fens.length, 0);
+  let done = 0;
+  let next = 0;
+
+  await loadOpenings(); // the engines start up in the meantime
+
+  const run = async (engine: GameEngine) => {
+    while (next < queue.length) {
+      const { index, start } = queue[next++];
+      const job = jobs[index];
       await engine.newGame();
-      for (let i = start; i < end; i++) {
+      for (let i = start; i < Math.min(start + BLOCK, job.fens.length); i++) {
         if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
-        positions[i] = await evaluate(fens[i], engine, depth, maxMs);
+        job.results[i] = await evaluate(job.fens[i], engine, depth, maxMs, lines);
+        if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
+        const review = reviewSoFar(job.game, job.results, depth, reviews[index]);
+        reviews[index] = review;
         done++;
-        onProgress({ done, total: fens.length, positions: [...positions], last: i });
+        job.left--;
+        on.onProgress?.({ done, total, game: index, review });
+        if (job.left === 0) on.onGame?.(index, review);
       }
     }
   };
-  await Promise.all(engines.map((e, k) => run(e, k)));
-  await openings;
-  return reviewGame(game, positions as PositionEval[], depth);
+  await Promise.all(engines.map(run));
 }
 
-async function evaluate(fen: string, engine: Engine, depth: number, maxMs: number): Promise<PositionEval> {
+async function evaluate(fen: string, engine: GameEngine, depth: number, maxMs: number, multiPv: number): Promise<PositionEval> {
   const over = terminalScore(fen);
   if (over) return { fen, lines: [], score: over };
-  const lines = await engine.analyze(fen, { depth, multiPv: 2, maxMs });
+  const lines = await engine.analyze(fen, { depth, multiPv, maxMs });
   const score: Score = lines[0]?.score ?? { kind: "cp", value: 0 };
   return { fen, lines, score };
 }

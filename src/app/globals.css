@@ -1150,6 +1150,34 @@ a {
   line-height: 18px;
 }
 
+/* While the game is still being analyzed, in place of the opening's name. */
+.panel-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 18px;
+}
+
+.panel-progress .progress {
+  flex: 1;
+  height: 6px;
+}
+
+.panel-progress p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.segmented-item:disabled {
+  opacity: 0.45;
+}
+
+.move:disabled {
+  opacity: 0.4;
+}
+
 .panel-card {
   display: flex;
   flex-direction: column;

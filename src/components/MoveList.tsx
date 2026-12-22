@@ -13,7 +13,7 @@ export function MoveList({
   onSeek,
 }: {
   moves: GameMove[];
-  reviews: MoveReview[];
+  reviews: MoveReview[]; // while the game is analyzed: the moves graded so far; the rest can't be opened yet
   ply: number;
   onSeek: (ply: number) => void;
 }) {
@@ -42,11 +42,12 @@ export function MoveList({
   const cell = (m?: GameMove) => {
     if (!m) return <span className="move-empty" />;
     const r = reviews[m.ply - 1];
-    const label = r ? `${m.san}, ${CLASS_META[r.classification].label}` : m.san;
+    const label = r ? `${m.san}, ${CLASS_META[r.classification].label}` : `${m.san}, not graded yet`;
     return (
       <button
         type="button"
         className="move"
+        disabled={!r}
         aria-current={m.ply === ply ? "true" : undefined}
         aria-label={label}
         onClick={() => onSeek(m.ply)}

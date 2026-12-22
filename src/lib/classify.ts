@@ -19,11 +19,29 @@ const VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const PIECE_NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
 
 export function reviewGame(game: ParsedGame, positions: PositionEval[], depth: number): GameReview {
-  const moves: MoveReview[] = [];
-  let stillBook = true;
-  let opening: string | undefined;
+  return reviewSoFar(game, positions, depth);
+}
 
-  game.moves.forEach((move, i) => {
+/**
+ * The review of a game that is still being analyzed: every move up to the first
+ * position without a result. A grade needs only the positions around the move and
+ * the grade before it, so grades given early are final. The accuracy isn't until
+ * the last move is in. Pass the previous result to grade only what is new.
+ */
+export function reviewSoFar(
+  game: ParsedGame,
+  results: (PositionEval | undefined)[],
+  depth: number,
+  prev?: GameReview,
+): GameReview {
+  const gap = results.findIndex((p) => !p);
+  const positions = (gap < 0 ? results : results.slice(0, gap)) as PositionEval[];
+  const moves: MoveReview[] = prev ? [...prev.moves] : [];
+  let stillBook = moves.every((m) => m.classification === "book");
+  let opening = prev?.opening;
+
+  for (let i = moves.length; i < Math.min(game.moves.length, positions.length - 1); i++) {
+    const move = game.moves[i];
     const before = positions[i];
     const after = positions[i + 1];
     const mover = move.color;
@@ -61,7 +79,7 @@ export function reviewGame(game: ParsedGame, positions: PositionEval[], depth: n
       bestSan,
       explanation: explain(cls, move, before, after, bestSan, opening),
     });
-  });
+  }
 
   return { game, positions, moves, accuracy: gameAccuracy(game, positions, moves), opening, depth };
 }
@@ -168,6 +186,7 @@ function gameAccuracy(game: ParsedGame, positions: PositionEval[], moves: MoveRe
   const result = { w: 0, b: 0 };
   for (const color of ["w", "b"] as Color[]) {
     const items = game.moves
+      .slice(0, n)
       .map((m, i) => ({ color: m.color, acc: moves[i].accuracy, weight: weights[i] ?? 1 }))
       .filter((x) => x.color === color);
     if (items.length === 0) {

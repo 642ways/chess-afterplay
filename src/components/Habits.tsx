@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { LINES } from "@/data/training-lines";
-import { analyzeGame, engineCount } from "@/lib/analyze";
+import { analyzeGames, engineCount } from "@/lib/analyze";
 import { Engine } from "@/lib/engine";
 import {
   boardMoves,
@@ -21,6 +21,7 @@ import {
   type Tally,
 } from "@/lib/habits";
 import type { GameSummary } from "@/lib/import-types";
+import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
@@ -44,7 +45,7 @@ type State =
 interface Run {
   done: number; // games finished
   total: number;
-  part: number; // 0..1 of the current game
+  part: number; // 0..1 of all the positions
 }
 
 export function Habits() {
@@ -123,17 +124,7 @@ export function Habits() {
     try {
       const engines = Array.from({ length: engineCount() }, () => new Engine());
       enginesRef.current = engines;
-      for (const [i, g] of queue.entries()) {
-        const review = await analyzeGame(
-          g.game,
-          "fast",
-          engines,
-          (p) => {
-            if (!abort.signal.aborted) setRun({ done: i, total: queue.length, part: p.done / p.total });
-          },
-          abort.signal,
-        );
-        if (abort.signal.aborted) return;
+      const save = (g: HabitGame, review: GameReview) => {
         const result = checkGame(review, g.color, g.result, g.id);
         setChecked((old) => {
           const next = [result, ...old.filter((c) => c.id !== result.id)].slice(0, KEEP);
@@ -144,7 +135,22 @@ export function Habits() {
           }
           return next;
         });
-      }
+      };
+      // One line per position is enough here: nothing on this page uses the second-best move.
+      await analyzeGames(
+        queue.map((g) => g.game),
+        { preset: "fast", lines: 1 },
+        engines,
+        {
+          onProgress: (p) => setRun((r) => r && { ...r, part: p.done / p.total }),
+          onGame: (i, review) => {
+            save(queue[i], review);
+            setRun((r) => r && { ...r, done: r.done + 1 });
+          },
+        },
+        abort.signal,
+      );
+      if (abort.signal.aborted) return;
       stop();
     } catch (err) {
       if (abort.signal.aborted) return;
@@ -267,14 +273,14 @@ function Report({
               aria-valuemax={run.total}
               aria-valuenow={run.done}
             >
-              <div className="progress-fill" style={{ width: `${((run.done + run.part) / run.total) * 100}%` }} />
+              <div className="progress-fill" style={{ width: `${run.part * 100}%` }} />
             </div>
             <div className="actions">
               <button type="button" className="btn btn-plain" onClick={onStop}>
                 Stop
               </button>
               <span className="muted">
-                Checking game {run.done + 1} of {run.total}. Results below update as it goes.
+                {run.done} of {run.total} games checked. Results below update as it goes.
               </span>
             </div>
           </div>
@@ -288,8 +294,8 @@ function Report({
               </div>
               {mine.length === 0 && (
                 <p className="fineprint">
-                  Finds where you make mistakes in your newest {next.length} games. It runs on this device and takes a minute
-                  or more; keep this tab open.
+                  Finds where you make mistakes in your newest {next.length} games. It runs on this device and can take a
+                  minute; keep this tab open.
                 </p>
               )}
             </div>

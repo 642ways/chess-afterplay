@@ -21,9 +21,12 @@ shown with the engine's line. At the end you see what you found on the first try
 
 Stockfish 19 (lite, single-threaded WebAssembly) runs in the visitor's browser, so the server does no engine work.
 Several engines run side by side, one per spare CPU core (up to 6 on desktops, 3 on phones, 2 on devices with
-4 GB of memory or less). Positions are handed out in fixed blocks and each engine clears its memory before a block,
-so the grades don't depend on how many engines ran. Two devices agree as long as neither hits the per-position
+4 GB of memory or less). They share one queue of blocks of four positions, and an engine clears its memory before
+each block, so the grades don't depend on how many engines ran. Two devices agree as long as neither hits the per-position
 time cap (Standard 4 s); a much slower device can stop searching earlier and grade a few moves differently.
+
+The review opens as soon as the engines start. Moves can be read, retried and tried differently once they have a grade;
+a grade never changes afterwards. The summary, accuracy and share link come when the whole game is done.
 
 ## Shared links
 
@@ -114,7 +117,8 @@ before it went in: the wrong ones are at least a third of a pawn worse. Results 
 time, show straight away. **Check games with the engine** then reviews 20 games at a time in the browser and adds where
 you slip (opening, middlegame, endgame), what kind of mistake it is, and the most expensive moves, each with a link to
 the position. "What stands out" only says something when enough games support it. The rules are in `src/lib/habits.ts`.
-Finished checks are kept in the browser, so a game is only checked once.
+Finished checks are kept in the browser, so a game is only checked once. The check asks the engine for one line per
+position (a review asks for two, to spot Great moves) and starts the next game while the last one finishes.
 
 ## Tests
 
@@ -180,7 +184,7 @@ in `next.config.ts`.
 
 ```
 src/lib/engine.ts      UCI wrapper around the Stockfish Web Worker
-src/lib/analyze.ts     analyses every position of a game
+src/lib/analyze.ts     analyzes every position of one or more games, sharing the work between engines
 src/lib/classify.ts    move grades, accuracy and coach text
 src/lib/openings.ts    opening book lookups (data in src/data/openings.json)
 src/lib/share.ts       share links: the game in the URL fragment
