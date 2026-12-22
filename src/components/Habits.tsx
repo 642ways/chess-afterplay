@@ -23,8 +23,10 @@ import {
 import type { GameSummary } from "@/lib/import-types";
 import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
+import { stampChecked } from "@/lib/progress";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
+import { ProgressSection } from "./ProgressChart";
 import { Topbar } from "./Topbar";
 
 const USER_KEY = "afterplay:habits-user";
@@ -40,7 +42,7 @@ type State =
   | { kind: "idle" }
   | { kind: "loading"; user: string }
   | { kind: "error"; message: string }
-  | { kind: "done"; user: string; games: HabitGame[] };
+  | { kind: "done"; user: string; who: string; games: HabitGame[] }; // who: the player and the site, as saved in a check
 
 interface Run {
   done: number; // games finished
@@ -87,6 +89,18 @@ export function Habits() {
     [],
   );
 
+  const remember = (update: (old: Checked[]) => Checked[]) =>
+    setChecked((old) => {
+      const next = update(old);
+      if (next === old) return old;
+      try {
+        localStorage.setItem(CHECKED_KEY, JSON.stringify(next));
+      } catch {
+        // Storage full or blocked; the results still show for this visit.
+      }
+      return next;
+    });
+
   const load = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = user.trim();
@@ -103,7 +117,10 @@ export function Habits() {
       const body = (await res.json()) as { games?: GameSummary[]; error?: string };
       if (!res.ok || !body.games) throw new Error(body.error ?? `${SITE[source]} didn't return any games.`);
       if (request !== requestRef.current) return;
-      setState({ kind: "done", user: name, games: readGames(body.games, name) });
+      const who = `${source}:${name.toLowerCase()}`;
+      const games = readGames(body.games, name);
+      setState({ kind: "done", user: name, who, games });
+      remember((old) => stampChecked(old, games, who));
       try {
         localStorage.setItem(USER_KEY, `${source}:${name}`);
       } catch {
@@ -115,7 +132,7 @@ export function Habits() {
     }
   };
 
-  const check = async (queue: HabitGame[]) => {
+  const check = async (queue: HabitGame[], who: string) => {
     stop();
     setRunError(null);
     const abort = new AbortController();
@@ -125,16 +142,8 @@ export function Habits() {
       const engines = Array.from({ length: engineCount() }, () => new Engine());
       enginesRef.current = engines;
       const save = (g: HabitGame, review: GameReview) => {
-        const result = checkGame(review, g.color, g.result, g.id);
-        setChecked((old) => {
-          const next = [result, ...old.filter((c) => c.id !== result.id)].slice(0, KEEP);
-          try {
-            localStorage.setItem(CHECKED_KEY, JSON.stringify(next));
-          } catch {
-            // Storage full or blocked; the results still show for this visit.
-          }
-          return next;
-        });
+        const [result] = stampChecked([checkGame(review, g.color, g.result, g.id)], [g], who);
+        remember((old) => [result, ...old.filter((c) => c.id !== result.id)].slice(0, KEEP));
       };
       // One line per position is enough here: nothing on this page uses the second-best move.
       await analyzeGames(
@@ -217,7 +226,16 @@ export function Habits() {
           </form>
 
           {state.kind === "done" && state.games.length > 0 && (
-            <Report games={state.games} user={state.user} checked={checked} run={run} error={runError} onCheck={check} onStop={stop} />
+            <Report
+              games={state.games}
+              user={state.user}
+              who={state.who}
+              checked={checked}
+              run={run}
+              error={runError}
+              onCheck={(queue) => check(queue, state.who)}
+              onStop={stop}
+            />
           )}
         </div>
       </main>
@@ -228,6 +246,7 @@ export function Habits() {
 function Report({
   games,
   user,
+  who,
   checked,
   run,
   error,
@@ -236,6 +255,7 @@ function Report({
 }: {
   games: HabitGame[];
   user: string;
+  who: string;
   checked: Checked[];
   run: Run | null;
   error: string | null;
@@ -324,6 +344,8 @@ function Report({
           </ul>
         )}
       </section>
+
+      <ProgressSection checked={checked} who={who} />
 
       {mine.length > 0 && (
         <section>

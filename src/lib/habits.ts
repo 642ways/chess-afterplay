@@ -128,6 +128,10 @@ export interface Checked {
   letGo: boolean; // was winning, didn't win
   phases: Record<Phase, { moves: number; slips: number }>;
   slips: Slip[];
+  // For progress over time (see stampChecked); missing in checks saved before it existed.
+  who?: string; // "chesscom:ann"
+  playedAt?: number;
+  timeClass?: string;
 }
 
 const SLIPS = ["mistake", "miss", "blunder"];
