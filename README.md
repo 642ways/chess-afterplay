@@ -90,6 +90,9 @@ plan for the middlegame and a button that opens the position on the analysis boa
 A run without help brings the line back after 1, 3, 7, 14, 30, then 60 days; a run with a miss keeps it in the
 review until it's played cleanly. Practising early doesn't move the date.
 
+There are 227 built-in lines: 112 for White and 115 for Black. When you add one, check its moves with an engine
+first: a line should only give something away on purpose, as gambits do.
+
 The lines are in `src/data/lines/` (`white.ts` and `black.ts`: moves with a note in `{braces}` after a move, then
 the plan) and the logic is in `src/lib/trainer.ts`. The list groups them by first move and has a search box. You can add your own lines by typing or pasting moves, or with "Train these
 moves" on the analysis board. Progress and your own lines are stored in the browser only (`localStorage`).
