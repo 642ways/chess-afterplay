@@ -49,6 +49,25 @@ export function movesText(sans: string[], max = Infinity): string {
   return sans.length > max ? `${text}…` : text;
 }
 
+/** The heading a line is listed under: its first move, from your side of the board. */
+export function sectionOf(line: TrainLine): string {
+  if (line.own) return "Your lines";
+  const first = line.sans[0] === "e4" || line.sans[0] === "d4" ? `1.${line.sans[0]}` : null;
+  if (line.side === "w") return first ? `You play ${first}` : "Other first moves";
+  return first ? `Against ${first}` : "Against other first moves";
+}
+
+const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Search: every word is in the opening or line name, or the text is a run of the line's moves. */
+export function matches(line: TrainLine, query: string): boolean {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  const names = plain(`${line.opening} ${line.name}`);
+  if (words.every((w) => names.includes(w))) return true;
+  const moves = words.map((w) => w.replace(/^\d+\.+/, "")).filter(Boolean);
+  return ` ${plain(line.sans.join(" "))} `.includes(` ${moves.join(" ")} `);
+}
+
 /** The position before move `at` (0 = the starting position). */
 export function fenAt(sans: string[], at: number): string {
   return lineMoves(sans.slice(0, at)).at(-1)?.fen ?? START_FEN;

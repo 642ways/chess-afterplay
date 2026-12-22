@@ -1758,16 +1758,91 @@ a.resume {
   font-weight: 600;
 }
 
-.trainer-opening {
+.trainer-section {
   margin: 4px 0 8px;
-  font-size: 17px;
-  line-height: 22px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+/* One card per section; each opening in it folds open to its lines. */
+.trainer-openings {
+  border: 1px solid var(--separator);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.trainer-openings > div + div {
+  border-top: 1px solid var(--separator);
+}
+
+.trainer-opening {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.trainer-fold {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
   font-weight: 600;
 }
 
+.trainer-fold:disabled {
+  cursor: default;
+}
+
+.trainer-fold:hover:not(:disabled),
+.trainer-lines .gamelist-item:hover {
+  background: var(--surface-2);
+}
+
+.trainer-fold:focus-visible,
+.trainer-lines .gamelist-item:focus-visible {
+  outline-offset: -2px; /* the card clips anything outside it */
+}
+
+.trainer-fold svg {
+  flex-shrink: 0;
+  color: var(--label-3);
+  transition: transform 0.15s;
+}
+
+.trainer-fold[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.trainer-fold-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.trainer-fold .trainer-status {
+  font-weight: 500;
+}
+
 .trainer-lines {
-  max-height: none;
-  background: var(--surface);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--well);
+}
+
+.trainer-lines li {
+  border-top: 1px solid var(--separator);
+}
+
+.trainer-lines .gamelist-item {
+  padding-left: 38px;
 }
 
 .trainer-row {

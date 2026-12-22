@@ -7,11 +7,13 @@ import { unpackGame } from "@/lib/share-codec";
 import {
   dueLines,
   fenAt,
+  matches,
   movesText,
   readOwnLines,
   readProgress,
   readUserLine,
   record,
+  sectionOf,
   statusText,
   type Progress,
   type TrainLine,
@@ -36,6 +38,8 @@ function save(key: string, value: unknown) {
   }
 }
 
+const foldKey = (l: TrainLine) => `${l.side} ${l.opening}`;
+
 /** The line and the ones after it in the same opening, so "Next line" stays on topic. */
 function queueFrom(line: TrainLine, all: TrainLine[]): string[] {
   const group = all.filter((l) => l.opening === line.opening && l.side === line.side);
@@ -53,6 +57,8 @@ export function Trainer() {
   const [side, setSide] = useState<Color>("w");
   const [progress, setProgress] = useState<Progress>({});
   const [own, setOwn] = useState<TrainLine[]>([]);
+  // Openings unfolded in the list, as "side opening". Kept here so the list comes back as you left it.
+  const [open, setOpen] = useState<string[]>([]);
   const [now, setNow] = useState(0); // set in the browser; the server doesn't know when you'll look
 
   const all = useMemo(() => [...LINES, ...own], [own]);
@@ -71,6 +77,7 @@ export function Trainer() {
       const line = what === "line" ? lines.find((l) => l.id === arg) : undefined;
       if (line) {
         setSide(line.side);
+        setOpen((o) => [...new Set([...o, foldKey(line)])]);
         setView({ kind: "drill", run: Date.now(), queue: queueFrom(line, lines), at: 0 });
       } else if (what === "add") {
         let sans: string[] = [];
@@ -125,6 +132,7 @@ export function Trainer() {
     setOwn(next);
     save(OWN_KEY, next);
     setSide(line.side);
+    setOpen((o) => [...new Set([...o, foldKey(line)])]);
     history.replaceState(null, "", `${TRAIN_PATH}#line=${line.id}`);
     window.scrollTo(0, 0);
     setView({ kind: "drill", run: Date.now(), queue: [line.id], at: 0 });
@@ -172,6 +180,8 @@ export function Trainer() {
             now={now}
             side={side}
             setSide={setSide}
+            open={open}
+            onFold={(key) => setOpen((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]))}
             onOpen={(l) => openQueue(queueFrom(l, all))}
             onReview={() => openQueue(due.map((l) => l.id))}
             onAdd={openAdd}
@@ -227,16 +237,30 @@ interface ListProps {
   now: number;
   side: Color;
   setSide: (c: Color) => void;
+  open: string[];
+  onFold: (key: string) => void;
   onOpen: (l: TrainLine) => void;
   onReview: () => void;
   onAdd: () => void;
   onRemove: (id: string) => void;
 }
 
-function LineList({ all, due, progress, now, side, setSide, onOpen, onReview, onAdd, onRemove }: ListProps) {
+function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen, onReview, onAdd, onRemove }: ListProps) {
   const [removing, setRemoving] = useState<string | null>(null);
-  const groups = new Map<string, TrainLine[]>();
-  for (const l of all) if (l.side === side) groups.set(l.opening, [...(groups.get(l.opening) ?? []), l]);
+  const [query, setQuery] = useState("");
+  const searching = query.trim() !== "";
+  const found = all.filter((l) => matches(l, query));
+  const other = found.filter((l) => l.side !== side).length;
+  const isDue = new Set(due.map((l) => l.id));
+
+  // Section -> opening -> lines, each in the order it first appears.
+  const sections = new Map<string, Map<string, TrainLine[]>>();
+  for (const l of found) {
+    if (l.side !== side) continue;
+    const openings = sections.get(sectionOf(l)) ?? new Map<string, TrainLine[]>();
+    openings.set(l.opening, [...(openings.get(l.opening) ?? []), l]);
+    sections.set(sectionOf(l), openings);
+  }
 
   return (
     <div className="import trainer-list">
@@ -265,37 +289,87 @@ function LineList({ all, due, progress, now, side, setSide, onOpen, onReview, on
         ))}
       </div>
 
-      {[...groups].map(([opening, lines]) => (
-        <section key={opening} aria-label={opening}>
-          <h2 className="trainer-opening">{opening}</h2>
-          <ul className="gamelist trainer-lines">
-            {lines.map((l) => (
-              <li key={l.id} className="trainer-row">
-                <button type="button" className="gamelist-item" onClick={() => onOpen(l)}>
-                  <span className="gamelist-players">
-                    <span className="trainer-name">{l.name}</span>
-                    <span className="muted trainer-moves">{movesText(l.sans, 8)}</span>
-                  </span>
-                  <Status line={l} progress={progress} now={now} />
-                </button>
-                {l.own &&
-                  (removing === l.id ? (
-                    <span className="trainer-remove">
-                      <button type="button" className="btn btn-plain btn-small" autoFocus onClick={() => onRemove(l.id)}>
-                        Delete
-                      </button>
-                      <button type="button" className="btn btn-quiet" onClick={() => setRemoving(null)}>
-                        Keep
-                      </button>
-                    </span>
-                  ) : (
-                    <button type="button" className="btn btn-quiet" aria-label={`Delete ${l.name}`} onClick={() => setRemoving(l.id)}>
-                      Delete
+      <input
+        type="search"
+        className="input"
+        aria-label="Search the lines"
+        placeholder="Search: Sicilian, gambit, e4 c6…"
+        autoComplete="off"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+
+      {searching && sections.size === 0 && (
+        <p className="status" role="status">
+          No lines for {side === "w" ? "White" : "Black"} match that search.
+          {other > 0 && (
+            <button type="button" className="btn btn-plain btn-small" onClick={() => setSide(side === "w" ? "b" : "w")}>
+              Show {other} for {side === "w" ? "Black" : "White"}
+            </button>
+          )}
+        </p>
+      )}
+
+      {[...sections].map(([section, openings]) => (
+        <section key={section} aria-label={section}>
+          <h2 className="trainer-section">{section}</h2>
+          <div className="trainer-openings">
+            {[...openings].map(([opening, lines]) => {
+              const key = foldKey(lines[0]);
+              const unfolded = searching || open.includes(key);
+              const toReview = lines.filter((l) => isDue.has(l.id)).length;
+              const trained = lines.filter((l) => progress[l.id]).length;
+              return (
+                <div key={opening}>
+                  <h3 className="trainer-opening">
+                    <button type="button" className="trainer-fold" aria-expanded={unfolded} disabled={searching} onClick={() => onFold(key)}>
+                      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+                        <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      <span className="trainer-fold-name">{opening}</span>
+                      <span className={`trainer-status ${toReview ? "trainer-status-due" : trained ? "trainer-status-known" : ""}`}>
+                        {toReview
+                          ? `${toReview} to review`
+                          : trained
+                            ? `${trained} of ${lines.length} started`
+                            : `${lines.length} ${lines.length === 1 ? "line" : "lines"}`}
+                      </span>
                     </button>
-                  ))}
-              </li>
-            ))}
-          </ul>
+                  </h3>
+                  {unfolded && (
+                    <ul className="trainer-lines">
+                      {lines.map((l) => (
+                        <li key={l.id} className="trainer-row">
+                          <button type="button" className="gamelist-item" onClick={() => onOpen(l)}>
+                            <span className="gamelist-players">
+                              <span className="trainer-name">{l.name}</span>
+                              <span className="muted trainer-moves">{movesText(l.sans, 8)}</span>
+                            </span>
+                            <Status line={l} progress={progress} now={now} />
+                          </button>
+                          {l.own &&
+                            (removing === l.id ? (
+                              <span className="trainer-remove">
+                                <button type="button" className="btn btn-plain btn-small" autoFocus onClick={() => onRemove(l.id)}>
+                                  Delete
+                                </button>
+                                <button type="button" className="btn btn-quiet" onClick={() => setRemoving(null)}>
+                                  Keep
+                                </button>
+                              </span>
+                            ) : (
+                              <button type="button" className="btn btn-quiet" aria-label={`Delete ${l.name}`} onClick={() => setRemoving(l.id)}>
+                                Delete
+                              </button>
+                            ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </section>
       ))}
 

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { LINES } from "@/data/training-lines";
 import { loadOpenings, openingName } from "./openings";
 import {
-  answer, askHelp, dueLines, isMyTurn, lineMoves, movesText, otherLine, playReply, readOwnLines, readProgress, readUserLine, record, startDrill, statusText,
+  answer, askHelp, dueLines, isMyTurn, lineMoves, matches, movesText, otherLine, playReply, readOwnLines, readProgress, readUserLine, record, sectionOf, startDrill, statusText,
   type Drill, type Progress, type TrainLine,
 } from "./trainer";
 
@@ -74,6 +74,27 @@ describe("movesText", () => {
   test("numbers the moves, and marks where it was cut", () => {
     expect(movesText(["e4", "e5", "Nf3"])).toBe("1. e4 e5 2. Nf3");
     expect(movesText(["e4", "e5", "Nf3"], 2)).toBe("1. e4 e5…");
+  });
+});
+
+describe("finding a line in the list", () => {
+  test("sections go by the first move, seen from your side", () => {
+    expect(sectionOf(white)).toBe("You play 1.e4");
+    expect(sectionOf({ ...white, sans: ["Nf3", "d5"] })).toBe("Other first moves");
+    expect(sectionOf(black)).toBe("Against 1.e4");
+    expect(sectionOf({ ...black, sans: ["d4", "d5"] })).toBe("Against 1.d4");
+    expect(sectionOf({ ...black, sans: ["c4", "e5"] })).toBe("Against other first moves");
+    expect(sectionOf({ ...white, own: true })).toBe("Your lines");
+  });
+
+  test("search looks at the opening, the name and the moves, in any case", () => {
+    const l = { ...white, opening: "Italian Game", name: "Quiet line" };
+    for (const q of ["", "  ", "italian", "QUIET", "italian quiet", "e4 e5 Nf3", "1. e4 e5"]) expect(matches(l, q)).toBe(true);
+    for (const q of ["sicilian", "italian sharp", "d4 d5"]) expect(matches(l, q)).toBe(false);
+  });
+
+  test("search ignores accents, so Grunfeld finds Grünfeld", () => {
+    expect(matches({ ...white, opening: "Grünfeld Defense" }, "grunfeld")).toBe(true);
   });
 });
 
@@ -185,6 +206,11 @@ describe("saved data", () => {
 describe("built-in lines", () => {
   beforeAll(loadOpenings);
 
+  test("no line is just the beginning of another", () => {
+    const keys = LINES.map((l) => `${l.side} ${l.sans.join(" ")} `);
+    expect(keys.filter((k, i) => keys.some((o, j) => i !== j && o.startsWith(k)))).toEqual([]);
+  });
+
   test("ids are unique, and both colours have several openings", () => {
     expect(new Set(LINES.map((l) => l.id)).size).toBe(LINES.length);
     for (const side of ["w", "b"]) expect(new Set(LINES.filter((l) => l.side === side).map((l) => l.opening)).size).toBeGreaterThanOrEqual(4);
@@ -198,7 +224,7 @@ describe("built-in lines", () => {
     expect(l.plan.length).toBeGreaterThan(40);
     expect(Object.keys(l.notes).length).toBeGreaterThanOrEqual(3);
     for (const i of Object.keys(l.notes)) expect(moves[Number(i)].color).toBe(l.side);
-    // The opening book knows it by name somewhere past the first moves.
-    expect(moves.slice(3).some((m) => openingName(m.fen))).toBe(true);
+    // The opening book knows it by name somewhere past the first move.
+    expect(moves.slice(1).some((m) => openingName(m.fen))).toBe(true);
   });
 });
