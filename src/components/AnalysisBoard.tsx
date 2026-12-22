@@ -1,6 +1,7 @@
 "use client";
 
 import { Chess } from "chess.js";
+import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { loadOpenings, openingName } from "@/lib/openings";
@@ -309,6 +310,15 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                     >
                       Review these moves
                     </button>
+                    {line.startFen === START_FEN && (
+                      <Link
+                        href={boardUrl(line.startFen, line.moves.map((m) => m.san)).replace(`${BOARD_PATH}#`, "/train#add=")}
+                        className="btn btn-plain btn-small"
+                        title="Save these moves as a line in the opening trainer"
+                      >
+                        Train these moves
+                      </Link>
+                    )}
                   </>
                 )}
                 {backToReview && (

@@ -77,6 +77,20 @@ Positions are checked before the engine sees them (`src/lib/position.ts`): one k
 first or last rank, at most 16 pieces and 8 pawns a side, and the side that just moved not in check. Stockfish can
 crash on impossible positions. Castling rights the pieces no longer allow are dropped, as other sites do.
 
+## Opening trainer
+
+`/train` teaches opening lines. **Learn** shows each move with an arrow and the reason for it; **From memory**
+hides them, and the app plays the other side. Two wrong moves in a row show the answer, and a good move that
+belongs to another line you can train is pointed out, not counted as a mistake. Every built-in line ends with a
+plan for the middlegame and a button that opens the position on the analysis board.
+
+A run without help brings the line back after 1, 3, 7, 14, 30, then 60 days; a run with a miss keeps it in the
+review until it's played cleanly. Practising early doesn't move the date.
+
+The lines are in `src/data/training-lines.ts` (moves with a note in `{braces}` after a move, then the plan) and
+the logic is in `src/lib/trainer.ts`. You can add your own lines by typing or pasting moves, or with "Train these
+moves" on the analysis board. Progress and your own lines are stored in the browser only (`localStorage`).
+
 ## Tests
 
 ```bash

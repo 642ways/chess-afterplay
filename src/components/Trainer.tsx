@@ -1,0 +1,395 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LINES } from "@/data/training-lines";
+import { loadOpenings, openingName } from "@/lib/openings";
+import { unpackGame } from "@/lib/share-codec";
+import {
+  dueLines,
+  fenAt,
+  movesText,
+  readOwnLines,
+  readProgress,
+  readUserLine,
+  record,
+  statusText,
+  type Progress,
+  type TrainLine,
+} from "@/lib/trainer";
+import type { Color } from "@/lib/types";
+import { DrillView } from "./DrillView";
+
+const PROGRESS_KEY = "afterplay:trainer-progress";
+const OWN_KEY = "afterplay:trainer-lines";
+const TRAIN_PATH = "/train";
+
+type View =
+  | { kind: "list" }
+  | { kind: "add"; name: string; moves: string }
+  | { kind: "drill"; run: number; queue: string[]; at: number };
+
+function save(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage full or blocked; training still works for this visit.
+  }
+}
+
+/** The line and the ones after it in the same opening, so "Next line" stays on topic. */
+function queueFrom(line: TrainLine, all: TrainLine[]): string[] {
+  const group = all.filter((l) => l.opening === line.opening && l.side === line.side);
+  return group.slice(group.indexOf(line)).map((l) => l.id);
+}
+
+/**
+ * The opening trainer. The address says what's open, so Back works:
+ *   /train            all lines
+ *   /train#line=<id>  one line
+ *   /train#add        a new line; #add=<code> brings moves over from the analysis board
+ */
+export function Trainer() {
+  const [view, setView] = useState<View>({ kind: "list" });
+  const [side, setSide] = useState<Color>("w");
+  const [progress, setProgress] = useState<Progress>({});
+  const [own, setOwn] = useState<TrainLine[]>([]);
+  const [now, setNow] = useState(0); // set in the browser; the server doesn't know when you'll look
+
+  const all = useMemo(() => [...LINES, ...own], [own]);
+  const due = useMemo(() => dueLines(all, progress, now), [all, progress, now]);
+
+  useEffect(() => {
+    const route = async () => {
+      const mine = readOwnLines(localStorage.getItem(OWN_KEY));
+      setOwn(mine);
+      setProgress(readProgress(localStorage.getItem(PROGRESS_KEY)));
+      setNow(Date.now());
+      window.scrollTo(0, 0);
+
+      const [, what, arg] = /^#(line|add)(?:=(.+))?$/.exec(location.hash) ?? [];
+      const lines = [...LINES, ...mine];
+      const line = what === "line" ? lines.find((l) => l.id === arg) : undefined;
+      if (line) {
+        setSide(line.side);
+        setView({ kind: "drill", run: Date.now(), queue: queueFrom(line, lines), at: 0 });
+      } else if (what === "add") {
+        let sans: string[] = [];
+        try {
+          const g = arg ? unpackGame(arg) : undefined;
+          if (g && !g.startFen) sans = g.sans;
+        } catch {
+          // A damaged link: start with an empty form.
+        }
+        setView({ kind: "add", name: await nameOf(sans), moves: movesText(sans) });
+      } else {
+        setView({ kind: "list" });
+      }
+    };
+    void route();
+    const onPop = () => void route();
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const openList = () => {
+    history.pushState(null, "", TRAIN_PATH);
+    window.scrollTo(0, 0);
+    setNow(Date.now());
+    setView({ kind: "list" });
+  };
+
+  const openQueue = (queue: string[]) => {
+    history.pushState(null, "", `${TRAIN_PATH}#line=${queue[0]}`);
+    window.scrollTo(0, 0);
+    setView({ kind: "drill", run: Date.now(), queue, at: 0 });
+  };
+
+  const openAdd = () => {
+    history.pushState(null, "", `${TRAIN_PATH}#add`);
+    window.scrollTo(0, 0);
+    setView({ kind: "add", name: "", moves: "" });
+  };
+
+  const onResult = useCallback((id: string, clean: boolean) => {
+    const at = Date.now();
+    setNow(at);
+    setProgress((p) => {
+      const next = record(p, id, clean, at);
+      save(PROGRESS_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const addLine = (line: TrainLine) => {
+    const next = [...own, line];
+    setOwn(next);
+    save(OWN_KEY, next);
+    setSide(line.side);
+    history.replaceState(null, "", `${TRAIN_PATH}#line=${line.id}`);
+    window.scrollTo(0, 0);
+    setView({ kind: "drill", run: Date.now(), queue: [line.id], at: 0 });
+  };
+
+  const removeLine = (id: string) => {
+    const next = own.filter((l) => l.id !== id);
+    setOwn(next);
+    save(OWN_KEY, next);
+    const { [id]: _gone, ...rest } = progress;
+    void _gone;
+    setProgress(rest);
+    save(PROGRESS_KEY, rest);
+  };
+
+  const current = view.kind === "drill" ? all.find((l) => l.id === view.queue[view.at]) : undefined;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        {/* eslint-disable @next/next/no-html-link-for-pages -- a full page load is the point */}
+        {/* Plain links: "/" and /analysis read their state from the address on load, and a
+            client-side Link would bring back the hidden page as it was left. */}
+        <a href="/" className="wordmark" aria-label="Afterplay, back to the start screen">
+          Afterplay
+        </a>
+        {view.kind === "list" ? (
+          <a href="/" className="btn btn-quiet">
+            Review a game
+          </a>
+        ) : (
+          <button type="button" className="btn btn-quiet" onClick={openList}>
+            All lines
+          </button>
+        )}
+        {/* eslint-enable @next/next/no-html-link-for-pages */}
+      </header>
+
+      <main className="main">
+        {view.kind === "list" && (
+          <LineList
+            all={all}
+            due={due}
+            progress={progress}
+            now={now}
+            side={side}
+            setSide={setSide}
+            onOpen={(l) => openQueue(queueFrom(l, all))}
+            onReview={() => openQueue(due.map((l) => l.id))}
+            onAdd={openAdd}
+            onRemove={removeLine}
+          />
+        )}
+        {view.kind === "add" && <AddLine name={view.name} moves={view.moves} onAdd={addLine} onCancel={openList} />}
+        {view.kind === "drill" && current && (
+          <DrillView
+            key={`${view.run}-${view.at}`}
+            line={current}
+            all={all}
+            entry={progress[current.id]}
+            now={now}
+            position={{ at: view.at, total: view.queue.length }}
+            onResult={onResult}
+            onNext={
+              view.at + 1 < view.queue.length
+                ? () => {
+                    history.replaceState(null, "", `${TRAIN_PATH}#line=${view.queue[view.at + 1]}`);
+                    window.scrollTo(0, 0);
+                    setView({ ...view, at: view.at + 1 });
+                  }
+                : undefined
+            }
+            onList={openList}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+
+/** A name for moves brought from the analysis board: the deepest opening they reach. */
+async function nameOf(sans: string[]): Promise<string> {
+  if (!sans.length) return "";
+  try {
+    await loadOpenings();
+  } catch {
+    return "";
+  }
+  for (let i = sans.length; i > 0; i--) {
+    const name = openingName(fenAt(sans, i));
+    if (name) return name;
+  }
+  return "";
+}
+
+interface ListProps {
+  all: TrainLine[];
+  due: TrainLine[];
+  progress: Progress;
+  now: number;
+  side: Color;
+  setSide: (c: Color) => void;
+  onOpen: (l: TrainLine) => void;
+  onReview: () => void;
+  onAdd: () => void;
+  onRemove: (id: string) => void;
+}
+
+function LineList({ all, due, progress, now, side, setSide, onOpen, onReview, onAdd, onRemove }: ListProps) {
+  const [removing, setRemoving] = useState<string | null>(null);
+  const groups = new Map<string, TrainLine[]>();
+  for (const l of all) if (l.side === side) groups.set(l.opening, [...(groups.get(l.opening) ?? []), l]);
+
+  return (
+    <div className="import trainer-list">
+      <h1 className="import-title">Train your openings</h1>
+      <p className="import-sub">
+        Learn a line move by move, then play it from memory. Lines you know come back after a longer gap each time; lines you miss
+        come back right away.
+      </p>
+
+      {due.length > 0 && (
+        <div className="card trainer-due">
+          <p className="trainer-due-text">
+            {due.length === 1 ? "1 line is" : `${due.length} lines are`} ready to review
+          </p>
+          <button type="button" className="btn btn-primary" onClick={onReview}>
+            Start the review
+          </button>
+        </div>
+      )}
+
+      <div className="segmented" role="radiogroup" aria-label="Which side you play">
+        {(["w", "b"] as Color[]).map((c) => (
+          <button key={c} type="button" role="radio" aria-checked={side === c} className="segmented-item" onClick={() => setSide(c)}>
+            I play {c === "w" ? "White" : "Black"}
+          </button>
+        ))}
+      </div>
+
+      {[...groups].map(([opening, lines]) => (
+        <section key={opening} aria-label={opening}>
+          <h2 className="trainer-opening">{opening}</h2>
+          <ul className="gamelist trainer-lines">
+            {lines.map((l) => (
+              <li key={l.id} className="trainer-row">
+                <button type="button" className="gamelist-item" onClick={() => onOpen(l)}>
+                  <span className="gamelist-players">
+                    <span className="trainer-name">{l.name}</span>
+                    <span className="muted trainer-moves">{movesText(l.sans, 8)}</span>
+                  </span>
+                  <Status line={l} progress={progress} now={now} />
+                </button>
+                {l.own &&
+                  (removing === l.id ? (
+                    <span className="trainer-remove">
+                      <button type="button" className="btn btn-plain btn-small" autoFocus onClick={() => onRemove(l.id)}>
+                        Delete
+                      </button>
+                      <button type="button" className="btn btn-quiet" onClick={() => setRemoving(null)}>
+                        Keep
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn btn-quiet" aria-label={`Delete ${l.name}`} onClick={() => setRemoving(l.id)}>
+                      Delete
+                    </button>
+                  ))}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      <button type="button" className="resume board-entry" onClick={onAdd}>
+        <span className="resume-label">Add your own line</span>
+        <span className="resume-title">Type or paste the moves you want to remember. You can also send them over from the analysis board.</span>
+      </button>
+      <p className="fineprint">Your progress and your own lines are saved in this browser only.</p>
+    </div>
+  );
+}
+
+function Status({ line, progress, now }: { line: TrainLine; progress: Progress; now: number }) {
+  const entry = progress[line.id];
+  const text = statusText(entry, now);
+  return <span className={`trainer-status ${!entry ? "" : text === "Review now" ? "trainer-status-due" : "trainer-status-known"}`}>{text}</span>;
+}
+
+function AddLine({ name: name0, moves: moves0, onAdd, onCancel }: { name: string; moves: string; onAdd: (l: TrainLine) => void; onCancel: () => void }) {
+  const [name, setName] = useState(name0);
+  const [moves, setMoves] = useState(moves0);
+  const [side, setSide] = useState<Color>("w");
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <div className="import trainer-list">
+      <h1 className="import-title">Add your own line</h1>
+      <form
+        className="card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const r = readUserLine(moves);
+          if (!r.ok) {
+            setError(r.error);
+            return;
+          }
+          if (side === "b" && r.sans.length < 2) {
+            setError("Add at least one move for Black, or choose White.");
+            return;
+          }
+          onAdd({
+            id: `own-${Date.now().toString(36)}`,
+            opening: "Your lines",
+            name: name.trim() || movesText(r.sans, 4),
+            side,
+            sans: r.sans,
+            notes: {},
+            plan: "",
+            own: true,
+          });
+        }}
+      >
+        <div>
+          <label htmlFor="line-moves" className="field-label">
+            Moves
+          </label>
+          <textarea
+            id="line-moves"
+            className="textarea"
+            rows={4}
+            spellCheck={false}
+            placeholder="1. e4 e5 2. Nf3 Nc6 3. Bc4"
+            value={moves}
+            onChange={(e) => setMoves(e.target.value)}
+          />
+          <p className="fineprint">From the starting position. Only the first 20 moves are kept.</p>
+        </div>
+        <div>
+          <label htmlFor="line-name" className="field-label">
+            Name (optional)
+          </label>
+          <input id="line-name" className="input" autoComplete="off" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="segmented" role="radiogroup" aria-label="Which side you play">
+          {(["w", "b"] as Color[]).map((c) => (
+            <button key={c} type="button" role="radio" aria-checked={side === c} className="segmented-item" onClick={() => setSide(c)}>
+              I play {c === "w" ? "White" : "Black"}
+            </button>
+          ))}
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="actions">
+          <button type="submit" className="btn btn-primary" disabled={!moves.trim()}>
+            Save and learn it
+          </button>
+          <button type="button" className="btn btn-plain" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

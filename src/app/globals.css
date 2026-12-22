@@ -1725,6 +1725,124 @@ a {
   font-weight: 600;
 }
 
+/* ---------- Opening trainer ---------- */
+
+a.btn,
+a.wordmark,
+a.resume {
+  text-decoration: none;
+}
+
+.trainer .player,
+.trainer .controls,
+.trainer .kbd-hint {
+  padding-left: 0; /* no eval bar here */
+}
+
+.trainer .board-wrap,
+.trainer .board-col {
+  width: var(--board);
+}
+
+.trainer-due {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.trainer-due-text {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.trainer-opening {
+  margin: 4px 0 8px;
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.trainer-lines {
+  max-height: none;
+  background: var(--surface);
+}
+
+.trainer-row {
+  display: flex;
+  align-items: center;
+}
+
+.trainer-row .gamelist-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.trainer-name {
+  font-weight: 600;
+}
+
+.trainer-moves {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.trainer-status {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-3);
+}
+
+.trainer-status-due {
+  color: var(--c-inaccuracy);
+  font-weight: 600;
+}
+
+.trainer-status-known {
+  color: var(--c-best);
+}
+
+.trainer-remove {
+  display: flex;
+  gap: 4px;
+  padding-right: 6px;
+}
+
+/* Keeps its height as the text changes, so the moves below don't jump. */
+.trainer-prompt {
+  min-height: 148px;
+}
+
+.trainer-prompt .retry-actions {
+  margin-top: auto;
+}
+
+.trainer-missed {
+  color: var(--c-inaccuracy);
+}
+
+.trainer-plan {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.trainer-plan h2,
+.trainer-plan p {
+  margin: 0;
+}
+
+.trainer-plan .btn {
+  background: var(--surface-3);
+}
+
 /* ---------- Eval graph ---------- */
 
 .graph {
@@ -1991,6 +2109,21 @@ button.count:hover {
   .import-title {
     font-size: 28px;
     line-height: 34px;
+  }
+}
+
+/* Trainer on a phone: what to play comes right under the board. */
+@media (max-width: 980px) {
+  .trainer .controls {
+    display: none; /* the list of moves steps back too */
+  }
+
+  .trainer .panel > .panel-scroll {
+    order: -1;
+  }
+
+  .trainer-prompt {
+    min-height: 128px;
   }
 }
 

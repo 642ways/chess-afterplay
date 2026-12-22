@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 import { DEPTHS, type DepthPreset } from "@/lib/analyze";
 import type { GameSummary } from "@/lib/import-types";
@@ -107,6 +108,11 @@ export function ImportPanel({ onAnalyze, onBoard, error, resume }: Props) {
         <span className="resume-label">Analysis board</span>
         <span className="resume-title">Set up any position or paste a FEN, and see the engine&apos;s best lines as you move.</span>
       </button>
+
+      <Link href="/train" className="resume board-entry">
+        <span className="resume-label">Opening trainer</span>
+        <span className="resume-title">Learn opening lines, play them from memory, and see the plan for the middlegame.</span>
+      </Link>
     </div>
   );
 }
