@@ -561,7 +561,7 @@ function Report({
               )}
               {left.length > 5 * BATCH && reading?.kind !== "older" && (
                 <p className="fineprint">
-                  Checking all of them takes a while: about {duration(left.length * 1000)} on a fast computer, longer on a phone. You can stop at
+                  Checking all of them takes a while: about {duration(left.length * 3000)} on a laptop, longer on a phone. You can stop at
                   any time and go on later; finished games are kept.
                 </p>
               )}
