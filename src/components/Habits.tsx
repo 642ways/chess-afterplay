@@ -42,6 +42,7 @@ import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
 import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
+import { StyleSection } from "./StyleSection";
 import { Topbar } from "./Topbar";
 
 const QUICK_KEEP = 300; // checks in localStorage, for the home page; IndexedDB has them all
@@ -407,6 +408,7 @@ const TABS = [
   { id: "openings", label: "Openings" },
   { id: "clock", label: "Clock" },
   { id: "progress", label: "Progress" },
+  { id: "style", label: "Style" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -592,7 +594,7 @@ function Report({
         )}
       </section>
 
-      <div className="segmented" role="group" aria-label="Details">
+      <div className="segmented habits-tabs" role="group" aria-label="Details">
         {TABS.map((t) => (
           <button key={t.id} type="button" className="segmented-item" aria-pressed={tab === t.id} onClick={() => pick(t.id)}>
             {t.label}
@@ -601,6 +603,7 @@ function Report({
       </div>
 
       {tab === "progress" && <ProgressSection checked={checked} who={who} />}
+      {tab === "style" && <StyleSection games={games} />}
       {tab === "clock" && <ClockSection games={games} checked={mine} />}
       {(tab === "mistakes" ? !mine.length : tab === "progress" && !progressPoints(checked, who).length) && (
         <p className="muted habits-empty">Check games with the engine first. This fills in as it goes.</p>

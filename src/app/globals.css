@@ -2311,6 +2311,78 @@ a.resume {
   margin: 0 0 8px;
 }
 
+/* Playstyle */
+.style {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.style-head h2 {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.style-axes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.style-axes p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.style-ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--label-2);
+}
+
+.style-on {
+  font-weight: 600;
+  color: var(--label);
+}
+
+.style-track {
+  position: relative;
+  height: 4px;
+  margin: 10px 7px 12px; /* room for half a dot */
+  border-radius: 2px;
+  background: linear-gradient(var(--label-3), var(--label-3)) center / 2px 100% no-repeat, var(--surface-3);
+}
+
+.style-dot {
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: var(--chart);
+}
+
+.style-dot-off {
+  background: var(--label-3);
+}
+
+.habits-table .style-better th,
+.habits-table .style-better td {
+  font-weight: 700;
+}
+
+.style .fineprint {
+  margin-top: 14px;
+}
+
 .habits-findings {
   list-style: none;
   margin: 0;
@@ -2870,6 +2942,13 @@ button.count:hover {
 }
 
 @media (max-width: 420px) {
+  /* Five tabs in one row */
+  .habits-tabs .segmented-item {
+    flex: 1 1 auto;
+    padding: 0 4px;
+    font-size: 13px;
+  }
+
   .inline {
     flex-direction: column;
   }

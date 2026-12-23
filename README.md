@@ -137,7 +137,13 @@ missed capture and so on. When the reasons get better, older checks that lack on
 opponents' after 10, 20, 30 and 40 moves, and counts mistakes after move 10 by how the move was played: quickly with time
 to spare, with some thought, or low on time. The rules are in `src/lib/clock.ts`.
 
-**Your progress** charts accuracy and mistakes per game over every checked game (the last 300), one time control at a time.
+**Your style** (`src/lib/playstyle.ts`) needs no engine. It compares you with your own opponents in the same games: moves
+near the enemy king, time spent a pawn down, trades started, castling and the clock. Wins and losses count equally, or every
+strong player would look like an attacker. It also shows which kinds of game you score best in, one thing to work on, and
+trainer openings that fit. The limits were tuned on well-known players. `src/lib/replay.ts` replays the moves much faster than
+chess.js, and a test checks that both reach the same positions.
+
+**Your progress** charts accuracy and mistakes per game over every checked game, one time control at a time.
 From 20 games on it compares the newest games (up to 20) with as many before them, and only says better or worse when
 the gap is more than twice its standard error. The rules are in `src/lib/progress.ts`.
 
