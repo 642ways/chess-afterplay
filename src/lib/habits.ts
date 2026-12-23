@@ -1,13 +1,14 @@
+import { Chess } from "chess.js";
 import type { GameSummary } from "./import-types";
 import { openingName } from "./openings";
-import { parsePgn } from "./pgn";
+import { parsePgn, readPgn, START_FEN } from "./pgn";
 import type { Why } from "./reasons";
 import { colorName, other } from "./score";
 import type { TrainLine } from "./trainer";
 import type { Color, GameReview, ParsedGame } from "./types";
 
 /*
- * Habits: patterns across a player's recent games. Results and openings come straight
+ * Habits: patterns across a player's games. Results and openings come straight
  * from the games; where the mistakes happen needs the engine (checkGame).
  * Plain data in, plain data out; the screen is Habits.tsx.
  */
@@ -15,17 +16,22 @@ import type { Color, GameReview, ParsedGame } from "./types";
 export type Phase = "opening" | "middlegame" | "endgame";
 export const PHASES: Phase[] = ["opening", "middlegame", "endgame"];
 
+/** One game, kept small: a whole history of them is in memory and saved in the browser (game-store.ts). */
 export interface HabitGame {
   id: string; // the site's id and your side: both players can look at the same game
   url: string;
   color: Color; // your side
   result: "win" | "draw" | "loss"; // yours
+  me: string;
   opponent: string;
   timeClass: string;
   playedAt: number;
   opening: string; // the family, e.g. "Sicilian Defense"
   lostOnTime: boolean;
-  game: ParsedGame;
+  moves: string; // "e4 c5 Nf3"
+  clocks: (number | null)[]; // seconds left after each move; empty without clocks
+  timeControl: string; // as the site writes it: "180+2"
+  startFen?: string; // only when it isn't the usual one
 }
 
 /** The games from the player's side. Call loadOpenings() first. */
@@ -34,11 +40,14 @@ export function readGames(list: GameSummary[], user: string): HabitGame[] {
   return list.flatMap((g) => {
     const color: Color | null = g.white.toLowerCase() === me ? "w" : g.black.toLowerCase() === me ? "b" : null;
     if (!color) return [];
-    let game: ParsedGame;
+    const { headers, sans, clocks } = readPgn(g.pgn);
+    if (sans.length === 0) return []; // abandoned before the first move
+    const startFen = headers.FEN && headers.FEN !== START_FEN ? headers.FEN : undefined;
+    let opening: string;
     try {
-      game = parsePgn(g.pgn);
+      opening = familyOf(sans, startFen);
     } catch {
-      return []; // abandoned before the first move, or damaged
+      return []; // damaged
     }
     const result = g.result === "1-0" || g.result === "0-1" ? ((g.result === "1-0") === (color === "w") ? "win" : "loss") : "draw";
     return [
@@ -47,25 +56,50 @@ export function readGames(list: GameSummary[], user: string): HabitGame[] {
         url: g.url,
         color,
         result,
+        me: color === "w" ? g.white : g.black,
         opponent: color === "w" ? g.black : g.white,
         timeClass: g.timeClass,
         playedAt: g.playedAt,
-        opening: familyOf(game),
+        opening,
         // chess.com: "Ann won on time"; Lichess: "Time forfeit"
-        lostOnTime: result === "loss" && /\bon time\b|time forfeit/i.test(game.headers.Termination ?? ""),
-        game,
+        lostOnTime: result === "loss" && /\bon time\b|time forfeit/i.test(headers.Termination ?? ""),
+        moves: sans.join(" "),
+        clocks: clocks.some((c) => c !== null) ? clocks : [],
+        timeControl: headers.TimeControl ?? "",
+        ...(startFen && { startFen }),
       },
     ];
   });
 }
 
 /** The deepest named opening the game reached, without the variation. */
-function familyOf(game: ParsedGame): string {
-  for (let i = Math.min(game.moves.length, 30) - 1; i >= 0; i--) {
-    const name = openingName(game.moves[i].fenAfter);
-    if (name) return name.split(":")[0];
+function familyOf(sans: string[], startFen?: string): string {
+  const chess = new Chess(startFen);
+  let family = "Other openings";
+  for (const san of sans.slice(0, 30)) {
+    chess.move(san);
+    const name = openingName(chess.fen());
+    if (name) family = name.split(":")[0];
   }
-  return "Other openings";
+  return family;
+}
+
+export const sansOf = (g: HabitGame): string[] => g.moves.split(" ");
+
+/** The game with every position, for the engine. */
+export function toParsed(g: HabitGame): ParsedGame {
+  const [white, black] = g.color === "w" ? [g.me, g.opponent] : [g.opponent, g.me];
+  const setup = g.startFen ? `[SetUp "1"]\n[FEN "${g.startFen}"]\n` : "";
+  return { ...parsePgn(`${setup}\n${g.moves}`), white, black };
+}
+
+export type Period = "all" | "year" | "last";
+export const LAST = 50;
+
+/** The games (newest first) of a period: what you did years ago may not be a habit any more. */
+export function inPeriod<T extends { playedAt: number }>(games: T[], period: Period, now: number): T[] {
+  if (period === "last") return games.slice(0, LAST);
+  return period === "year" ? games.filter((g) => g.playedAt > now - 365 * 86_400_000) : games;
 }
 
 export interface Tally {
@@ -91,7 +125,11 @@ export interface OpeningRow extends Tally {
 
 export function openingRows(games: HabitGame[]): OpeningRow[] {
   const groups = new Map<string, HabitGame[]>();
-  for (const g of games) groups.set(g.color + g.opening, [...(groups.get(g.color + g.opening) ?? []), g]);
+  for (const g of games) {
+    const list = groups.get(g.color + g.opening);
+    if (list) list.push(g);
+    else groups.set(g.color + g.opening, [g]);
+  }
   return [...groups.values()]
     .map((list) => ({ color: list[0].color, opening: list[0].opening, list, ...tally(list) }))
     .sort((a, b) => b.games - a.games);
@@ -273,7 +311,9 @@ export function findings(games: HabitGame[], allChecked: Checked[]): Finding[] {
     });
   }
 
-  const rows = openingRows(games).filter((r) => r.games >= 4 && r.opening !== "Other openings");
+  // In a long history nearly everyone has lost four of four somewhere, so it takes more games there.
+  const enough = Math.max(4, Math.ceil(games.length / 50));
+  const rows = openingRows(games).filter((r) => r.games >= enough && r.opening !== "Other openings");
   const bad = [...rows].sort((a, b) => a.score - b.score)[0];
   if (bad && bad.score <= 40 && bad.score <= all.score - 10) {
     out.push({ id: "opening-bad", title: `The ${bad.opening} goes badly as ${colorName(bad.color)}`, text: `You scored ${Math.round(bad.score)}% in ${bad.games} games. Your average is ${Math.round(all.score)}%.`, row: bad });
@@ -304,12 +344,13 @@ export function findings(games: HabitGame[], allChecked: Checked[]): Finding[] {
 export function lineFor(games: HabitGame[], lines: TrainLine[]): TrainLine | undefined {
   let best: TrainLine | undefined;
   let most = 0;
+  const played = games.map(sansOf);
   for (const line of lines) {
     if (line.side !== games[0]?.color) continue;
     let shared = 0;
-    for (const { game } of games) {
+    for (const sans of played) {
       let i = 0;
-      while (i < line.sans.length && game.moves[i]?.san === line.sans[i]) i++;
+      while (i < line.sans.length && sans[i] === line.sans[i]) i++;
       shared += i;
     }
     if (shared > most) [best, most] = [line, shared];
@@ -318,17 +359,17 @@ export function lineFor(games: HabitGame[], lines: TrainLine[]): TrainLine | und
 }
 
 export function worstSlips(games: HabitGame[], checked: Checked[], max: number): { game: HabitGame; slip: Slip }[] {
+  const byId = new Map(checked.map((c) => [c.id, c]));
   return games
     .flatMap((game) => {
-      const c = checked.find((x) => x.id === game.id);
-      return [...(c?.slips ?? [])].sort((a, b) => b.lost - a.lost).slice(0, 2).map((slip) => ({ game, slip }));
+      return [...(byId.get(game.id)?.slips ?? [])].sort((a, b) => b.lost - a.lost).slice(0, 2).map((slip) => ({ game, slip }));
     })
     .sort((a, b) => b.slip.lost - a.slip.lost)
     .slice(0, max);
 }
 
 /** The moves up to the position where a slip was made. */
-export const boardMoves = (g: HabitGame, ply: number) => g.game.moves.slice(0, ply - 1).map((m) => m.san);
+export const boardMoves = (g: HabitGame, ply: number) => sansOf(g).slice(0, ply - 1);
 
 /** Saved engine checks. */
 export function readChecked(raw: string | null): Checked[] {

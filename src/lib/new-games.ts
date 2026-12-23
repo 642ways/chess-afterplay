@@ -31,10 +31,9 @@ export const playerId = (p: Player) => `${p.source}:${p.name.toLowerCase()}`;
  */
 export function newGames<T extends { id: string; playedAt: number }>(games: T[], checked: Checked[], who: string): T[] {
   const ids = new Set(checked.map((c) => c.id));
-  const last = Math.max(
-    ...checked.map((c) => (c.who === who && c.playedAt) || -Infinity),
-    ...games.map((g) => (ids.has(g.id) ? g.playedAt : -Infinity)), // checks from before dates were saved
-  );
+  let last = -Infinity;
+  for (const c of checked) if (c.who === who && c.playedAt) last = Math.max(last, c.playedAt);
+  for (const g of games) if (ids.has(g.id)) last = Math.max(last, g.playedAt); // checks from before dates were saved
   return last === -Infinity ? [] : games.filter((g) => g.playedAt > last && !ids.has(g.id));
 }
 

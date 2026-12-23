@@ -15,7 +15,7 @@ const STOPS = [10, 20, 30, 40];
 
 /** Seconds at the start and added per move, or null for daily games and games without a clock. */
 export function timeControl(g: HabitGame): { base: number; inc: number } | null {
-  const m = /^(\d+)(?:\+(\d+))?$/.exec(g.game.headers.TimeControl ?? "");
+  const m = /^(\d+)(?:\+(\d+))?$/.exec(g.timeControl);
   const base = Number(m?.[1] ?? 0);
   return base > 0 ? { base, inc: Number(m?.[2] ?? 0) } : null;
 }
@@ -23,9 +23,9 @@ export function timeControl(g: HabitGame): { base: number; inc: number } | null 
 /** Seconds spent on your move at this ply, and left when you started thinking. */
 export function moveTime(g: HabitGame, ply: number): { spent: number; left: number } | null {
   const control = timeControl(g);
-  const left = g.game.moves[ply - 3]?.clock; // after your move before this one
-  const after = g.game.moves[ply - 1]?.clock;
-  if (!control || left === undefined || after === undefined) return null;
+  const left = g.clocks[ply - 3]; // after your move before this one
+  const after = g.clocks[ply - 1];
+  if (!control || left == null || after == null) return null;
   return { spent: Math.max(0, left + control.inc - after), left };
 }
 
@@ -35,19 +35,20 @@ export type ClockRows = Record<Pace, { moves: number; slips: number }>;
 /** Your moves after the tenth in checked games, by the time you had and took; null if no game has a clock. */
 export function clockRows(games: HabitGame[], checked: Checked[]): ClockRows | null {
   const rows: ClockRows = { quick: { moves: 0, slips: 0 }, steady: { moves: 0, slips: 0 }, low: { moves: 0, slips: 0 } };
+  const byId = new Map(checked.map((c) => [c.id, c]));
   for (const g of games) {
-    const check = checked.find((c) => c.id === g.id);
+    const check = byId.get(g.id);
     const control = timeControl(g);
     if (!check || !control) continue;
     const quick = ((control.base + USUAL_MOVES * control.inc) / USUAL_MOVES) * QUICK;
     const slips = new Set(check.slips.map((s) => s.ply));
-    for (const m of g.game.moves) {
-      if (m.color !== g.color || m.ply <= 2 * OPENING) continue;
-      const t = moveTime(g, m.ply);
+    const first = g.startFen?.split(" ")[1] ?? "w"; // who made the first move
+    for (let ply = 2 * OPENING + (g.color === first ? 1 : 2); ply <= g.clocks.length; ply += 2) {
+      const t = moveTime(g, ply);
       if (!t) continue;
       const row = rows[t.left < control.base * LOW ? "low" : t.spent < quick ? "quick" : "steady"];
       row.moves++;
-      if (slips.has(m.ply)) row.slips++;
+      if (slips.has(ply)) row.slips++;
     }
   }
   return rows.quick.moves + rows.steady.moves + rows.low.moves > 0 ? rows : null;
@@ -65,9 +66,9 @@ export function clockLeft(games: HabitGame[]): ClockLeft[] {
   return STOPS.flatMap((move) => {
     const both = games.flatMap((g) => {
       const control = timeControl(g);
-      const white = g.game.moves[2 * move - 2]?.clock;
-      const black = g.game.moves[2 * move - 1]?.clock;
-      if (!control || white === undefined || black === undefined) return [];
+      const white = g.clocks[2 * move - 2];
+      const black = g.clocks[2 * move - 1];
+      if (!control || white == null || black == null) return [];
       const [you, them] = g.color === "w" ? [white, black] : [black, white];
       return [{ you: you / control.base, them: them / control.base }];
     });

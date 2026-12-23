@@ -19,11 +19,10 @@ export function parsePgn(text: string): ParsedGame {
   const verbose = chess.history({ verbose: true });
   if (verbose.length === 0) throw new PgnError("This PGN has no moves to review.");
 
-  // chess.com and Lichess write the time left in a comment after each move: {[%clk 0:02:58.1]}
   const clocks = new Map<string, number>();
   for (const { fen, comment } of chess.getComments()) {
-    const m = /\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(comment ?? "");
-    if (m) clocks.set(fen, Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+    const left = clockIn(comment);
+    if (left !== undefined) clocks.set(fen, left);
   }
 
   const moves: GameMove[] = verbose.map((m, i) => ({
@@ -50,6 +49,49 @@ export function parsePgn(text: string): ParsedGame {
     blackElo: clean(headers.BlackElo),
     result: clean(headers.Result) ?? "*",
   };
+}
+
+export interface QuickGame {
+  headers: Record<string, string>;
+  sans: string[];
+  clocks: (number | null)[]; // seconds left after each move
+}
+
+/**
+ * The moves and clocks of a PGN from chess.com or Lichess without playing them through:
+ * much faster than parsePgn, but illegal moves aren't noticed. For reading thousands of games.
+ */
+export function readPgn(text: string): QuickGame {
+  const headers: Record<string, string> = {};
+  const body = text.replace(/^[ \t]*\[(\w+)[ \t]+"(.*)"\][ \t]*\r?$/gm, (_, name: string, value: string) => {
+    headers[name] = value;
+    return "";
+  });
+  const sans: string[] = [];
+  const clocks: (number | null)[] = [];
+  let depth = 0; // inside a (variation)
+  for (const [token] of body.matchAll(/\{[^}]*\}|[()]|[^\s{}()]+/g)) {
+    if (token === "(") depth++;
+    else if (token === ")") depth--;
+    else if (depth > 0) continue;
+    else if (token[0] === "{") {
+      const left = clockIn(token);
+      if (left !== undefined && sans.length > 0) clocks[sans.length - 1] = left;
+    } else {
+      const san = /^(?:\d+\.+)?([KQRBNa-hO][^!?]+)/.exec(token)?.[1];
+      if (san) {
+        sans.push(san);
+        clocks.push(null);
+      }
+    }
+  }
+  return { headers, sans, clocks };
+}
+
+/** chess.com and Lichess write the time left in a comment after each move: {[%clk 0:02:58.1]} */
+function clockIn(comment: string | undefined): number | undefined {
+  const m = /\[%clk (\d+):(\d+):(\d+(?:\.\d+)?)\]/.exec(comment ?? "");
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : undefined;
 }
 
 function clean(v: string | undefined): string | undefined {

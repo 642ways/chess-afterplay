@@ -117,8 +117,10 @@ before it went in: the wrong ones are at least a third of a pawn worse. Results 
 
 ## Your habits
 
-`/habits` loads up to 50 recent chess.com or Lichess games for a username. The username stays in the browser, so next
-time the page opens with your newest games. What stands out is at the top; the details are behind tabs, and the address
+`/habits` loads all of a player's standard games on chess.com or Lichess. The newest 50 show at once; the older ones
+follow page by page (`src/lib/history.ts`) and are kept in the browser (IndexedDB, `src/lib/game-store.ts`), so the next
+visit only asks for new games and carries on if it was interrupted. Lichess sends about 20 games a second, chess.com is
+faster. The report covers all games, the last year or the last 50. What stands out is at the top; the details are behind tabs, and the address
 remembers which one (`/habits#clock`). "New" games are the ones played after the last checked game
 (`src/lib/new-games.ts`). Results by color and opening, and losses on
 time, show straight away. **Check games with the engine** then reviews 20 games at a time in the browser and adds where

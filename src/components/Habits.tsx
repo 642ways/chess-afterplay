@@ -9,7 +9,9 @@ import {
   boardMoves,
   checkGame,
   findings,
+  inPeriod,
   lacksReasons,
+  LAST,
   lineFor,
   openingRows,
   phaseRows,
@@ -17,16 +19,21 @@ import {
   readGames,
   reasonRows,
   tally,
+  toParsed,
   worstSlips,
   type Checked,
   type Finding,
   type HabitGame,
+  type Period,
   type Tally,
 } from "@/lib/habits";
+import { readSaved, saveGames } from "@/lib/game-store";
+import { fetchGames, readHistory } from "@/lib/history";
 import type { GameSummary } from "@/lib/import-types";
 import { CHECKED_KEY, newGames, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
 import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
+import { START_FEN } from "@/lib/pgn";
 import { progressPoints, stampChecked } from "@/lib/progress";
 import type { Why } from "@/lib/reasons";
 import { colorName } from "@/lib/score";
@@ -35,17 +42,19 @@ import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
 import { Topbar } from "./Topbar";
 
-const KEEP = 300; // checked games to remember
-const LOAD = 50; // games to load
+const KEEP = 1000; // checked games to remember; about 1 MB
 const BATCH = 20; // games to check in one go
 
 const SITE: Record<Source, string> = { chesscom: "chess.com", lichess: "Lichess" };
+
+/** What is still coming in: the games since last time, the older ones, or nothing because it failed. */
+type Reading = { kind: "new" } | { kind: "older" } | { kind: "stopped"; message: string } | null;
 
 type State =
   | { kind: "idle" }
   | { kind: "loading"; user: string }
   | { kind: "error"; message: string }
-  | { kind: "done"; user: string; who: string; games: HabitGame[] }; // who: the player and the site, as saved in a check
+  | { kind: "done"; user: string; who: string; games: HabitGame[]; reading: Reading }; // who: the player and the site, as saved in a check
 
 interface Run {
   done: number; // games finished
@@ -69,7 +78,7 @@ export function Habits() {
   const [runError, setRunError] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
-  const requestRef = useRef(0); // only the newest search may show its games
+  const readRef = useRef<AbortController | null>(null); // only the newest search may show its games
   const inputId = useId();
 
   const stop = useCallback(() => {
@@ -81,6 +90,7 @@ export function Habits() {
 
   useEffect(
     () => () => {
+      readRef.current?.abort();
       abortRef.current?.abort();
       enginesRef.current.forEach((e) => e.terminate());
     },
@@ -102,37 +112,64 @@ export function Habits() {
     [],
   );
 
-  /** Loads a player's games and returns them, or null when that failed or a newer search took over. */
-  const load = useCallback(async ({ source, name }: Player): Promise<HabitGame[] | null> => {
+  /**
+   * Shows a player's games: the saved ones at once, then the new ones, then the older ones
+   * page by page in the background. Returns the games once the newest are in, or null when
+   * that failed or a newer search took over.
+   */
+  const load = useCallback(async (player: Player): Promise<HabitGame[] | null> => {
     stop();
     setRunError(null);
-    const request = ++requestRef.current;
+    readRef.current?.abort();
+    const abort = new AbortController();
+    readRef.current = abort;
+    const { name } = player;
+    const who = playerId(player);
+    let shown: HabitGame[] = [];
+    const show = (games: HabitGame[], reading: Reading) => {
+      shown = games;
+      setState({ kind: "done", user: name, who, games, reading });
+    };
     setState({ kind: "loading", user: name });
-    try {
-      const [res] = await Promise.all([
-        fetch(`/api/games?source=${source}&user=${encodeURIComponent(name)}&max=${LOAD}`),
-        loadOpenings(),
-      ]);
-      const body = (await res.json()) as { games?: GameSummary[]; error?: string };
-      if (!res.ok || !body.games) throw new Error(body.error ?? `${SITE[source]} didn't return any games.`);
-      if (request !== requestRef.current) return null;
-      const who = playerId({ source, name });
-      const games = readGames(body.games, name);
-      setState({ kind: "done", user: name, who, games });
-      setAsking(games.length === 0);
-      remember((old) => stampChecked(old, games, who));
-      try {
-        localStorage.setItem(USER_KEY, `${source}:${name}`);
-      } catch {
-        // Storage blocked; you type the name again next time.
-      }
-      return games;
-    } catch (err) {
-      if (request !== requestRef.current) return null;
-      setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
-      setAsking(true);
-      return null;
-    }
+
+    return new Promise((resolve) => {
+      const read = async () => {
+        const [saved] = await Promise.all([readSaved(who), loadOpenings()]);
+        if (abort.signal.aborted) return;
+        if (saved.games.length > 0) show(saved.games, { kind: "new" });
+        await readHistory(
+          saved,
+          {
+            fetchPage: (cursor) => fetchGames(player, cursor, abort.signal),
+            read: (list) => readInParts(list, name),
+            save: (added, next) => saveGames(who, added, next),
+            onGames: ({ games, next }) => {
+              const first = shown.length === 0 || shown === saved.games;
+              show(games, next === null ? null : { kind: "older" });
+              if (!first) return;
+              setAsking(games.length === 0);
+              remember((old) => stampChecked(old, games, who));
+              try {
+                localStorage.setItem(USER_KEY, `${player.source}:${name}`);
+              } catch {
+                // Storage blocked; you type the name again next time.
+              }
+              resolve(games);
+            },
+          },
+          abort.signal,
+        );
+      };
+      read()
+        .catch((err) => {
+          if (abort.signal.aborted) return;
+          const message = err instanceof Error ? err.message : String(err);
+          if (shown.length > 0) return show(shown, { kind: "stopped", message });
+          setState({ kind: "error", message });
+          setAsking(true);
+        })
+        .finally(() => resolve(null)); // no effect once the games were returned
+    });
   }, [remember, stop]);
 
   const check = useCallback(async (queue: HabitGame[], who: string) => {
@@ -150,7 +187,7 @@ export function Habits() {
       };
       // One line per position is enough here: nothing on this page uses the second-best move.
       await analyzeGames(
-        queue.map((g) => g.game),
+        queue.map(toParsed),
         { preset: "fast", lines: 1 },
         engines,
         {
@@ -208,13 +245,13 @@ export function Habits() {
           <h1 className="import-title">Your habits</h1>
           {asking && (
             <p className="import-sub">
-              One game shows one mistake. Your last {LOAD} show what you do again and again: the openings that cost you
-              points, and the part of the game where you slip.
+              One game shows one mistake. All your games together show what you do again and again: the openings that cost
+              you points, and the part of the game where you slip.
             </p>
           )}
           {!asking && state.kind === "loading" && (
             <p className="status" role="status">
-              <span className="spinner" aria-hidden="true" /> Loading recent games for {state.user}.
+              <span className="spinner" aria-hidden="true" /> Loading games for {state.user}.
             </p>
           )}
 
@@ -249,7 +286,7 @@ export function Habits() {
               </div>
               {state.kind === "loading" && (
                 <p className="status" role="status">
-                  <span className="spinner" aria-hidden="true" /> Fetching recent games for {state.user}.
+                  <span className="spinner" aria-hidden="true" /> Fetching games for {state.user}.
                 </p>
               )}
               {state.kind === "error" && (
@@ -259,7 +296,7 @@ export function Habits() {
               )}
               {state.kind === "done" && state.games.length === 0 && (
                 <p className="status" role="status">
-                  No recent standard games found for {state.user}. Check the spelling and the site.
+                  No standard games found for {state.user}. Check the spelling and the site.
                 </p>
               )}
             </form>
@@ -268,6 +305,8 @@ export function Habits() {
           {state.kind === "done" && state.games.length > 0 && (
             <Report
               games={state.games}
+              reading={state.reading}
+              onRetry={() => void load({ source: state.who.startsWith("lichess") ? "lichess" : "chesscom", name: state.user })}
               user={state.user}
               who={state.who}
               checked={checked}
@@ -302,6 +341,12 @@ const WHY: Record<Why, string> = {
   quiet: "Got a worse position, no single reason",
 };
 
+const PERIODS: { id: Period; label: string }[] = [
+  { id: "all", label: "All games" },
+  { id: "year", label: "Last year" },
+  { id: "last", label: `Last ${LAST}` },
+];
+
 const TABS = [
   { id: "mistakes", label: "Mistakes" },
   { id: "openings", label: "Openings" },
@@ -311,7 +356,9 @@ const TABS = [
 type Tab = (typeof TABS)[number]["id"];
 
 function Report({
-  games,
+  games: everything,
+  reading,
+  onRetry,
   user,
   who,
   checked,
@@ -322,6 +369,8 @@ function Report({
   onChange,
 }: {
   games: HabitGame[];
+  reading: Reading;
+  onRetry: () => void;
   user: string;
   who: string;
   checked: Checked[];
@@ -331,20 +380,31 @@ function Report({
   onStop: () => void;
   onChange?: () => void; // look at another player; missing while the form is open
 }) {
-  const mine = useMemo(() => {
+  const [period, setPeriod] = useState<Period>("all");
+  const [now] = useState(() => Date.now());
+  const games = useMemo(() => inPeriod(everything, period, now), [everything, period, now]);
+  // Thousands of games, and the page draws again with every step of an engine check.
+  const { mine, left, found, slips, reasons, again } = useMemo(() => {
     const ids = new Set(games.map((g) => g.id));
-    return checked.filter((c) => ids.has(c.id));
+    const mine = checked.filter((c) => ids.has(c.id));
+    const done = new Map(mine.map((c) => [c.id, c]));
+    const general = findings(games, mine);
+    return {
+      mine,
+      left: games.filter((g) => !done.has(g.id)),
+      found: [...general.filter((f) => !f.good), ...clockFindings(games, mine), ...general.filter((f) => f.good)], // problems first
+      slips: worstSlips(games, mine, 5),
+      reasons: reasonRows(mine),
+      again: games.filter((g) => {
+        const c = done.get(g.id);
+        return c !== undefined && lacksReasons(c);
+      }),
+    };
   }, [games, checked]);
-  const left = games.filter((g) => !mine.some((c) => c.id === g.id));
-  const fresh = newGames(games, checked, who).slice(0, BATCH);
+  const { rows, all } = useMemo(() => ({ rows: openingRows(games), all: tally(games) }), [games]);
+  const fresh = useMemo(() => newGames(everything, checked, who).slice(0, BATCH), [everything, checked, who]);
   const next = fresh.length ? fresh : left.slice(0, BATCH);
-  const general = findings(games, mine);
-  const found = [...general.filter((f) => !f.good), ...clockFindings(games, mine), ...general.filter((f) => f.good)]; // problems first
-  const rows = openingRows(games);
-  const slips = worstSlips(games, mine, 5);
-  const reasons = reasonRows(mine);
-  const again = games.filter((g) => mine.some((c) => c.id === g.id && lacksReasons(c)));
-  const all = tally(games);
+  const oldest = everything[everything.length - 1];
   const [tab, setTab] = useState<Tab>(
     () => TABS.find((t) => `#${t.id}` === location.hash)?.id ?? (mine.length ? "mistakes" : "openings"),
   );
@@ -358,7 +418,7 @@ function Report({
       <section>
         <div className="habits-head">
           <h2>
-            {games.length} {games.length === 1 ? "game" : "games"} by {user}
+            {everything.length.toLocaleString()} {everything.length === 1 ? "game" : "games"} by {user}
           </h2>
           {onChange && (
             <button type="button" className="btn btn-plain btn-small" onClick={onChange}>
@@ -366,9 +426,38 @@ function Report({
             </button>
           )}
         </div>
+        {reading?.kind === "stopped" ? (
+          <div className="stack">
+            <p className="form-error" role="alert">
+              {reading.message} These are the games loaded so far.
+            </p>
+            <div className="actions">
+              <button type="button" className="btn btn-plain" onClick={onRetry}>
+                Load the rest
+              </button>
+            </div>
+          </div>
+        ) : (
+          reading && (
+            <p className="status">
+              <span className="spinner" aria-hidden="true" />{" "}
+              {reading.kind === "new" ? "Looking for new games." : `Loading older games, back to ${month(oldest.playedAt)} so far.`}
+            </p>
+          )
+        )}
+        {everything.length > LAST && (
+          <div className="segmented" role="group" aria-label="Games to look at">
+            {PERIODS.map((p) => (
+              <button key={p.id} type="button" className="segmented-item" aria-pressed={period === p.id} onClick={() => setPeriod(p.id)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+        )}
         <p className="muted">
-          {all.wins} won, {all.draws} drawn, {all.losses} lost.{" "}
-          {mine.length === 0 ? "None checked with the engine yet." : `${mine.length} checked with the engine.`}
+          {all.wins.toLocaleString()} won, {all.draws.toLocaleString()} drawn, {all.losses.toLocaleString()} lost
+          {!reading && period === "all" && ` since ${month(oldest.playedAt)}`}.{" "}
+          {mine.length === 0 ? "None checked with the engine yet." : `${mine.length.toLocaleString()} checked with the engine.`}
         </p>
         {run ? (
           <div className="stack">
@@ -522,7 +611,7 @@ function Report({
           <ul className="gamelist habits-slips">
             {slips.map(({ game, slip }) => (
               <li key={`${game.id}-${slip.ply}`}>
-                <a className="gamelist-item" href={boardUrl(game.game.startFen, boardMoves(game, slip.ply))}>
+                <a className="gamelist-item" href={boardUrl(game.startFen ?? START_FEN, boardMoves(game, slip.ply))}>
                   <span className="gamelist-players">
                     <span>
                       {Math.ceil(slip.ply / 2)}
@@ -588,6 +677,18 @@ function thought(game: HabitGame, ply: number): string {
   if (!t) return "";
   const s = Math.round(t.spent);
   return s < 1 ? ", played instantly" : `, ${s} ${s === 1 ? "second" : "seconds"} of thought`;
+}
+
+const month = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+
+/** Reads a page of games with pauses, so the page keeps answering on a slow phone. */
+async function readInParts(list: GameSummary[], name: string): Promise<HabitGame[]> {
+  const out: HabitGame[] = [];
+  for (let i = 0; i < list.length; i += 20) {
+    out.push(...readGames(list.slice(i, i + 20), name));
+    await new Promise((r) => setTimeout(r));
+  }
+  return out;
 }
 
 const record = (t: Tally) => `${t.wins}, ${t.draws}, ${t.losses}`;

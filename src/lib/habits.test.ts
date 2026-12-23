@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { LINES } from "@/data/training-lines";
-import { boardMoves, checkGame, findings, lineFor, lacksReasons, openingRows, phaseOf, phaseRows, readChecked, readGames, reasonRows, tally, worstSlips, type Checked, type HabitGame } from "./habits";
+import { boardMoves, checkGame, findings, inPeriod, lineFor, lacksReasons, openingRows, phaseOf, phaseRows, readChecked, readGames, reasonRows, tally, toParsed, worstSlips, type Checked, type HabitGame } from "./habits";
 import type { GameSummary } from "./import-types";
 import { loadOpenings } from "./openings";
 import type { Why } from "./reasons";
@@ -38,6 +38,32 @@ describe("readGames", () => {
   });
   it("skips games it can't read, without moves, or without you", () => {
     expect(readGames([summary({ pgn: "1. e4 Ke4" }), summary({ pgn: '[White "Ann"]\n\n*' }), summary({ white: "Cy" })], "Ann")).toEqual([]);
+  });
+});
+
+describe("toParsed", () => {
+  it("gives the engine the whole game back", () => {
+    const pgn = "1. e4 {[%clk 0:03:00]} 1... c5 {[%clk 0:02:59.5]} 2. Nf3! $1 (2. c3 d5) d6 3. Bb5+ Bd7 1-0";
+    const [g] = readGames([summary({}, "", pgn)], "Ann");
+    expect(g.moves).toBe("e4 c5 Nf3 d6 Bb5+ Bd7");
+    expect(g.clocks).toEqual([180, 179.5, null, null, null, null]);
+    expect(toParsed(g).moves.map((m) => m.san)).toEqual(["e4", "c5", "Nf3", "d6", "Bb5+", "Bd7"]);
+    expect(toParsed(g)).toMatchObject({ white: "Ann", black: "Bob" });
+  });
+  it("keeps the start of a game from a set position", () => {
+    const fen = "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1";
+    const [g] = readGames([summary({}, `[SetUp "1"]\n[FEN "${fen}"]`, "1. e4 Kd7")], "Ann");
+    expect(toParsed(g).startFen).toBe(fen);
+  });
+});
+
+describe("inPeriod", () => {
+  const day = 86_400_000;
+  const at = (days: number) => ({ playedAt: 1000 * day - days * day }) as HabitGame;
+  const list = [...Array.from({ length: 60 }, (_, i) => at(i)), at(400), at(900)];
+  it("picks all games, the last year or the last fifty", () => {
+    const n = (p: "all" | "year" | "last") => inPeriod(list, p, 1000 * day).length;
+    expect([n("all"), n("year"), n("last")]).toEqual([62, 60, 50]);
   });
 });
 
@@ -217,6 +243,15 @@ describe("the reasons behind your mistakes", () => {
     expect(lacksReasons(checked("a", { slips: slips(1, "fork") }))).toBe(false);
     expect(lacksReasons(checked("a", { slips: slips(1, "quiet"), v: 2 }))).toBe(false);
     expect(lacksReasons(checked("a"))).toBe(false);
+  });
+});
+
+describe("findings in a long history", () => {
+  it("doesn't call an opening from a few of many games a habit", () => {
+    const list = [...many(396, { result: "win", opening: "Italian Game" }), ...many(4, { result: "loss", opening: "Grob Opening" })];
+    expect(findings(list, []).find((f) => f.id === "opening-bad")).toBeUndefined();
+    const often = [...many(300, { result: "win", opening: "Italian Game" }), ...many(100, { result: "loss", opening: "Grob Opening" })];
+    expect(findings(often, []).find((f) => f.id === "opening-bad")?.title).toContain("Grob");
   });
 });
 

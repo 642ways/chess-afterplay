@@ -257,7 +257,7 @@ type FetchState =
   | { kind: "idle" }
   | { kind: "loading"; user: string }
   | { kind: "error"; message: string }
-  | { kind: "done"; user: string; games: GameSummary[] };
+  | { kind: "done"; user: string; games: GameSummary[]; next: string | null; more?: "loading" | "failed" }; // next: where the older games start
 
 function SiteImport({
   source,
@@ -281,11 +281,26 @@ function SiteImport({
     setState({ kind: "loading", user: name });
     try {
       const res = await fetch(`/api/games?source=${source}&user=${encodeURIComponent(name)}`);
-      const body = (await res.json()) as { games?: GameSummary[]; error?: string };
+      const body = (await res.json()) as { games?: GameSummary[]; next?: string | null; error?: string };
       if (!res.ok || !body.games) throw new Error(body.error ?? `${site} didn't return any games.`);
-      setState({ kind: "done", user: name, games: body.games });
+      setState({ kind: "done", user: name, games: body.games, next: body.next ?? null });
     } catch (err) {
       setState({ kind: "error", message: err instanceof Error ? err.message : String(err) });
+    }
+  };
+
+  const older = async () => {
+    if (state.kind !== "done" || !state.next) return;
+    const list = state; // a new search in the meantime makes another one
+    const update = (next: FetchState) => setState((now) => (now.kind === "done" && now.games === list.games ? next : now));
+    update({ ...list, more: "loading" });
+    try {
+      const res = await fetch(`/api/games?source=${source}&user=${encodeURIComponent(list.user)}&before=${encodeURIComponent(state.next)}`);
+      const body = (await res.json()) as { games?: GameSummary[]; next?: string | null };
+      if (!res.ok || !body.games) throw new Error();
+      update({ ...list, games: [...list.games, ...body.games], next: body.next ?? null, more: undefined });
+    } catch {
+      update({ ...list, more: "failed" });
     }
   };
 
@@ -314,7 +329,7 @@ function SiteImport({
 
       {children}
 
-      {state.kind === "idle" && <p className="fineprint">Shows the 20 most recent standard games.</p>}
+      {state.kind === "idle" && <p className="fineprint">Shows your newest standard games first, 20 at a time.</p>}
       {state.kind === "loading" && (
         <p className="status" role="status">
           <span className="spinner" aria-hidden="true" /> Fetching recent games for {state.user} from {site}.
@@ -327,7 +342,7 @@ function SiteImport({
       )}
       {state.kind === "done" && state.games.length === 0 && (
         <p className="status" role="status">
-          {state.user} has no standard games in the last three months on {site}. Check the spelling, or paste a PGN
+          {state.user} has no standard games on {site}. Check the spelling, or paste a PGN
           instead.
         </p>
       )}
@@ -353,6 +368,18 @@ function SiteImport({
               </button>
             </li>
           ))}
+          {state.next && (
+            <li className="gamelist-more">
+              <button type="button" className="btn btn-plain" onClick={older} disabled={state.more === "loading"}>
+                {state.more === "loading" ? "Loading…" : "Show older games"}
+              </button>
+              {state.more === "failed" && (
+                <span className="form-error" role="alert">
+                  They didn&apos;t load. Try again in a minute.
+                </span>
+              )}
+            </li>
+          )}
         </ul>
       )}
     </div>

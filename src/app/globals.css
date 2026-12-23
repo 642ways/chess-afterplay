@@ -705,6 +705,14 @@ label {
   background: var(--surface-2);
 }
 
+.gamelist-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 14px;
+}
+
 .gamelist-players {
   display: flex;
   flex-direction: column;
@@ -2285,6 +2293,10 @@ a.resume {
 
 .habits-head .btn {
   flex: none;
+}
+
+.habits section > .segmented {
+  margin: 12px 0;
 }
 
 .habits-empty {
