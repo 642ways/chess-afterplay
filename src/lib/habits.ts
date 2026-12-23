@@ -293,7 +293,7 @@ export function findings(games: HabitGame[], allChecked: Checked[]): Finding[] {
     }
 
     const letGo = checked.filter((c) => c.letGo).length;
-    if (letGo >= 3) {
+    if (letGo >= Math.max(3, checked.length * 0.06)) {
       out.push({
         id: "let-go",
         title: "Winning games get away from you",
@@ -371,16 +371,27 @@ export function worstSlips(games: HabitGame[], checked: Checked[], max: number):
 /** The moves up to the position where a slip was made. */
 export const boardMoves = (g: HabitGame, ply: number) => sansOf(g).slice(0, ply - 1);
 
-/** Saved engine checks. */
+/** Saved engine checks: the newest ones, in localStorage. All of them are in game-store.ts. */
 export function readChecked(raw: string | null): Checked[] {
   try {
     const v: unknown = JSON.parse(raw ?? "[]");
-    if (!Array.isArray(v)) return [];
-    return (v as Partial<Checked>[]).filter(
-      (c): c is Checked =>
-        typeof c?.id === "string" && Array.isArray(c.slips) && !!c.phases && PHASES.every((p) => typeof c.phases?.[p]?.moves === "number"),
-    );
+    return Array.isArray(v) ? v.filter(isChecked) : [];
   } catch {
     return [];
   }
 }
+
+export function isChecked(v: unknown): v is Checked {
+  const c = v as Partial<Checked> | null;
+  return typeof c?.id === "string" && Array.isArray(c.slips) && !!c.phases && PHASES.every((p) => typeof c.phases?.[p]?.moves === "number");
+}
+
+/** Every check once; the first list wins. */
+export function mergeChecked(first: Checked[], rest: Checked[]): Checked[] {
+  const ids = new Set(first.map((c) => c.id));
+  return [...first, ...rest.filter((c) => !ids.has(c.id))];
+}
+
+/** The checks of the games played last. The home page finds your new games with them. */
+export const newestChecked = (checked: Checked[], max: number): Checked[] =>
+  checked.length <= max ? checked : [...checked].sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0)).slice(0, max);

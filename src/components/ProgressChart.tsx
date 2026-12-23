@@ -2,7 +2,10 @@
 
 import { useMemo, useState } from "react";
 import type { Checked } from "@/lib/habits";
-import { average, AVERAGE_OF, change, COMPARE_FROM, MIN_GAMES, progressPoints, timeClasses, type ProgressPoint } from "@/lib/progress";
+import { average, averageOf, change, COMPARE_FROM, MIN_GAMES, progressPoints, spread, timeClasses, type ProgressPoint } from "@/lib/progress";
+
+const DOTS = 300; // more would be one gray band, and slow on a phone
+const ROWS = 100;
 
 const pct = (v: number) => `${v.toFixed(1)}%`;
 const count = (v: number) => v.toFixed(1);
@@ -53,11 +56,12 @@ export function ProgressSection({ checked, who }: { checked: Checked[]; who: str
           <Chart title="Accuracy" points={points} value={(p) => p.accuracy} good="up" format={pct} at={shown} onPoint={setAt} />
           <Chart title="Mistakes per game" points={points} value={(p) => p.mistakes} good="down" format={count} at={shown} onPoint={setAt} />
           <p className="fineprint">
-            Each dot is a game; the line is the average of the last {AVERAGE_OF}. Games under 10 moves are left out.
+            {points.length <= DOTS ? "Each dot is a game; the" : "The"} line is the average of the last {averageOf(points.length)}{" "}
+            games. Games under 10 moves are left out.
             {missing > 0 && ` After ${missing} more checked ${missing === 1 ? "game" : "games"}, this also says whether you're improving.`}
           </p>
           <details className="trend-table">
-            <summary>Show the numbers</summary>
+            <summary>Show the numbers{points.length > ROWS && ` of the last ${ROWS} games`}</summary>
             <div className="trend-scroll" tabIndex={0} role="region" aria-label="Accuracy and mistakes per game">
               <table className="habits-table">
                 <thead>
@@ -68,7 +72,7 @@ export function ProgressSection({ checked, who }: { checked: Checked[]; who: str
                   </tr>
                 </thead>
                 <tbody>
-                  {[...points].reverse().map((p) => (
+                  {points.slice(-ROWS).reverse().map((p) => (
                     <tr key={p.id}>
                       <th scope="row">{day(p.playedAt)}</th>
                       <td>{pct(p.accuracy)}</td>
@@ -103,7 +107,7 @@ function Chart({
   onPoint: (i: number | null) => void;
 }) {
   const values = points.map(value);
-  const averages = average(values);
+  const averages = average(values, averageOf(values.length));
   const c = change(values, good);
   const now = c ? c.recent : values.reduce((s, v) => s + v, 0) / values.length;
   const last = values.length - 1;
@@ -112,7 +116,12 @@ function Chart({
   const [low, high] = good === "up" ? [Math.min(90, Math.floor(Math.min(...values) / 10) * 10), 100] : [0, Math.max(2, Math.ceil(Math.max(...values) / 2) * 2)];
   const x = (i: number) => (i / last) * 100;
   const y = (v: number) => 100 - ((v - low) / (high - low)) * 100;
-  const line = averages.flatMap((a, i) => (a === null ? [] : [`${x(i)},${y(a)}`])).join(" ");
+  const line = spread(values.length, DOTS)
+    .flatMap((i) => {
+      const a = averages[i];
+      return a === null ? [] : [`${x(i)},${y(a)}`];
+    })
+    .join(" ");
 
   let sentence = `Average of ${values.length} games.`;
   if (c) {
@@ -166,9 +175,8 @@ function Chart({
               <line key={g} x1="0" x2="100" y1={g} y2={g} className="trend-grid" vectorEffect="non-scaling-stroke" />
             ))}
           </svg>
-          {values.map((v, i) => (
-            <span key={points[i].id} className="trend-dot" style={{ left: `${x(i)}%`, top: `${y(v)}%` }} />
-          ))}
+          {values.length <= DOTS &&
+            values.map((v, i) => <span key={points[i].id} className="trend-dot" style={{ left: `${x(i)}%`, top: `${y(v)}%` }} />)}
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <polyline points={line} className="trend-line" vectorEffect="non-scaling-stroke" />
           </svg>

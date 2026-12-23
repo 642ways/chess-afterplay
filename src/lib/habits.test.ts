@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { LINES } from "@/data/training-lines";
-import { boardMoves, checkGame, findings, inPeriod, lineFor, lacksReasons, openingRows, phaseOf, phaseRows, readChecked, readGames, reasonRows, tally, toParsed, worstSlips, type Checked, type HabitGame } from "./habits";
+import { boardMoves, checkGame, findings, inPeriod, lineFor, lacksReasons, mergeChecked, newestChecked, openingRows, phaseOf, phaseRows, readChecked, readGames, reasonRows, tally, toParsed, worstSlips, type Checked, type HabitGame } from "./habits";
 import type { GameSummary } from "./import-types";
 import { loadOpenings } from "./openings";
 import type { Why } from "./reasons";
@@ -246,7 +246,23 @@ describe("the reasons behind your mistakes", () => {
   });
 });
 
+describe("saved checks", () => {
+  const at = (id: string, playedAt?: number, accuracy = 80) => checked(id, { playedAt, accuracy });
+  it("puts the two places together, each game once, the quick one first", () => {
+    const merged = mergeChecked([at("a", 1, 90)], [at("a", 1, 50), at("b", 2)]);
+    expect(merged.map((c) => [c.id, c.accuracy])).toEqual([["a", 90], ["b", 80]]);
+  });
+  it("keeps the last games played for the home page, not the last ones checked", () => {
+    expect(newestChecked([at("old", 1), at("undated"), at("new", 9), at("mid", 5)], 2).map((c) => c.id)).toEqual(["new", "mid"]);
+  });
+});
+
 describe("findings in a long history", () => {
+  it("doesn't call a few wins that got away out of hundreds a habit", () => {
+    const games = many(200, { result: "win" });
+    const found = (n: number) => findings(games, games.map((g, i) => checked(g.id, { letGo: i < n }))).some((f) => f.id === "let-go");
+    expect([found(5), found(20)]).toEqual([false, true]);
+  });
   it("doesn't call an opening from a few of many games a habit", () => {
     const list = [...many(396, { result: "win", opening: "Italian Game" }), ...many(4, { result: "loss", opening: "Grob Opening" })];
     expect(findings(list, []).find((f) => f.id === "opening-bad")).toBeUndefined();

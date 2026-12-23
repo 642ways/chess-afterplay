@@ -1,24 +1,27 @@
-import type { HabitGame } from "./habits";
+import { isChecked, type Checked, type HabitGame } from "./habits";
 import type { History } from "./history";
 
 /*
- * Games already read, kept in the browser (IndexedDB: thousands of games don't fit in
- * localStorage). Only a shortcut: when the browser blocks it, the games are read again.
+ * Games already read and engine checks already done, kept in the browser (IndexedDB:
+ * thousands of them don't fit in localStorage). When the browser blocks it, the games are
+ * read again and only the newest checks are remembered (see readChecked).
  */
 
 const NAME = "afterplay";
-const VERSION = 1; // raise it when HabitGame changes: the stores are emptied and the games read again
+const VERSION = 2; // when HabitGame changes: raise it, and empty "games" and "players" below. Never empty "checks".
 
 let opening: Promise<IDBDatabase> | null = null;
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
     const req = indexedDB.open(NAME, VERSION);
-    req.onupgradeneeded = () => {
+    req.onupgradeneeded = (e) => {
       const db = req.result;
-      for (const store of [...db.objectStoreNames]) db.deleteObjectStore(store);
-      db.createObjectStore("games"); // "chesscom:ann|<game id>" -> HabitGame
-      db.createObjectStore("players"); // "chesscom:ann" -> { next }
+      if (e.oldVersion < 1) {
+        db.createObjectStore("games"); // "chesscom:ann|<game id>" -> HabitGame
+        db.createObjectStore("players"); // "chesscom:ann" -> { next }
+      }
+      if (e.oldVersion < 2) db.createObjectStore("checks"); // <game id> -> Checked, for every player
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => {
@@ -42,6 +45,12 @@ const result = <T>(req: IDBRequest<T>) =>
     req.onerror = () => reject(req.error);
   });
 
+const finished = (tx: IDBTransaction) =>
+  new Promise<void>((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () => reject(tx.error);
+  });
+
 export async function readSaved(who: string): Promise<History> {
   try {
     const tx = (await open()).transaction(["games", "players"]);
@@ -62,11 +71,28 @@ export async function saveGames(who: string, games: HabitGame[], next: string | 
     const tx = (await open()).transaction(["games", "players"], "readwrite");
     for (const g of games) tx.objectStore("games").put(g, `${who}|${g.id}`);
     tx.objectStore("players").put({ next }, who);
-    await new Promise<void>((resolve, reject) => {
-      tx.oncomplete = () => resolve();
-      tx.onabort = tx.onerror = () => reject(tx.error);
-    });
+    await finished(tx);
   } catch {
     // Storage full or blocked: the games still show for this visit.
+  }
+}
+
+export async function readChecks(): Promise<Checked[]> {
+  try {
+    const store = (await open()).transaction("checks").objectStore("checks");
+    return (await result(store.getAll() as IDBRequest<unknown[]>)).filter(isChecked);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveChecks(checks: Checked[]): Promise<void> {
+  if (checks.length === 0) return;
+  try {
+    const tx = (await open()).transaction("checks", "readwrite");
+    for (const c of checks) tx.objectStore("checks").put(c, c.id);
+    await finished(tx);
+  } catch {
+    // Storage full or blocked: localStorage still has the newest ones.
   }
 }

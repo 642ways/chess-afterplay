@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readChecked, type Checked, type HabitGame } from "./habits";
-import { average, change, progressPoints, stampChecked, timeClasses } from "./progress";
+import { average, averageOf, change, progressPoints, spread, stampChecked, timeClasses } from "./progress";
 
 const ME = "chesscom:ann";
 const check = (id: string, o: Partial<Checked> = {}): Checked => ({
@@ -55,6 +55,17 @@ describe("timeClasses", () => {
       { timeClass: "rapid", games: 2 },
       { timeClass: "blitz", games: 1 },
     ]);
+  });
+});
+
+describe("a long history", () => {
+  it("averages over more games, so the line shows more than noise", () => {
+    expect([20, 300, 1000, 5000].map(averageOf)).toEqual([10, 20, 50, 250]);
+    expect(average([1, 2, 3, 4, 5, 6, 7], 5).slice(-2)).toEqual([4, 5]);
+  });
+  it("draws a few places spread over all of them", () => {
+    expect(spread(3, 5)).toEqual([0, 1, 2]);
+    expect(spread(1001, 5)).toEqual([0, 250, 500, 750, 1000]);
   });
 });
 

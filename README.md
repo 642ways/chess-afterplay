@@ -123,10 +123,11 @@ visit only asks for new games and carries on if it was interrupted. Lichess send
 faster. The report covers all games, the last year or the last 50. What stands out is at the top; the details are behind tabs, and the address
 remembers which one (`/habits#clock`). "New" games are the ones played after the last checked game
 (`src/lib/new-games.ts`). Results by color and opening, and losses on
-time, show straight away. **Check games with the engine** then reviews 20 games at a time in the browser and adds where
+time, show straight away. **Check games with the engine** then reviews 20 games at a time, or all of them, in the browser and adds where
 you slip (opening, middlegame, endgame), what kind of mistake it is, and the most expensive moves, each with a link to
 the position. "What stands out" only says something when enough games support it. The rules are in `src/lib/habits.ts`.
-Finished checks are kept in the browser, so a game is only checked once. The check asks the engine for one line per
+Finished checks are kept in the browser (IndexedDB; the newest also in `localStorage`, for the home page), so a game is
+only checked once and a long check can be stopped and continued. The check asks the engine for one line per
 position (a review asks for two, to spot Great moves) and starts the next game while the last one finishes.
 
 **Why they were mistakes** counts the reasons the review gives (`src/lib/reasons.ts`): a piece left to be taken, a fork, a

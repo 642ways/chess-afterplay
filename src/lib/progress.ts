@@ -55,10 +55,21 @@ export const MIN_GAMES = 5; // for a first average, so for a chart at all
 
 const mean = (v: number[]) => v.reduce((s, x) => s + x, 0) / v.length;
 
-/** For each game, the average of the last ten up to it; null until there are five. */
-export function average(values: number[]): (number | null)[] {
-  return values.map((_, i) => (i + 1 < MIN_GAMES ? null : mean(values.slice(Math.max(0, i + 1 - AVERAGE_OF), i + 1))));
+/** How many games to average: ten, or more in a long history, where ten would only show the noise. */
+export const averageOf = (games: number) => Math.max(AVERAGE_OF, Math.round(games / 200) * 10);
+
+/** For each game, the average of the last ones up to it; null until there are five. */
+export function average(values: number[], of = AVERAGE_OF): (number | null)[] {
+  let sum = 0;
+  return values.map((v, i) => {
+    sum += v - (i >= of ? values[i - of] : 0);
+    return i + 1 < MIN_GAMES ? null : sum / Math.min(i + 1, of);
+  });
 }
+
+/** At most `max` places spread evenly over a list, the last one included. */
+export const spread = (length: number, max: number): number[] =>
+  length <= max ? Array.from({ length }, (_, i) => i) : Array.from({ length: max }, (_, i) => Math.round((i * (length - 1)) / (max - 1)));
 
 export interface Change {
   games: number; // in each of the two groups

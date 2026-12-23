@@ -13,6 +13,8 @@ import {
   lacksReasons,
   LAST,
   lineFor,
+  mergeChecked,
+  newestChecked,
   openingRows,
   phaseRows,
   readChecked,
@@ -27,7 +29,7 @@ import {
   type Period,
   type Tally,
 } from "@/lib/habits";
-import { readSaved, saveGames } from "@/lib/game-store";
+import { readChecks, readSaved, saveChecks, saveGames } from "@/lib/game-store";
 import { fetchGames, readHistory } from "@/lib/history";
 import type { GameSummary } from "@/lib/import-types";
 import { CHECKED_KEY, newGames, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
@@ -42,7 +44,7 @@ import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
 import { Topbar } from "./Topbar";
 
-const KEEP = 1000; // checked games to remember; about 1 MB
+const QUICK_KEEP = 300; // checks in localStorage, for the home page; IndexedDB has them all
 const BATCH = 20; // games to check in one go
 
 const SITE: Record<Source, string> = { chesscom: "chess.com", lichess: "Lichess" };
@@ -60,6 +62,7 @@ interface Run {
   done: number; // games finished
   total: number;
   part: number; // 0..1 of all the positions
+  left?: number; // ms to go, once there is something to go by
 }
 
 /**
@@ -103,7 +106,7 @@ export function Habits() {
         const next = update(old);
         if (next === old) return old;
         try {
-          localStorage.setItem(CHECKED_KEY, JSON.stringify(next));
+          localStorage.setItem(CHECKED_KEY, JSON.stringify(newestChecked(next, QUICK_KEEP)));
         } catch {
           // Storage full or blocked; the results still show for this visit.
         }
@@ -183,23 +186,42 @@ export function Habits() {
       enginesRef.current = engines;
       const save = (g: HabitGame, review: GameReview) => {
         const [result] = stampChecked([checkGame(review, g.color, g.result, g.id)], [g], who);
-        remember((old) => [result, ...old.filter((c) => c.id !== result.id)].slice(0, KEEP));
+        remember((old) => [result, ...old.filter((c) => c.id !== result.id)]);
+        void saveChecks([result]);
       };
-      // One line per position is enough here: nothing on this page uses the second-best move.
-      await analyzeGames(
-        queue.map(toParsed),
-        { preset: "fast", lines: 1 },
-        engines,
-        {
-          onProgress: (p) => setRun((r) => r && { ...r, part: p.done / p.total }),
-          onGame: (i, review) => {
-            save(queue[i], review);
-            setRun((r) => r && { ...r, done: r.done + 1 });
+      let done = 0;
+      let busy = 0; // ms worked; a phone or laptop that slept in between doesn't count
+      let last = performance.now();
+      // A few games at a time: every position of thousands of games wouldn't fit in memory.
+      for (let start = 0; start < queue.length; start += BATCH) {
+        const batch = queue.slice(start, start + BATCH).flatMap((game) => {
+          try {
+            return [{ game, parsed: toParsed(game) }];
+          } catch {
+            return []; // a damaged game shouldn't stop the others
+          }
+        });
+        // One line per position is enough here: nothing on this page uses the second-best move.
+        await analyzeGames(
+          batch.map((b) => b.parsed),
+          { preset: "fast", lines: 1 },
+          engines,
+          {
+            onProgress: (p) => setRun((r) => r && { ...r, part: (start + (p.done / p.total) * batch.length) / queue.length }),
+            onGame: (i, review) => {
+              save(batch[i].game, review);
+              done++;
+              const now = performance.now();
+              busy += Math.min(now - last, 60_000);
+              last = now;
+              const left = done >= 5 ? (busy / done) * (queue.length - done) : undefined;
+              setRun((r) => r && { ...r, done, left });
+            },
           },
-        },
-        abort.signal,
-      );
-      if (abort.signal.aborted) return;
+          abort.signal,
+        );
+        if (abort.signal.aborted) return;
+      }
       stop();
     } catch (err) {
       if (abort.signal.aborted) return;
@@ -208,17 +230,50 @@ export function Habits() {
     }
   }, [remember, stop]);
 
+  // A phone that locks its screen stops the engine, so keep it on during a check.
+  const running = run !== null;
+  useEffect(() => {
+    if (!running) return;
+    let over = false;
+    let lock: WakeLockSentinel | undefined;
+    const hold = async () => {
+      if (document.visibilityState !== "visible") return; // the browser lets go when the tab is hidden
+      try {
+        const got = await navigator.wakeLock.request("screen");
+        if (over) void got.release();
+        else lock = got;
+      } catch {
+        // Not supported, or the battery is low.
+      }
+    };
+    void hold();
+    document.addEventListener("visibilitychange", hold);
+    return () => {
+      over = true;
+      document.removeEventListener("visibilitychange", hold);
+      void lock?.release();
+    };
+  }, [running]);
+
   // The player from last time: load their newest games without being asked.
   useEffect(() => {
     let gone = false;
     const open = async () => {
-      const saved = readChecked(localStorage.getItem(CHECKED_KEY));
-      setChecked(saved);
+      const quick = readChecked(localStorage.getItem(CHECKED_KEY));
+      setChecked(quick);
       const player = readPlayer(localStorage.getItem(USER_KEY));
+      if (player) {
+        setSource(player.source);
+        setUser(player.name);
+        setAsking(false);
+      }
+      const stored = await readChecks();
+      if (gone) return;
+      const saved = mergeChecked(quick, stored);
+      setChecked((now) => mergeChecked(now, stored));
+      const known = new Set(stored.map((c) => c.id));
+      void saveChecks(quick.filter((c) => !known.has(c.id))); // from before there was a store
       if (!player) return;
-      setSource(player.source);
-      setUser(player.name);
-      setAsking(false);
       const games = await load(player);
       if (gone || !games || location.hash !== "#check") return;
       history.replaceState(null, "", location.pathname); // so a reload doesn't check again
@@ -476,7 +531,8 @@ function Report({
                 Stop
               </button>
               <span className="muted">
-                {run.done} of {run.total} games checked. Results below update as it goes.
+                {run.done.toLocaleString()} of {run.total.toLocaleString()} games checked
+                {run.left !== undefined && run.total > BATCH && `, ${timeLeft(run.left)}`}. Results below update as it goes.
               </span>
             </div>
           </div>
@@ -491,11 +547,22 @@ function Report({
                       ? `Check ${next.length} more`
                       : "Check games with the engine"}
                 </button>
+                {left.length > next.length && reading?.kind !== "older" && (
+                  <button type="button" className="btn btn-plain" onClick={() => onCheck(left)}>
+                    Check all {left.length.toLocaleString()}
+                  </button>
+                )}
               </div>
               {mine.length === 0 && (
                 <p className="fineprint">
                   Finds where you make mistakes in your newest {next.length} games. It runs on this device and can take a
                   minute; keep this tab open.
+                </p>
+              )}
+              {left.length > 5 * BATCH && reading?.kind !== "older" && (
+                <p className="fineprint">
+                  Checking all of them takes a while: about {duration(left.length * 1000)} on a fast computer, longer on a phone. You can stop at
+                  any time and go on later; finished games are kept.
                 </p>
               )}
             </div>
@@ -690,6 +757,15 @@ async function readInParts(list: GameSummary[], name: string): Promise<HabitGame
   }
   return out;
 }
+
+/** "5 minutes", "2 hours" */
+function duration(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  if (minutes < 90) return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+  return `${Math.round(minutes / 60)} hours`;
+}
+
+const timeLeft = (ms: number) => (ms < 60_000 ? "less than a minute left" : `about ${duration(ms)} left`);
 
 const record = (t: Tally) => `${t.wins}, ${t.draws}, ${t.losses}`;
 
