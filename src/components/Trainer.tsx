@@ -21,6 +21,7 @@ import {
 } from "@/lib/trainer";
 import type { Color } from "@/lib/types";
 import { DrillView } from "./DrillView";
+import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
 
 const OWN_KEY = "afterplay:trainer-lines";
@@ -156,7 +157,7 @@ export function Trainer() {
 
   return (
     <div className="app">
-      <Topbar current="train" onCurrent={openList} />
+      <Topbar current="practice" onCurrent={openList} />
 
       <main className="main">
         {view.kind === "list" && (
@@ -251,6 +252,7 @@ function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen
 
   return (
     <div className="import trainer-list">
+      <PracticeTabs current="/train" />
       <h1 className="import-title">Train your openings</h1>
       <p className="import-sub">
         Learn a line move by move, then play it from memory. Lines you know come back after a longer gap each time; lines you miss

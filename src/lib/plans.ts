@@ -92,7 +92,7 @@ export function mixed(plans: Plan[]): Plan[] {
 }
 
 /** What to practise: new positions, then the ones you missed; everything again once all are solved. */
-export function nextUp(plans: Plan[], solved: Solved): Plan[] {
+export function nextUp<T extends { id: string }>(plans: T[], solved: Solved): T[] {
   const fresh = plans.filter((p) => solved[p.id] === undefined);
   const missed = plans.filter((p) => solved[p.id] === false);
   return fresh.length + missed.length ? [...fresh, ...missed] : plans;

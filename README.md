@@ -99,11 +99,11 @@ moves" on the analysis board. Progress and your own lines are stored in the brow
 
 ## Home page and menu
 
-Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Openings, Middlegame, Habits. On phones it
-is a bar at the bottom. The home page has the review form, the practice tools, and **Today**: opening lines due for
-review, middlegame positions you missed, and games you played since the last habits check (`src/lib/today.ts`). The
-first two come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
-minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed` and `/habits#check` start them directly.
+Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Practice, Habits. On phones it
+is a bar at the bottom. Practice holds the three trainers, with a switch between them (`PracticeTabs.tsx`). The home page has the review form, the practice tools, and **Today**: opening lines due for
+review, middlegame positions you missed, endgames to try again, and games you played since the last habits check (`src/lib/today.ts`). The
+first three come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
+minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed`, `/endgame#missed` and `/habits#check` start them directly.
 
 ## Middlegame trainer
 
@@ -114,6 +114,17 @@ miss come back. Some opening lines link to a middlegame that grows out of them.
 
 The positions are in `src/data/plans.ts` and the logic is in `src/lib/plans.ts`. Every plan was scored with Stockfish
 before it went in: the wrong ones are at least a third of a pawn worse. Results stay in the browser.
+
+## Endgame trainer
+
+`/endgame` has 19 endgames to play out against the engine: basic checkmates, king and pawn (winning, and saving the
+draw), and a few with a queen, rook or bishop. After each of your moves the engine checks whether the win or the draw is
+still there. If it isn't, the game stops and you can take the move back. An endgame is done when you finish it without a
+slip or a hint; the others come back under Today.
+
+The positions are in `src/data/endings.ts` and the rules in `src/lib/endings.ts`. Winning and drawn endings are told
+apart by the engine's score. Checked against an exact table on 1,200 random king-and-pawn endings, that was right every
+time. The other endings were checked by playing them out many times and comparing close scores with a deeper search.
 
 ## Your habits
 

@@ -2,13 +2,12 @@
 
 import type { MouseEvent } from "react";
 
-export type Page = "review" | "analysis" | "train" | "middlegame" | "habits";
+export type Page = "review" | "analysis" | "practice" | "habits";
 
 const PAGES: { id: Page; href: string; label: string; icon: string }[] = [
   { id: "review", href: "/", label: "Review", icon: "M5 12.5l4.5 4.5L19 7" },
   { id: "analysis", href: "/analysis", label: "Analysis", icon: "M4 4h16v16H4zM12 4v16M4 12h16" },
-  { id: "train", href: "/train", label: "Openings", icon: "M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14" },
-  { id: "middlegame", href: "/middlegame", label: "Middlegame", icon: "M12 3a6 6 0 0 1 3.5 10.9V17h-7v-3.1A6 6 0 0 1 12 3zM9.5 20.5h5" },
+  { id: "practice", href: "/train", label: "Practice", icon: "M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14" },
   { id: "habits", href: "/habits", label: "Habits", icon: "M5 20v-7M12 20V4M19 20v-11" },
 ];
 

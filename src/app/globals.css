@@ -474,7 +474,8 @@ label {
 }
 
 .segmented-item[aria-pressed="true"],
-.segmented-item[aria-checked="true"] {
+.segmented-item[aria-checked="true"],
+.segmented-item[aria-current="page"] {
   background: var(--surface-3);
   color: var(--label);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -2268,6 +2269,40 @@ a.resume {
 
 .trainer-plan .btn {
   background: var(--surface-3);
+}
+
+/* The switch between the trainers. */
+.practice-tabs .segmented-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* ---------- Endgame trainer ---------- */
+
+.endgame-tip {
+  margin: -4px 0 8px;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Keeps its height as the text changes, so what's below doesn't jump. */
+.endgame-turn {
+  min-height: 96px;
+}
+
+.endgame-how .btn {
+  margin-left: -14px;
+}
+
+.endgame-how ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--label-2);
 }
 
 /* ---------- Middlegame trainer ---------- */

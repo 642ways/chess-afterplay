@@ -25,6 +25,12 @@ describe("today", () => {
     expect(today({}, { a: false }, now, 3)!.tasks.map((x) => x.id)).toEqual(["middlegame", "games"]);
     expect(today({}, {}, now, 1)!.tasks[0].title).toBe("1 new game to check");
   });
+  it("brings back the endgames that went wrong", () => {
+    const task = { id: "endgame", title: "2 endgames to try again", href: "/endgame#missed" };
+    expect(today({}, {}, now, 0, { a: false, b: false, c: true })).toEqual({ tasks: [task] });
+    expect(today({}, {}, now, 0, { a: true })!.tasks).toEqual([]);
+    expect(today({}, { a: false }, now, 1, { a: false })!.tasks.map((x) => x.id)).toEqual(["middlegame", "endgame", "games"]);
+  });
   it("says when the next review is once everything is done", () => {
     const at = (days: number) => today({ a: { level: 1, due: now + days * DAY }, b: { level: 5, due: now + 30 * DAY } }, { a: true }, now)!;
     expect(at(1)).toEqual({ tasks: [], note: "All done. Your next opening review is tomorrow." });

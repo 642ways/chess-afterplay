@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useId, useState } from "react";
 import { DEPTHS, type DepthPreset } from "@/lib/analyze";
+import { ENDINGS_KEY } from "@/lib/endings";
 import type { GameSummary } from "@/lib/import-types";
 import { readChecked } from "@/lib/habits";
 import { CHECKED_KEY, newGames, playedGames, playerId, readPlayer, USER_KEY } from "@/lib/new-games";
@@ -136,6 +137,11 @@ export function ImportPanel({ onAnalyze, onBoard, error, resume }: Props) {
             </Link>
           </li>
           <li>
+            <Link href="/endgame" className="gamelist-item">
+              <Tool name="Endgame trainer" text="Win won positions and save drawn ones against the engine." />
+            </Link>
+          </li>
+          <li>
             <Link href="/habits" className="gamelist-item">
               <Tool name="Your habits" text="See what keeps going wrong across your recent games." />
             </Link>
@@ -187,7 +193,7 @@ function TodayCard() {
     let gone = false;
     let fresh = 0;
     const show = () =>
-      setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now(), fresh));
+      setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now(), fresh, readSolved(localStorage.getItem(ENDINGS_KEY))));
     const read = async () => {
       try {
         show(); // the training right away, the games once the site answers

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PLANS, THEMES } from "@/data/plans";
 import { mixed, nextUp, readSolved, SOLVED_KEY, type Plan, type Solved } from "@/lib/plans";
 import { PlanView } from "./PlanView";
+import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
 
 const PATH = "/middlegame";
@@ -68,7 +69,7 @@ export function PlanTrainer() {
 
   return (
     <div className="app">
-      <Topbar current="middlegame" onCurrent={openList} />
+      <Topbar current="practice" onCurrent={openList} />
 
       <main className="main">
         {view.kind === "list" && <ThemeList solved={solved} onOpen={openQueue} />}
@@ -102,6 +103,7 @@ function ThemeList({ solved, onOpen }: { solved: Solved; onOpen: (queue: Plan[])
 
   return (
     <div className="import trainer-list">
+      <PracticeTabs current="/middlegame" />
       <h1 className="import-title">Know what to do next</h1>
       <p className="import-sub">
         The opening is over and nothing is attacked. Now what? Look at a real position, choose a plan, and see why one
