@@ -42,7 +42,7 @@ export function Summary({ review, onJump }: { review: GameReview; onJump: (cls: 
           {CLASS_ORDER.map((cls) => (
             <tr key={cls}>
               <td>
-                <CountButton n={w[cls] ?? 0} label={`First ${CLASS_META[cls].label} move by White`} onClick={() => onJump(cls, "w")} color={CLASS_META[cls].color} />
+                <CountButton n={w[cls] ?? 0} label={`First ${CLASS_META[cls].label} move by White`} onClick={() => onJump(cls, "w")} color={CLASS_META[cls].text} />
               </td>
               <th scope="row">
                 <span className="counts-label">
@@ -51,7 +51,7 @@ export function Summary({ review, onJump }: { review: GameReview; onJump: (cls: 
                 </span>
               </th>
               <td>
-                <CountButton n={b[cls] ?? 0} label={`First ${CLASS_META[cls].label} move by Black`} onClick={() => onJump(cls, "b")} color={CLASS_META[cls].color} />
+                <CountButton n={b[cls] ?? 0} label={`First ${CLASS_META[cls].label} move by Black`} onClick={() => onJump(cls, "b")} color={CLASS_META[cls].text} />
               </td>
             </tr>
           ))}

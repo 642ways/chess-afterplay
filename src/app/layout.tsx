@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { LOOK_SCRIPT } from "@/lib/settings";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -7,14 +8,16 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1d1c1a",
-  colorScheme: "dark",
   viewportFit: "cover", // so env(safe-area-inset-*) keeps the menu clear of the iPhone home bar
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en">
+    // The script changes <html> before React arrives, so React shouldn't compare its attributes.
+    <html lang="en" data-theme="dark" data-board="green" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

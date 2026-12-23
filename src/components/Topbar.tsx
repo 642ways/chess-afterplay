@@ -1,6 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
+import { SettingsMenu } from "./SettingsMenu";
 
 export type Page = "review" | "analysis" | "practice" | "habits";
 
@@ -49,6 +50,7 @@ export function Topbar({ current, onCurrent, onHome }: { current: Page; onCurren
           </a>
         ))}
       </nav>
+      <SettingsMenu />
     </header>
   );
 }

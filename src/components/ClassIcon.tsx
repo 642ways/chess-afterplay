@@ -1,16 +1,16 @@
 import type { Classification } from "@/lib/types";
 
-export const CLASS_META: Record<Classification, { label: string; color: string; ink: string }> = {
-  brilliant: { label: "Brilliant", color: "var(--c-brilliant)", ink: "#06201f" },
-  great: { label: "Great", color: "var(--c-great)", ink: "#0b1826" },
-  best: { label: "Best", color: "var(--c-best)", ink: "#0f1f05" },
-  excellent: { label: "Excellent", color: "var(--c-excellent)", ink: "#0f1f05" },
-  good: { label: "Good", color: "var(--c-good)", ink: "#141a12" },
-  book: { label: "Book", color: "var(--c-book)", ink: "#1f1408" },
-  inaccuracy: { label: "Inaccuracy", color: "var(--c-inaccuracy)", ink: "#261c00" },
-  mistake: { label: "Mistake", color: "var(--c-mistake)", ink: "#2a1400" },
-  miss: { label: "Miss", color: "var(--c-miss)", ink: "#2b0a0e" },
-  blunder: { label: "Blunder", color: "var(--c-blunder)", ink: "#ffffff" },
+export const CLASS_META: Record<Classification, { label: string; color: string; text: string; ink: string }> = {
+  brilliant: { label: "Brilliant", color: "var(--c-brilliant)", text: "var(--t-brilliant)", ink: "#06201f" },
+  great: { label: "Great", color: "var(--c-great)", text: "var(--t-great)", ink: "#0b1826" },
+  best: { label: "Best", color: "var(--c-best)", text: "var(--t-best)", ink: "#0f1f05" },
+  excellent: { label: "Excellent", color: "var(--c-excellent)", text: "var(--t-excellent)", ink: "#0f1f05" },
+  good: { label: "Good", color: "var(--c-good)", text: "var(--t-good)", ink: "#141a12" },
+  book: { label: "Book", color: "var(--c-book)", text: "var(--t-book)", ink: "#1f1408" },
+  inaccuracy: { label: "Inaccuracy", color: "var(--c-inaccuracy)", text: "var(--t-inaccuracy)", ink: "#261c00" },
+  mistake: { label: "Mistake", color: "var(--c-mistake)", text: "var(--t-mistake)", ink: "#2a1400" },
+  miss: { label: "Miss", color: "var(--c-miss)", text: "var(--t-miss)", ink: "#2b0a0e" },
+  blunder: { label: "Blunder", color: "var(--c-blunder)", text: "var(--t-blunder)", ink: "#ffffff" },
 };
 
 export const CLASS_ORDER: Classification[] = [

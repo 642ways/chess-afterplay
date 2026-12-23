@@ -105,6 +105,17 @@ review, middlegame positions you missed, endgames to try again, and games you pl
 first three come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
 minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed`, `/endgame#missed` and `/habits#check` start them directly.
 
+## Settings
+
+The button at the end of the header opens the settings: the theme (Auto follows the device, or Light or Dark), four
+board colors and move sounds, which start switched off. They are kept in this browser (`src/lib/settings.ts`). A small
+script in the page's head sets the theme before anything is drawn, so a light page never flashes dark. Both themes are
+CSS variables in `globals.css`, and a test checks that text is readable on every background. The sounds are made in the
+browser (`src/lib/sound.ts`), so there are no audio files.
+
+There is an icon for the phone's home screen but on purpose no web app manifest: on an iPhone, an installed web app has
+its own storage, so the progress saved in Safari would seem to be gone.
+
 ## Middlegame trainer
 
 `/middlegame` shows 61 middlegame positions, some from famous games, each with three or four plans. Pick one from the list or play its move

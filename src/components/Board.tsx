@@ -1,9 +1,11 @@
 "use client";
 
 import { Chess } from "chess.js";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultPieces } from "react-chessboard";
+import { playSound, soundFor } from "@/lib/sound";
 import type { Classification } from "@/lib/types";
+import { getSettings } from "@/lib/use-settings";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
@@ -37,6 +39,17 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
   const playing = !!onMove;
   const editing = !!onSquare && !onMove;
   const live = playing || editing; // the board takes input
+
+  // A sound for each move that lands on the board, yours or not. A new position without a move is silent.
+  const heard = useRef(fen);
+  const moved = !!lastMove;
+  useEffect(() => {
+    const before = heard.current;
+    heard.current = fen;
+    if (before === fen || !moved || !getSettings().sound) return;
+    const s = soundFor(before, fen);
+    if (s) playSound(s);
+  }, [fen, moved]);
 
   // Legal moves by starting square, for the side to move.
   const legal = useMemo(() => {

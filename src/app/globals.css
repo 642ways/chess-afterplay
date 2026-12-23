@@ -1,10 +1,11 @@
 /*
- * Design read: a game-analysis tool for club players, board first, in a warm
- * dark theme close to the review screens chess players already know.
+ * Design read: a game-analysis tool for club players, board first, in warm
+ * dark and light themes close to the review screens chess players already know.
  * Dials: ENERGY 2, RHYTHM 2, MOTION 1 (hover and state changes only).
  *
- * Why dark only: players spend long stretches looking at the board, and the
- * classification colours need a dark field to stay readable as small badges.
+ * Two themes: <html data-theme> says which one, set by the script in src/lib/settings.ts.
+ * Every color that differs is a variable here. Grades have two: --c-* fills badges and
+ * marks and is the same in both themes, --t-* is for text (contrast is tested).
  * Why system fonts: native UI feel and no font download (HIG: don't embed system fonts).
  * Identity motif: the two-tone square in the wordmark and the raised green
  * primary button, echoing a board square and a pressed chess clock.
@@ -18,6 +19,14 @@
   --surface-2: #2f2d29;
   --surface-3: #3b3934;
   --well: #171614;
+  --track: #55524b; /* a switch that is off */
+  --raised: #3b3934; /* the pressed part of a segmented control */
+  --stripe: rgba(255, 255, 255, 0.025);
+  --btn: #2f2d29; /* buttons next to the board and in cards */
+  --btn-line: transparent;
+  --tone-base: #2f2d29; /* what a card's tone is mixed into */
+  --neutral: #9e998e; /* the tone of a card without one */
+  --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   --separator: rgba(255, 255, 255, 0.08);
   --separator-strong: rgba(255, 255, 255, 0.15);
 
@@ -36,6 +45,10 @@
   --threat: #e0463a;
   --eval-white: #f1efe8;
   --eval-black: #3a3834;
+  --on-white: #1d1c1a;
+  --on-black: #f1efe8;
+  --black-card: #171614;
+  --error-text: #ffb4ab;
 
   --c-brilliant: #26b2a8;
   --c-great: #5c8fc4;
@@ -47,6 +60,17 @@
   --c-mistake: #ee8b32;
   --c-miss: #f0707a;
   --c-blunder: #e14c3f;
+
+  --t-brilliant: #26b2a8;
+  --t-great: #6f9fd2;
+  --t-best: #84b84c;
+  --t-excellent: #9ac05e;
+  --t-good: #9aab8c;
+  --t-book: #b99874;
+  --t-inaccuracy: #efbc2c;
+  --t-mistake: #ee8b32;
+  --t-miss: #f0707a;
+  --t-blunder: #ef6a5e;
 
   --chart: #5f97d0; /* one-series charts; not a grade color */
 
@@ -62,12 +86,78 @@
   --board: min(calc(100dvh - 230px), calc(100vw - 560px), 760px);
 }
 
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f4f2ec;
+  --surface: #fffefb;
+  --surface-2: #f1eee6;
+  --surface-3: #e4e0d5;
+  --well: #e9e5da;
+  --track: #a59e8f;
+  --raised: #ffffff;
+  --stripe: rgba(60, 50, 30, 0.035);
+  --btn: #fffefb;
+  --btn-line: rgba(60, 50, 30, 0.2);
+  --tone-base: #fffefb;
+  --neutral: #a08f66;
+  --shadow: 0 6px 20px rgba(60, 50, 30, 0.18);
+  --separator: rgba(60, 50, 30, 0.13);
+  --separator-strong: rgba(60, 50, 30, 0.26);
+
+  --label: #211f1b;
+  --label-2: #4d4940;
+  --label-3: #665f53;
+
+  --accent-hover: #3f6d1d;
+  --focus: #1f62c9;
+  --error-text: #9c2318;
+
+  --eval-white: #ffffff;
+  --black-card: #3a3834;
+
+  --t-brilliant: #0c6e67;
+  --t-great: #2d5e95;
+  --t-best: #3e6d12;
+  --t-excellent: #4f6c17;
+  --t-good: #57664b;
+  --t-book: #7a5931;
+  --t-inaccuracy: #7f5a00;
+  --t-mistake: #a04a06;
+  --t-miss: #b2303f;
+  --t-blunder: #b52a1e;
+
+  --chart: #3f78b5;
+}
+
+:root[data-board="brown"] {
+  --board-light: #f0d9b5;
+  --board-dark: #b58863;
+}
+
+:root[data-board="blue"] {
+  --board-light: #e4eaf0;
+  --board-dark: #7494b4;
+}
+
+:root[data-board="gray"] {
+  --board-light: #e6e5e2;
+  --board-dark: #97948e;
+}
+
 @media (prefers-contrast: more) {
   :root {
     --label-2: #e2ded5;
     --label-3: #c9c4b9;
     --separator: rgba(255, 255, 255, 0.2);
     --separator-strong: rgba(255, 255, 255, 0.35);
+  }
+
+  :root[data-theme="light"] {
+    --label-2: #37332b;
+    --label-3: #4d4940;
+    --separator: rgba(60, 50, 30, 0.35);
+    --separator-strong: rgba(60, 50, 30, 0.6);
   }
 }
 
@@ -166,7 +256,7 @@ label {
   align-items: center;
   justify-content: space-between;
   padding: 0 20px;
-  background: rgba(29, 28, 26, 0.78);
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
   -webkit-backdrop-filter: blur(20px) saturate(1.3);
   backdrop-filter: blur(20px) saturate(1.3);
   border-bottom: 1px solid var(--separator);
@@ -199,12 +289,113 @@ label {
   width: 18px;
   height: 18px;
   border-radius: 4px;
-  background: conic-gradient(var(--board-light) 0 25%, var(--board-dark) 0 50%, var(--board-light) 0 75%, var(--board-dark) 0);
+  background: conic-gradient(#ebe7d6 0 25%, #7b955a 0 50%, #ebe7d6 0 75%, #7b955a 0);
 }
 
 .menu {
   display: flex;
   gap: 4px;
+  margin-left: auto;
+}
+
+.settings {
+  position: relative;
+  margin: 0 -10px 0 8px;
+}
+
+.settings-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--label-2);
+}
+
+.settings-btn:hover,
+.settings-btn[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--label);
+}
+
+.settings-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+.settings-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(320px, calc(100vw - 24px));
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.settings-label {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.settings-panel .fineprint {
+  margin-bottom: 8px;
+}
+
+.settings-boards {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.settings-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 4px 6px;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-2);
+}
+
+.settings-board:hover {
+  background: var(--surface-2);
+}
+
+.settings-board[aria-checked="true"] {
+  border-color: var(--c-best);
+  color: var(--label);
+  font-weight: 600;
+}
+
+.settings-sample {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-sm);
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  margin-top: 4px;
 }
 
 .menu-item {
@@ -281,7 +472,7 @@ label {
   }
 
   .menu-item[aria-current="page"] {
-    color: var(--c-best);
+    color: var(--t-best);
   }
 
   .menu-item:focus-visible {
@@ -350,7 +541,8 @@ label {
 }
 
 .btn-plain {
-  background: var(--surface-2);
+  background: var(--btn);
+  box-shadow: inset 0 0 0 1px var(--btn-line);
   color: var(--label);
 }
 
@@ -418,7 +610,7 @@ label {
   padding: 10px 12px;
   border-radius: var(--radius);
   background: rgba(225, 76, 63, 0.14);
-  color: #ffb4ab;
+  color: var(--error-text);
   font-size: 14px;
   line-height: 20px;
 }
@@ -476,9 +668,9 @@ label {
 .segmented-item[aria-pressed="true"],
 .segmented-item[aria-checked="true"],
 .segmented-item[aria-current="page"] {
-  background: var(--surface-3);
+  background: var(--raised);
   color: var(--label);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
 .segmented-hint {
@@ -589,7 +781,7 @@ label {
 }
 
 .home-go {
-  color: var(--c-best);
+  color: var(--t-best);
   font-weight: 600;
 }
 
@@ -784,6 +976,7 @@ label {
 
 .player-swatch-w {
   background: var(--eval-white);
+  box-shadow: inset 0 0 0 1px var(--separator-strong);
 }
 
 .player-swatch-b {
@@ -812,7 +1005,8 @@ label {
   height: 44px;
   border: 0;
   border-radius: var(--radius);
-  background: var(--surface-2);
+  background: var(--btn);
+  box-shadow: inset 0 0 0 1px var(--btn-line);
   color: var(--label);
   display: grid;
   place-items: center;
@@ -962,7 +1156,7 @@ label {
   grid-template-rows: repeat(8, 1fr);
   border-radius: var(--radius-sm);
   overflow: visible;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow);
   user-select: none;
 }
 
@@ -1212,12 +1406,12 @@ label {
 
 .evalbar-text-white {
   bottom: 5px;
-  color: #1d1c1a;
+  color: var(--on-white);
 }
 
 .evalbar-text-black {
   top: 5px;
-  color: var(--eval-white);
+  color: var(--on-black);
 }
 
 .evalbar-flipped .evalbar-text-white {
@@ -1332,8 +1526,8 @@ label {
 }
 
 .coach {
-  --tone: var(--label-3);
-  background: color-mix(in srgb, var(--tone) 12%, var(--surface-2));
+  --tone: var(--neutral);
+  background: color-mix(in srgb, var(--tone) 13%, var(--tone-base));
   border-radius: 12px;
   padding: 14px;
   display: flex;
@@ -1573,11 +1767,11 @@ label {
 }
 
 .retry-results-outcome.retry-solved {
-  color: var(--c-best);
+  color: var(--t-best);
 }
 
 .retry-results-outcome.retry-helped {
-  color: var(--c-inaccuracy);
+  color: var(--t-inaccuracy);
 }
 
 .retry-results-outcome.retry-revealed,
@@ -1733,7 +1927,7 @@ label {
   height: 26px;
   margin: 0;
   border-radius: 13px;
-  background: var(--surface-3);
+  background: var(--track);
   position: relative;
   cursor: pointer;
   transition: background-color 0.15s;
@@ -1747,7 +1941,8 @@ label {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--label);
+  background: #fffefb;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   transition: transform 0.15s;
 }
 
@@ -2004,6 +2199,7 @@ label {
   line-height: 20px;
   font-weight: 600;
   min-width: 120px;
+  box-shadow: 0 0 0 1px var(--separator);
 }
 
 .wdl span {
@@ -2015,7 +2211,7 @@ label {
 
 .wdl-w {
   background: var(--eval-white);
-  color: #2a2824;
+  color: var(--on-white);
 }
 
 .wdl-d {
@@ -2025,7 +2221,7 @@ label {
 
 .wdl-b {
   background: var(--eval-black);
-  color: var(--label);
+  color: var(--on-black);
 }
 
 .explorer-games {
@@ -2225,12 +2421,12 @@ a.resume {
 }
 
 .trainer-status-due {
-  color: var(--c-inaccuracy);
+  color: var(--t-inaccuracy);
   font-weight: 600;
 }
 
 .trainer-status-known {
-  color: var(--c-best);
+  color: var(--t-best);
 }
 
 .trainer-remove {
@@ -2249,7 +2445,7 @@ a.resume {
 }
 
 .trainer-missed {
-  color: var(--c-inaccuracy);
+  color: var(--t-inaccuracy);
 }
 
 .trainer-plan {
@@ -2380,7 +2576,7 @@ a.resume {
 }
 
 .plan-right .plan-option-mark {
-  color: var(--c-best);
+  color: var(--t-best);
 }
 
 .plan-wrong {
@@ -2388,7 +2584,7 @@ a.resume {
 }
 
 .plan-wrong .plan-option-mark {
-  color: var(--c-mistake);
+  color: var(--t-mistake);
 }
 
 /* ---------- Habits ---------- */
@@ -2811,11 +3007,13 @@ a.resume {
 
 .acc-white {
   background: var(--eval-white);
-  color: #1d1c1a;
+  color: var(--on-white);
+  box-shadow: inset 0 0 0 1px var(--separator);
 }
 
 .acc-black {
-  background: var(--well);
+  background: var(--black-card);
+  color: var(--on-black);
   border: 1px solid var(--separator-strong);
 }
 
@@ -2914,7 +3112,7 @@ button.count:hover {
 }
 
 .movelist-row:nth-child(odd) {
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--stripe);
 }
 
 .movelist-num {
