@@ -50,3 +50,8 @@ export function judgeAttempt(review: GameReview, ply: number, uci: string, live:
   const cls = baseClass(loss, false);
   return { cls, pass: PASSING.includes(cls), gameMove: false };
 }
+
+/** The first mistake, miss or blunder after the move on show; "whose" leaves out moves by their index. */
+export function nextMistake(moves: { ply: number; classification: Classification }[], ply: number, whose: (index: number) => boolean = () => true): number | null {
+  return moves.find((m, i) => m.ply > ply && whose(i) && RETRY_CLASSES.includes(m.classification))?.ply ?? null;
+}

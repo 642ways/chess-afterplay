@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "vitest";
 import type { LiveEval } from "./live-eval";
 import { loadOpenings } from "./openings";
-import { judgeAttempt, retryPlies } from "./retry";
+import { judgeAttempt, retryPlies, nextMistake } from "./retry";
 import { cp, fakeReview } from "./test-helpers";
 
 beforeAll(() => loadOpenings());
@@ -58,5 +58,18 @@ describe("judgeAttempt", () => {
     expect(judgeAttempt(review(), 1, "e2e3", live(fen, 290, 10))).toBeNull(); // still shallow
     expect(judgeAttempt(review(), 1, "e2e3", live(fen, 290, 14))?.pass).toBe(true);
     expect(judgeAttempt(review(), 1, "e2e3", live(fen, 0, 9, true))).toEqual({ cls: "blunder", pass: false, gameMove: false });
+  });
+});
+
+describe("nextMistake", () => {
+  const moves = (["best", "blunder", "inaccuracy", "miss", "mistake"] as const).map((classification, i) => ({ ply: i + 1, classification }));
+  test("goes to the next mistake, miss or blunder after the move on show", () => {
+    expect(nextMistake(moves, 0)).toBe(2);
+    expect(nextMistake(moves, 2)).toBe(4);
+    expect(nextMistake(moves, 5)).toBeNull();
+  });
+  test("can look at one player's moves only", () => {
+    const colors = ["w", "b", "w", "b", "w"] as const;
+    expect(nextMistake(moves, 0, (i) => colors[i] === "w")).toBe(5);
   });
 });

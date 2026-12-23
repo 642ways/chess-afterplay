@@ -35,23 +35,24 @@ interface Props {
   line: LineMove[];
   preview: number | null; // index into line being shown on the board
   onPreview: (index: number | null) => void;
+  busy?: boolean; // the engines are still running
   onRetry?: () => void; // offered on mistakes, blunders and misses
 }
 
 /** What happened on the current move, in one heading and one or two sentences. */
-export function CoachCard({ review, ply, line, preview, onPreview, onRetry }: Props) {
+export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry }: Props) {
   // "Back to the game" lives under the board, next to what it changes.
   if (ply === 0) {
     return (
       <section className="coach" aria-live="polite">
         <div className="coach-head">
-          <h2 className="coach-title">Start of the game</h2>
+          <h2 className="coach-title">{busy ? "Analyzing the game…" : "Start of the game"}</h2>
         </div>
         <p className="coach-text">
           {review.opening ? `Opening: ${review.opening}. ` : ""}
-          Step through the moves with the arrow keys or the buttons under the board. The green arrow shows the
-          engine&apos;s choice whenever a different move was played. To try your own idea, drag a piece on any
-          move; the engine evaluates it as you play.
+          {busy ? "You can already open each move as soon as it has a grade. " : ""}
+          Step through the moves, or go straight to the next mistake. A green arrow shows what the engine would have
+          played. To try your own idea, move a piece on the board.
         </p>
       </section>
     );

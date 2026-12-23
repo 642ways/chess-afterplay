@@ -105,6 +105,14 @@ review, middlegame positions you missed, endgames to try again, and games you pl
 first three come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
 minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed`, `/endgame#missed` and `/habits#check` start them directly.
 
+The page remembers the last player you looked up (`src/lib/me.ts`) and opens on their games: who they played, with which
+color, and whether they won. Reviews then show the board from their side. The last 12 reviews are kept in the browser
+(`src/lib/saved-reviews.ts`) and open again without the engine, unless you ask for a deeper look.
+
+In a review, **Next mistake** (or `N`) goes to your next mistake, miss or blunder, or to anyone's when the page doesn't
+know which side you played. On a phone the buttons for stepping take the menu's place at the bottom of the screen, and
+**Close review** in the header, or going back, returns to the home page.
+
 ## Settings
 
 The button at the end of the header opens the settings: the theme (Auto follows the device, or Light or Dark), four

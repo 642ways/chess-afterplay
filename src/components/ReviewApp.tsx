@@ -9,10 +9,12 @@ import { knownEval, useLiveEval } from "@/lib/live-eval";
 import { loadOpenings } from "@/lib/openings";
 import { parsePgn, PgnError, uciToSan } from "@/lib/pgn";
 import { winFor } from "@/lib/score";
-import { judgeAttempt, retryPlies, type Outcome } from "@/lib/retry";
+import { myNames, yourColor } from "@/lib/me";
+import { judgeAttempt, nextMistake, retryPlies, type Outcome } from "@/lib/retry";
+import { addReview, findReview, loadReviews, storeReviews } from "@/lib/saved-reviews";
 import { colorName } from "@/lib/score";
 import { checkPosition, START_FEN } from "@/lib/position";
-import { decodeShare, encodeShare, sharePgn } from "@/lib/share";
+import { decodeShare, encodeShare } from "@/lib/share";
 import { unpackGame } from "@/lib/share-codec";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { AnalysisBoard, BOARD_PATH, boardUrl, type BoardStart } from "./AnalysisBoard";
@@ -28,8 +30,6 @@ import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { Summary } from "./Summary";
 import { BoardHelp, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
 import { Topbar } from "./Topbar";
-
-const STORAGE_KEY = "game-review:last";
 
 /** The preset a review was run at, from its depth. */
 function presetOf(depth: number): DepthPreset {
@@ -47,14 +47,18 @@ function leaveBoardPath() {
   if (onBoardPath()) history.pushState(null, "", "/");
 }
 
-function readSaved(): GameReview | null {
+function readSaved(): GameReview[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? (JSON.parse(raw) as GameReview) : null;
+    return loadReviews(localStorage);
   } catch {
-    localStorage.removeItem(STORAGE_KEY);
-    return null;
+    return []; // storage blocked
   }
+}
+
+/** On a phone the list of moves is below the board: after choosing one there, bring the board back into view. */
+function showBoard() {
+  const board = document.querySelector(".board-wrap")?.getBoundingClientRect();
+  if (board && board.top < -board.height / 4) window.scrollTo(0, 0);
 }
 
 /** What the board shows instead of the game position: the engine's line, or moves you are trying. */
@@ -92,7 +96,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const [ply, setPly] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [tab, setTab] = useState<"summary" | "moves">("summary");
-  const [saved, setSaved] = useState<GameReview | null>(null);
+  const [saved, setSaved] = useState<GameReview[]>([]);
   // Which move of the engine's best line the board shows, tied to the ply it belongs to,
   // so stepping to another move drops it without an effect.
   const [previewAt, setPreviewAt] = useState<{ ply: number; index: number } | null>(null);
@@ -103,6 +107,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  const pushedRef = useRef(false); // the review has its own history entry, with the home page before it
 
   const stopEngine = useCallback(() => {
     abortRef.current?.abort();
@@ -114,7 +119,12 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
 
   /** Show a review from the given move. Pass busy when the engines have yet to grade it. */
   const showReview = useCallback((review: GameReview, atPly: number, busy?: { done: number; total: number }) => {
-    leaveBoardPath();
+    if (onBoardPath()) leaveBoardPath();
+    else if (!location.hash) {
+      // Opened from the home page: Back returns there instead of leaving the site.
+      history.pushState(null, "", location.pathname + location.search);
+      pushedRef.current = true;
+    }
     window.scrollTo(0, 0);
     setPhase({ kind: "review", review, busy });
     setPly(atPly);
@@ -149,6 +159,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const openSaved = useCallback(
     async (r: GameReview) => {
       await loadOpenings();
+      setFlipped(yourColor(r.game, myNames()) === "b");
       openReview(reviewGame(r.game, r.positions, r.depth));
     },
     [openReview],
@@ -164,9 +175,12 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         return;
       }
       stopEngine();
+      // Reviewed here before, and at least as deep: no need to run the engine again.
+      const done = findReview(readSaved(), game, DEPTHS[preset].depth);
+      if (done) return void openSaved(done);
       const abort = new AbortController();
       abortRef.current = abort;
-      setFlipped(false);
+      setFlipped(yourColor(game, myNames()) === "b"); // you at the bottom
       // The review opens at once; moves can be read as their grades come in.
       showReview(reviewSoFar(game, [undefined], DEPTHS[preset].depth), 0, { done: 0, total: game.moves.length + 1 });
 
@@ -191,10 +205,9 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         enginesRef.current.forEach((e) => e.terminate());
         enginesRef.current = [];
         try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(review));
-          setSaved(review);
+          setSaved(storeReviews(localStorage, addReview(readSaved(), review)));
         } catch {
-          // Storage full or blocked; the review still works for this visit.
+          // Storage blocked; the review still works for this visit.
         }
       } catch (e) {
         if (abort.signal.aborted) return;
@@ -203,7 +216,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         setPhase({ kind: "import", error: `Analysis stopped: ${msg} Reload the page and try again.` });
       }
     },
-    [showReview, publishLink, stopEngine],
+    [showReview, publishLink, stopEngine, openSaved],
   );
 
   /** push: a new history entry (opened from the app); otherwise the address already asked for it. */
@@ -212,6 +225,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       const url = boardUrl(start.fen, start.sans);
       if (push) history.pushState(null, "", url);
       else history.replaceState(null, "", url);
+      pushedRef.current = false;
       stopEngine();
       window.scrollTo(0, 0);
       setShareUrl(null);
@@ -223,7 +237,10 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const cancel = () => {
     stopEngine();
     if (onBoardPath()) leaveBoardPath();
+    else if (pushedRef.current) history.back();
     else clearHash();
+    pushedRef.current = false;
+    window.scrollTo(0, 0);
     setShareUrl(null);
     setPhase({ kind: "import" });
   };
@@ -271,7 +288,6 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         }
         return;
       }
-      const last = readSaved();
       const shared = await decodeShare(location.hash);
       if (!shared) {
         stopEngine();
@@ -279,19 +295,17 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         setPhase({ kind: "import", error: "This share link is incomplete or damaged. Ask for the link again, or paste the game's PGN." });
         return;
       }
-      // The same game at the same depth was already reviewed here: no need to run the engine again.
-      if (last && presetOf(last.depth) === shared.preset && sharePgn(last.game) === shared.pgn) {
-        void openSaved(last);
-      } else {
-        void start(shared.pgn, shared.preset);
-      }
+      void start(shared.pgn, shared.preset);
     };
     void route(true);
     // Back, Forward, and a link pasted into the address bar of an open tab.
-    const onPop = () => void route(false);
+    const onPop = () => {
+      pushedRef.current = false;
+      void route(false);
+    };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [openSaved, start, stopEngine, openBoard]);
+  }, [start, stopEngine, openBoard]);
 
   // The tab title follows the screen.
   useEffect(() => {
@@ -313,6 +327,15 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   );
 
   const review = phase.kind === "review" ? phase.review : null;
+  const game = review?.game;
+  const you = useMemo(() => (game ? yourColor(game, myNames()) : null), [game]);
+  // Yours when we know which side you played, otherwise anyone's.
+  const mistakeAt = review ? nextMistake(review.moves, ply, (i) => !you || review.game.moves[i].color === you) : null;
+  const toMistake = () => mistakeAt !== null && seek(mistakeAt);
+  const seekHere = (p: number) => {
+    seek(p);
+    showBoard();
+  };
   // The summary needs the whole game, so until then the panel lists the moves.
   const shownTab = phase.kind === "review" && phase.busy ? "moves" : tab;
   const line = useMemo(() => (review ? bestLineFor(review, ply) : []), [review, ply]);
@@ -497,12 +520,14 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       };
   const navRef = useRef(nav);
   const helpRef = useRef(help.toggle);
+  const mistakeRef = useRef(toMistake);
   useEffect(() => {
     navRef.current = nav;
     helpRef.current = help.toggle;
+    mistakeRef.current = toMistake;
   });
 
-  // Keyboard: arrows step, Home/End jump, F flips, Escape goes back to the game.
+  // Keyboard: arrows step, N goes to the next mistake, Home/End jump, F flips, Escape goes back to the game.
   useEffect(() => {
     if (phase.kind !== "review") return;
     const onKey = (e: KeyboardEvent) => {
@@ -515,6 +540,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       else if (e.key === "End") seek(total);
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
       else if (e.key === "t" || e.key === "T") helpRef.current("threat");
+      else if (e.key === "n" || e.key === "N") mistakeRef.current();
       else if (e.key === "p" || e.key === "P") helpRef.current("plan");
       else return;
       e.preventDefault();
@@ -549,7 +575,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       label: a
         ? `Retry, board after ${a.san}`
         : `Retry: ${colorName(retry.color)} to move. Find a better move than ${gm.san}`,
-      note: "Retry: find a better move.",
+      note: "Retry",
       onExit: exitView,
     };
   } else if (exploring) {
@@ -562,7 +588,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       arrow: best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined,
       score: live?.score ?? (exploring.index === 0 ? exploring.baseEval.score : beforeEval?.score),
       label: last ? `Your line, board after ${last.san}` : "Your line, starting position",
-      note: "Trying your own moves, not the game.",
+      note: "Your own moves",
       onExit: exitView,
     };
   } else if (preview !== null && review) {
@@ -572,14 +598,16 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       lastMove: { from: m.from, to: m.to },
       score: review.positions[ply - 1]?.lines[0]?.score ?? review.positions[ply]?.score,
       label: `Engine line, board after ${m.san}`,
-      note: "Showing the engine's line, not the game.",
+      note: "The engine's line",
       onExit: exitView,
     };
   }
 
   return (
-    <div className="app">
-      <Topbar current={phase.kind === "board" ? "analysis" : "review"} onHome={cancel} onCurrent={phase.kind === "board" ? undefined : cancel} />
+    <div className={`app ${phase.kind === "review" ? "reviewing" : ""}`}>
+      <Topbar
+        onClose={phase.kind === "review" ? cancel : undefined}
+        current={phase.kind === "board" ? "analysis" : "review"} onHome={cancel} onCurrent={phase.kind === "board" ? undefined : cancel} />
 
       <main className="main">
         {phase.kind === "import" && (
@@ -587,11 +615,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
             onAnalyze={start}
             onBoard={() => openBoard(START_BOARD)}
             error={phase.error}
-            resume={
-              saved
-                ? { title: `${saved.game.white} vs ${saved.game.black}`, onResume: () => void openSaved(saved) }
-                : undefined
-            }
+            reviews={saved}
+            onOpen={(r) => void openSaved(r)}
           />
         )}
 
@@ -617,6 +642,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
             view={view}
             nav={nav}
             help={retry ? undefined : help}
+            onMistake={retry ? undefined : toMistake}
+            mistake={{ more: mistakeAt !== null, yours: !!you }}
             onMove={retry ? (retryPly && !retry.attempt && !retry.revealed ? onRetryMove : undefined) : onBoardMove}
           >
             <div className="panel-head">
@@ -687,6 +714,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                 line={line}
                 preview={preview}
                 onPreview={setPreview}
+                busy={!!phase.busy}
                 onRetry={() => startRetry(phase.review.game.moves[ply - 1].color, [ply])}
               />
             )}
@@ -697,7 +725,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                   total={phase.review.game.moves.length + 1}
                   classes={phase.review.moves.map((m) => m.classification)}
                   ply={ply}
-                  onSeek={seek}
+                  onSeek={seekHere}
                 />
                 <div className="segmented" role="group" aria-label="Panel view">
                   <button
@@ -721,11 +749,11 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                       review={phase.review}
                       onJump={(cls: Classification, color) => {
                         const i = phase.review.moves.findIndex((m, idx) => m.classification === cls && phase.review.game.moves[idx].color === color);
-                        if (i >= 0) seek(i + 1);
+                        if (i >= 0) seekHere(i + 1);
                       }}
                     />
                     <RetryStart review={phase.review} onStart={(c) => startRetry(c)} />
-                    <button type="button" className="btn btn-primary btn-block" onClick={() => seek(Math.max(ply, 1))}>
+                    <button type="button" className="btn btn-primary btn-block" onClick={() => seekHere(Math.max(ply, 1))}>
                       {ply > 0 ? "Back to the moves" : "Start the move-by-move review"}
                     </button>
                     <button type="button" className="btn btn-plain btn-block" onClick={cancel}>
@@ -733,7 +761,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                     </button>
                   </>
                 ) : (
-                  <MoveList moves={phase.review.game.moves} reviews={phase.review.moves} ply={ply} onSeek={seek} />
+                  <MoveList moves={phase.review.game.moves} reviews={phase.review.moves} ply={ply} onSeek={seekHere} />
                 )}
                 </div>
               </>
@@ -771,6 +799,8 @@ function ReviewLayout({
   view,
   nav,
   help,
+  onMistake,
+  mistake,
   onMove,
   children,
 }: {
@@ -785,6 +815,8 @@ function ReviewLayout({
   view?: BoardView;
   nav: Nav;
   help?: BoardHelpState;
+  onMistake?: () => void; // goes to the next mistake; not while retrying
+  mistake: { more: boolean; yours: boolean };
   onMove?: (from: string, to: string, promotion?: string) => void;
   children: React.ReactNode;
 }) {
@@ -833,15 +865,26 @@ function ReviewLayout({
             </button>
           </p>
         )}
-        <nav className="controls" aria-label="Move navigation">
+        <nav className={`controls ${onMistake ? "" : "controls-idle"}`} aria-label="Move navigation">
           <IconButton label="First move" disabled={ply === 0 && !view} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
           <IconButton label="Previous move" disabled={!nav.canPrev} onClick={nav.prev} d="M15 6l-7 6 7 6" stroke />
           <IconButton label="Next move" disabled={!nav.canNext} onClick={nav.next} d="M9 6l7 6-7 6" stroke />
           <IconButton label="Last move" disabled={ply === total && !view} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
           <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
+          {onMistake && (
+            <button
+              type="button"
+              className="btn btn-plain next-mistake"
+              disabled={!mistake.more}
+              onClick={onMistake}
+              title={mistake.more ? `Go to ${mistake.yours ? "your" : "the"} next mistake, miss or blunder (N)` : "No more mistakes after this move"}
+            >
+              Next mistake
+            </button>
+          )}
         </nav>
         {help && <BoardHelp state={help} />}
-        <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, T for the threat, P for a plan, Esc to go back to the game.</p>
+        <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, T for the threat, P for a plan, Esc to go back to the game.</p>
       </div>
       <aside className="panel panel-review" aria-label="Review">
         {children}
