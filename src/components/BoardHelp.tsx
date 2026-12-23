@@ -1,0 +1,139 @@
+import { useMemo, useState } from "react";
+import { adviceFor, type Advice } from "@/lib/advice";
+import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
+import { colorName } from "@/lib/score";
+import { passTurn, threatOf, type Threat } from "@/lib/threat";
+
+/** Quick: a threat is something you'd see over the board, not at the end of a deep search. */
+const LOOK: LiveOptions = { multiPv: 1, depth: 16, maxMs: 4000 };
+const SURE = 12; // the depth from which the answer is worth showing
+/** For a plan: a few good moves first, then what the other side threatens. */
+const MOVES: LiveOptions = { multiPv: 4, depth: 14, maxMs: 5000 };
+const DANGER: LiveOptions = { multiPv: 1, depth: 14, maxMs: 2500 };
+
+type Question = "threat" | "plan";
+
+export interface BoardHelpState {
+  open: Question | null;
+  toggle: (q: Question) => void;
+  threat: Threat | null; // null while the engine looks
+  advice: Advice | null; // the same
+  over: boolean; // the game has ended here, so there is no plan
+  picked: number; // the idea whose arrow is on the board
+  pick: (i: number) => void;
+  failed: boolean;
+}
+
+const engineLine = (r: LiveEval) => ({ score: r.score, pv: r.pv, depth: r.depth });
+
+/**
+ * "What's the threat?" and "What's my plan?" for the position shown. They answer for that
+ * position only: after a move they hide again, so you can think for yourself first.
+ * One engine serves both, since only one is open at a time.
+ */
+export function useBoardHelp(fen: string | null): BoardHelpState {
+  const [asked, setAsked] = useState<{ fen: string; q: Question; picked: number } | null>(null);
+  const now = fen && asked?.fen === fen ? asked : null;
+  const open = now?.q ?? null;
+  const passed = useMemo(() => (open && fen ? passTurn(fen) : null), [open, fen]);
+
+  const moves = open === "plan" && fen ? finishedEval(fen, MOVES) : undefined;
+  const [want, opts] = open === "threat" ? [passed, LOOK] : open === "plan" ? (moves ? [passed, DANGER] : [fen, MOVES]) : [null, LOOK];
+  const { result, failed } = useLiveEval(want, opts);
+
+  const threat = useMemo(() => {
+    if (open !== "threat" || !fen) return null;
+    if (!passed) return threatOf(fen, undefined); // in check, or the game is over
+    if (!result || (!result.done && result.depth < SURE)) return null;
+    return threatOf(fen, engineLine(result));
+  }, [open, fen, passed, result]);
+
+  const advice = useMemo(() => {
+    if (!moves || !fen) return null;
+    if (passed && !(result?.fen === passed && result.done)) return null;
+    const lines = moves.lines.map((l) => ({ ...l, depth: moves.depth }));
+    return adviceFor(fen, lines, passed && result ? threatOf(fen, engineLine(result)) : null);
+  }, [moves, fen, passed, result]);
+
+  return {
+    open,
+    toggle: (q) => setAsked(open === q || !fen ? null : { fen, q, picked: 0 }),
+    threat,
+    advice,
+    over: open === "plan" && result?.score.kind === "over",
+    picked: now?.picked ?? 0,
+    pick: (picked) => setAsked((a) => a && { ...a, picked }),
+    failed,
+  };
+}
+
+/** The move of the plan to show on the board, while the plan is open. */
+export const planArrow = (s: BoardHelpState | undefined) => (s?.open === "plan" ? s.advice?.ideas[s.picked]?.move : undefined);
+
+/** The two buttons under the board, and the answer. */
+export function BoardHelp({ state }: { state: BoardHelpState }) {
+  const { open, toggle, threat, advice, over, failed } = state;
+  const waiting = failed ? "The engine didn't start. Reload the page to try again." : null;
+  return (
+    <div className="help">
+      <div className="help-buttons">
+        <button
+          type="button"
+          className="btn btn-plain btn-small"
+          aria-expanded={open === "threat"}
+          onClick={() => toggle("threat")}
+          title="What the other side would do with a free move (T)"
+        >
+          {open === "threat" ? "Hide the threat" : "What's the threat?"}
+        </button>
+        <button
+          type="button"
+          className="btn btn-plain btn-small"
+          aria-expanded={open === "plan"}
+          onClick={() => toggle("plan")}
+          title="What the side to move could aim for (P)"
+        >
+          {open === "plan" ? "Hide the plan" : "What's my plan?"}
+        </button>
+      </div>
+      <div className="help-answer" role="status">
+        {open === "threat" && <p className={`help-text ${threat?.real ? "help-real" : ""}`}>{threat?.text ?? waiting ?? "Looking for a threat…"}</p>}
+        {open === "plan" && !advice && <p className="help-text">{over ? "The game is over here. Step back to see a plan." : (waiting ?? "Looking for a plan…")}</p>}
+        {open === "plan" && advice && <PlanAnswer advice={advice} picked={state.picked} pick={state.pick} />}
+      </div>
+    </div>
+  );
+}
+
+function PlanAnswer({ advice, picked, pick }: { advice: Advice; picked: number; pick: (i: number) => void }) {
+  const { side, first, ideas, notes } = advice;
+  return (
+    <section className="plan" aria-label="Plan">
+      <h2 className="plan-title">Plan for {colorName(side)}</h2>
+      {first && <p className="plan-first">{first}</p>}
+      <ul className="plan-ideas">
+        {ideas.map((idea, i) => (
+          <li key={idea.san}>
+            <button type="button" className="plan-idea" aria-pressed={i === picked} onClick={() => pick(i)} title="Show this move on the board">
+              <span className="plan-move">{idea.san}</span>
+              <span className="plan-body">
+                <span className="plan-name">{idea.title}</span>
+                <span className="plan-why">{idea.text}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {notes.length > 0 && (
+        <>
+          <h3 className="plan-notes-title">Good to know</h3>
+          <ul className="plan-notes">
+            {notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

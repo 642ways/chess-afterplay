@@ -209,6 +209,10 @@ in `next.config.ts`.
   avoided that, and it is big enough for the change in evaluation.
 - When nothing is won or lost, `src/lib/positional.ts` looks for a piece chased away, an unsafe king, the center or a
   passed pawn, by the same rule: the engine's next moves have to show it. Otherwise the review shows the best reply.
+- **What's my plan?** (under the board, or `P`) names one or two ideas for the side to move, with the reason in plain words
+  (`src/lib/advice.ts`). Only moves the engine finds as good as the best, or nearly, are suggested, and every reason is
+  checked on the board: "no pawn can chase it away" is only said when it is true. Winning something, a check or a threat
+  comes before any plan. A move without a reason we can check isn't explained.
 - **What's the threat?** (under the board in reviews and on the analysis board, or `T`) lets the engine look at the
   position as if the side to move had passed; what the other side wins then is the threat (`src/lib/threat.ts`). It
   answers for one position at a time and is off while retrying a move.

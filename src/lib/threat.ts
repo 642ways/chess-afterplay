@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import { uciToSan } from "./pgn";
+import { play } from "./line";
 import { ideaOf, phrase } from "./reasons";
 import { colorName, other } from "./score";
 import type { EngineLine } from "./types";
@@ -13,6 +14,7 @@ export interface Threat {
   real: boolean; // something is lost if nothing is done about it
   text: string;
   move?: { from: string; to: string }; // the arrow, for a real threat
+  target?: string; // the square of what would be lost, when it is one piece
 }
 
 /** The position with the other side to move. Null in check, and when the game is over: nobody can pass there. */
@@ -34,13 +36,16 @@ export function threatOf(fen: string, line: EngineLine | undefined): Threat | nu
   const passed = passTurn(fen)!;
   const uci = line?.pv[0];
   const idea = ideaOf(passed, line);
-  // A pawn some moves away is a plan, not a threat.
-  if (idea && uci && !(idea.kind === "later" && idea.gain < 2)) {
+  // A pawn some moves away is a plan, not a threat. Neither is a gain that starts with you giving something.
+  const [one, two] = play(passed, line?.pv.slice(0, 2) ?? []);
+  const later = idea?.kind === "later" && (idea.gain < 2 || (!one.captured && !!two?.captured));
+  if (idea && uci && !later) {
     const says = phrase(idea, false);
     return {
       real: true,
       text: `${them} threatens ${idea.mateIn === 1 ? "" : "to "}${says}.`,
       move: { from: uci.slice(0, 2), to: uci.slice(2, 4) },
+      target: idea.targets.find((t) => t.piece !== "k")?.square,
     };
   }
   const san = uci && uciToSan(passed, uci);

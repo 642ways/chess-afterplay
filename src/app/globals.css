@@ -831,8 +831,8 @@ label {
   padding-left: 32px;
 }
 
-/* "What's the threat?" under the board. */
-.threat {
+/* "What's the threat?" and "What's my plan?" under the board. */
+.help {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -840,20 +840,114 @@ label {
   padding-left: 32px;
 }
 
-.threat-text {
+.help-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.help-answer {
+  width: 100%;
+}
+
+.help-answer:empty {
+  display: none;
+}
+
+.help-text {
   margin: 0;
   text-align: center;
   text-wrap: balance;
   color: var(--label-2);
 }
 
-.threat-text:empty {
-  display: none;
-}
-
-.threat-real {
+.help-real {
   color: var(--label);
   font-weight: 600;
+}
+
+.plan {
+  margin-top: 4px;
+  padding: 14px;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.plan-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+}
+
+.plan-first {
+  margin: 6px 0 0;
+  font-weight: 600;
+}
+
+.plan-ideas {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.plan-idea {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.plan-idea:hover,
+.plan-idea[aria-pressed="true"] {
+  background: var(--surface-3);
+}
+
+.plan-move {
+  flex: 0 0 auto;
+  min-width: 48px;
+  font-weight: 700;
+}
+
+.plan-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-name {
+  font-weight: 600;
+}
+
+.plan-why {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--label-2);
+}
+
+.plan-notes-title {
+  margin: 14px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--label-2);
+}
+
+.plan-notes {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 /* ---------- Board ---------- */
@@ -2862,7 +2956,7 @@ button.count:hover {
 
   .player,
   .controls,
-  .threat,
+  .help,
   .kbd-hint {
     padding-left: 26px;
   }

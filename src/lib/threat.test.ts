@@ -26,7 +26,12 @@ describe("threatOf: what the side that just moved wants to do", () => {
   it("a fork, with the move to draw", () => {
     // White to move; Black's knight wants to go to c2.
     const t = at("6k1/8/8/8/3n4/8/8/R3K3 w - - 0 1", "d4c2 e1d2 c2a1");
-    expect(t).toEqual({ real: true, text: "Black threatens to fork the king and rook with Nc2+.", move: { from: "d4", to: "c2" } });
+    expect(t).toEqual({ real: true, text: "Black threatens to fork the king and rook with Nc2+.", move: { from: "d4", to: "c2" }, target: "a1" });
+  });
+  it("isn't something that needs a sacrifice from you first", () => {
+    // Black to move could play ...Rxc3 bxc3 himself. That White then has more is no threat.
+    const fen = "2r3k1/5ppp/8/8/8/2N5/PPP4P/1K6 b - - 0 20";
+    expect(at(fen, "h2h4 c8c3 b2c3")?.real).toBe(false);
   });
   it("a piece it can take for nothing", () => {
     expect(at("6k1/8/8/2r5/8/2N5/8/6K1 w - - 0 1", "c5c3 g1f2")?.text).toBe("Black threatens to take the knight on c3 for free.");

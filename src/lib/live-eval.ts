@@ -46,6 +46,9 @@ export function knownEval(fen: string): LiveEval | undefined {
   return finished.get(k) ?? (p && p.depth >= 10 ? p : undefined);
 }
 
+/** A finished search for a position, if there was one with these options. */
+export const finishedEval = (fen: string, opts: LiveOptions): LiveEval | undefined => finished.get(keyOf(fen, opts));
+
 export function useLiveEval(fen: string | null, opts: LiveOptions = QUICK): { result: LiveEval | null; failed: boolean } {
   const [streamed, setStreamed] = useState<{ key: string; r: LiveEval } | null>(null);
   const [failed, setFailed] = useState(false);

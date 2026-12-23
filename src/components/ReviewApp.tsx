@@ -26,7 +26,7 @@ import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { Summary } from "./Summary";
-import { ThreatBar, useThreat, type ThreatState } from "./ThreatBar";
+import { BoardHelp, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
 import { Topbar } from "./Topbar";
 
 const STORAGE_KEY = "game-review:last";
@@ -394,8 +394,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
 
   const gameFen = review ? (ply > 0 ? review.game.moves[ply - 1].fenAfter : review.game.startFen) : "";
   const boardFen = exploreFen ?? (preview !== null ? line[preview].fen : gameFen);
-  // Not while retrying: there the threat would give the answer away.
-  const threat = useThreat(review && !retry ? boardFen : null);
+  // Not while retrying: there it would give the answer away.
+  const help = useBoardHelp(review && !retry ? boardFen : null);
 
   // The evaluation before the move on show: the review's for the first tried move, live results after that.
   const beforeEval = useMemo(() => {
@@ -496,10 +496,10 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         canNext: exploring ? exploring.index < exploring.moves.length : preview !== null ? preview < line.length - 1 : ply < total,
       };
   const navRef = useRef(nav);
-  const threatRef = useRef(threat.toggle);
+  const helpRef = useRef(help.toggle);
   useEffect(() => {
     navRef.current = nav;
-    threatRef.current = threat.toggle;
+    helpRef.current = help.toggle;
   });
 
   // Keyboard: arrows step, Home/End jump, F flips, Escape goes back to the game.
@@ -514,7 +514,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       else if (e.key === "Home") seek(0);
       else if (e.key === "End") seek(total);
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
-      else if (e.key === "t" || e.key === "T") threatRef.current();
+      else if (e.key === "t" || e.key === "T") helpRef.current("threat");
+      else if (e.key === "p" || e.key === "P") helpRef.current("plan");
       else return;
       e.preventDefault();
     };
@@ -615,7 +616,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
             seek={seek}
             view={view}
             nav={nav}
-            threat={retry ? undefined : threat}
+            help={retry ? undefined : help}
             onMove={retry ? (retryPly && !retry.attempt && !retry.revealed ? onRetryMove : undefined) : onBoardMove}
           >
             <div className="panel-head">
@@ -769,7 +770,7 @@ function ReviewLayout({
   seek,
   view,
   nav,
-  threat,
+  help,
   onMove,
   children,
 }: {
@@ -783,7 +784,7 @@ function ReviewLayout({
   seek: (p: number) => void;
   view?: BoardView;
   nav: Nav;
-  threat?: ThreatState;
+  help?: BoardHelpState;
   onMove?: (from: string, to: string, promotion?: string) => void;
   children: React.ReactNode;
 }) {
@@ -815,9 +816,9 @@ function ReviewLayout({
             flipped={flipped}
             lastMove={shown.lastMove}
             cls={shown.cls}
-            // The game's green arrow is what should have been played instead: next to a threat it only confuses.
-            arrow={threat?.open && !view ? undefined : shown.arrow}
-            threat={threat?.threat?.move}
+            // The game's green arrow is what should have been played instead: next to a threat or a plan it only confuses.
+            arrow={planArrow(help) ?? (help?.open && !view ? undefined : shown.arrow)}
+            threat={help?.threat?.move}
             hint={shown.hint}
             label={shown.label}
             onMove={onMove}
@@ -839,8 +840,8 @@ function ReviewLayout({
           <IconButton label="Last move" disabled={ply === total && !view} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
           <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
         </nav>
-        {threat && <ThreatBar state={threat} />}
-        <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, T for the threat, Esc to go back to the game.</p>
+        {help && <BoardHelp state={help} />}
+        <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, Home and End to jump, F to flip, T for the threat, P for a plan, Esc to go back to the game.</p>
       </div>
       <aside className="panel panel-review" aria-label="Review">
         {children}
