@@ -2,6 +2,7 @@ import { pvToLine, uciToSan } from "@/lib/pgn";
 import { retryPlies, type Outcome, type Verdict } from "@/lib/retry";
 import { colorName } from "@/lib/score";
 import type { Color, GameReview } from "@/lib/types";
+import { BoardText } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 import { PHRASE } from "./CoachCard";
 import type { TryMove } from "./ExploreCard";
@@ -178,7 +179,11 @@ export function RetryCard({ review, retry, verdict, liveFailed, onHint, onReveal
         {cls && <ClassIcon cls={cls} size={28} />}
         <h2 className="coach-title">{title}</h2>
       </div>
-      {text && <p className="coach-text">{text}</p>}
+      {text && (
+        <p className="coach-text">
+          <BoardText text={text} fens={[review.game.moves[ply - 1].fenBefore]} />
+        </p>
+      )}
       {actions && <div className="retry-actions">{actions}</div>}
     </section>
   );

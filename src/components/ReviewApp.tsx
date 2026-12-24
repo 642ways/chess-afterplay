@@ -19,6 +19,7 @@ import { unpackGame } from "@/lib/share-codec";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { AnalysisBoard, BOARD_PATH, boardUrl, type BoardStart } from "./AnalysisBoard";
 import { Board } from "./Board";
+import { BoardNotes, DrawTools } from "./BoardNotes";
 import { bestLineFor, CoachCard } from "./CoachCard";
 import { ExploreCard, type Exploration, type TryGrade, type TryMove } from "./ExploreCard";
 import { EvalBar } from "./EvalBar";
@@ -28,7 +29,7 @@ import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { Summary } from "./Summary";
-import { BoardHelp, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
+import { BoardHelp, helpShown, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
 import { Topbar } from "./Topbar";
 
 /** The preset a review was run at, from its depth. */
@@ -838,58 +839,62 @@ function ReviewLayout({
   const bottom = flipped ? "b" : "w";
 
   return (
-    <div className="review">
-      <div className="board-col">
-        <PlayerStrip game={game} color={top} review={busy ? undefined : review} />
-        <div className="board-wrap">
-          <EvalBar score={shown.score} flipped={flipped} />
-          <Board
-            fen={shown.fen}
-            flipped={flipped}
-            lastMove={shown.lastMove}
-            cls={shown.cls}
-            // The game's green arrow is what should have been played instead: next to a threat or a plan it only confuses.
-            arrow={planArrow(help) ?? (help?.open && !view ? undefined : shown.arrow)}
-            threat={help?.threat?.move}
-            hint={shown.hint}
-            label={shown.label}
-            onMove={onMove}
-          />
-        </div>
-        <PlayerStrip game={game} color={bottom} review={busy ? undefined : review} />
-        {view && (
-          <p className="preview-note" role="status">
-            {view.note}
-            <button type="button" className="btn btn-quiet" onClick={view.onExit}>
-              Back to the game
-            </button>
-          </p>
-        )}
-        <nav className={`controls ${onMistake ? "" : "controls-idle"}`} aria-label="Move navigation">
-          <IconButton label="First move" disabled={ply === 0 && !view} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
-          <IconButton label="Previous move" disabled={!nav.canPrev} onClick={nav.prev} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={!nav.canNext} onClick={nav.next} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Last move" disabled={ply === total && !view} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
-          <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
-          {onMistake && (
-            <button
-              type="button"
-              className="btn btn-plain next-mistake"
-              disabled={!mistake.more}
-              onClick={onMistake}
-              title={mistake.more ? `Go to ${mistake.yours ? "your" : "the"} next mistake, miss or blunder (N)` : "No more mistakes after this move"}
-            >
-              Next mistake
-            </button>
+    <BoardNotes fen={shown.fen} about={helpShown(help)}>
+      <div className="review">
+        <div className="board-col">
+          <PlayerStrip game={game} color={top} review={busy ? undefined : review} />
+          <div className="board-wrap">
+            <EvalBar score={shown.score} flipped={flipped} />
+            <Board
+              fen={shown.fen}
+              flipped={flipped}
+              lastMove={shown.lastMove}
+              cls={shown.cls}
+              // The game's green arrow is what should have been played instead: next to a threat or a plan it only confuses.
+              arrow={planArrow(help) ?? (help?.open && !view ? undefined : shown.arrow)}
+              threat={help?.threat?.move}
+              hint={shown.hint}
+              label={shown.label}
+              onMove={onMove}
+            />
+          </div>
+          <PlayerStrip game={game} color={bottom} review={busy ? undefined : review}>
+            <DrawTools />
+          </PlayerStrip>
+          {view && (
+            <p className="preview-note" role="status">
+              {view.note}
+              <button type="button" className="btn btn-quiet" onClick={view.onExit}>
+                Back to the game
+              </button>
+            </p>
           )}
-        </nav>
-        {help && <BoardHelp state={help} />}
-        <p className="fineprint kbd-hint">Drag a piece to try your own move. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, T for the threat, P for a plan, Esc to go back to the game.</p>
+          <nav className={`controls ${onMistake ? "" : "controls-idle"}`} aria-label="Move navigation">
+            <IconButton label="First move" disabled={ply === 0 && !view} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
+            <IconButton label="Previous move" disabled={!nav.canPrev} onClick={nav.prev} d="M15 6l-7 6 7 6" stroke />
+            <IconButton label="Next move" disabled={!nav.canNext} onClick={nav.next} d="M9 6l7 6-7 6" stroke />
+            <IconButton label="Last move" disabled={ply === total && !view} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
+            <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
+            {onMistake && (
+              <button
+                type="button"
+                className="btn btn-plain next-mistake"
+                disabled={!mistake.more}
+                onClick={onMistake}
+                title={mistake.more ? `Go to ${mistake.yours ? "your" : "the"} next mistake, miss or blunder (N)` : "No more mistakes after this move"}
+              >
+                Next mistake
+              </button>
+            )}
+          </nav>
+          {help && <BoardHelp state={help} />}
+          <p className="fineprint kbd-hint">Drag a piece to try your own move, or drag with the right mouse button to draw an arrow. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, T for the threat, P for a plan, D to draw, Esc to go back to the game.</p>
+        </div>
+        <aside className="panel panel-review" aria-label="Review">
+          {children}
+        </aside>
       </div>
-      <aside className="panel panel-review" aria-label="Review">
-        {children}
-      </aside>
-    </div>
+    </BoardNotes>
   );
 }
 
@@ -932,7 +937,7 @@ function ShareButton({ url }: { url: string | null }) {
   );
 }
 
-function PlayerStrip({ game, color, review }: { game: ParsedGame; color: "w" | "b"; review?: GameReview }) {
+function PlayerStrip({ game, color, review, children }: { game: ParsedGame; color: "w" | "b"; review?: GameReview; children?: React.ReactNode }) {
   const name = color === "w" ? game.white : game.black;
   const elo = color === "w" ? game.whiteElo : game.blackElo;
   return (
@@ -940,6 +945,7 @@ function PlayerStrip({ game, color, review }: { game: ParsedGame; color: "w" | "
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{name}</span>
       {elo && <span className="muted">({elo})</span>}
+      {children}
       {review && (
         <span className="player-acc" title="Accuracy">
           {review.accuracy[color].toFixed(1)}

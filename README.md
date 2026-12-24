@@ -113,6 +113,17 @@ In a review, **Next mistake** (or `N`) goes to your next mistake, miss or blunde
 know which side you played. On a phone the buttons for stepping take the menu's place at the bottom of the screen, and
 **Close review** in the header, or going back, returns to the home page.
 
+## Names and arrows on the board
+
+The moves and squares named in the explanations, the plans and the practice texts are underlined. Selecting one shows it
+on the board: a move as a blue arrow, a square as a ring. `src/lib/board-notes.ts` finds them in the text and looks each move up in
+the positions the text can be about, so "e4" is an arrow in "start with e4" and a square in "the pawn on e4".
+
+You can draw your own arrows and marks on every board, in purple. With a mouse, drag or click with the right button; on
+a phone, or with the pencil under the board (`D`), drag for an arrow and tap to mark a square. Drawing the same one again removes it.
+**Clear**, or a click on the board, removes all of them. They belong to the position, so they are there again when you step back
+to it, and are gone when you leave the page (`src/components/BoardNotes.tsx`).
+
 ## Settings
 
 The button at the end of the header opens the settings: the theme (Auto follows the device, or Light or Dark), four

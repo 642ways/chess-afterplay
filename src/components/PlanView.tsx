@@ -7,6 +7,7 @@ import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
 import { Board } from "./Board";
+import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
 
 interface Props {
@@ -36,6 +37,12 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
   const last = shown ?? setup.last;
   const arrow = step > 0 ? undefined : solved ? undefined : (pointed ?? picked);
 
+  // What the texts are about: the position, a plan's move in it, and how the best plan goes on.
+  const about = {
+    fens: [setup.fen, ...steps.map((m) => m.fen)],
+    known: { fen: setup.fen, sans: options.map((o) => o.san) },
+  };
+
   const choose = (o: Choice) => {
     if (solved || tried.includes(o.uci)) return;
     if (tried.length === 0) onResult(plan.id, o.best);
@@ -64,132 +71,141 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
     return () => window.removeEventListener("keydown", onKey);
   }, [solved, steps.length]);
 
-  const strip = (color: "w" | "b") => (
+  const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{colorName(color)}</span>
       {color === setup.side && <span className="muted">{solved ? "you" : "you, to move"}</span>}
+      {tools && <DrawTools />}
     </div>
   );
 
   return (
-    <div className="review trainer">
-      <div className="board-col">
-        {strip(flipped ? "w" : "b")}
-        <div className="board-wrap">
-          <Board
-            fen={shown?.fen ?? setup.fen}
-            flipped={flipped}
-            lastMove={last && { from: last.from, to: last.to }}
-            arrow={arrow && { from: arrow.from, to: arrow.to }}
-            label={shown ? `After ${shown.san}` : `${colorName(setup.side)} to move`}
-            onMove={solved ? undefined : onMove}
-          />
+    <BoardNotes fen={shown?.fen ?? setup.fen} about={`${tried.length} ${pointed?.uci ?? ""}`}>
+      <div className="review trainer">
+        <div className="board-col">
+          {strip(flipped ? "w" : "b")}
+          <div className="board-wrap">
+            <Board
+              fen={shown?.fen ?? setup.fen}
+              flipped={flipped}
+              lastMove={last && { from: last.from, to: last.to }}
+              arrow={arrow && { from: arrow.from, to: arrow.to }}
+              label={shown ? `After ${shown.san}` : `${colorName(setup.side)} to move`}
+              onMove={solved ? undefined : onMove}
+            />
+          </div>
+          {strip(flipped ? "b" : "w", true)}
+          <nav className="controls" aria-label="Move navigation">
+            <IconButton label="Previous move" disabled={step === 0} onClick={() => setStep(step - 1)} d="M15 6l-7 6 7 6" stroke />
+            <IconButton label="Next move" disabled={!solved || step === steps.length} onClick={() => setStep(step + 1)} d="M9 6l7 6-7 6" stroke />
+            <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
+          </nav>
+          <p className="fineprint kbd-hint">Choose a plan, or play its move on the board. Keys: ← → step through the plan, F to flip, D to draw.</p>
         </div>
-        {strip(flipped ? "b" : "w")}
-        <nav className="controls" aria-label="Move navigation">
-          <IconButton label="Previous move" disabled={step === 0} onClick={() => setStep(step - 1)} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={!solved || step === steps.length} onClick={() => setStep(step + 1)} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
-        </nav>
-        <p className="fineprint kbd-hint">Choose a plan, or play its move on the board. Keys: ← → step through the plan, F to flip.</p>
-      </div>
 
-      <aside className="panel" aria-label="Plans">
-        <div className="panel-head">
-          <div className="panel-top">
-            <p className="muted panel-opening">
-              {position.total > 1 ? `Position ${position.at + 1} of ${position.total}` : "One position"}
-              {solved && `, ${theme.name.toLowerCase()}`}
+        <aside className="panel" aria-label="Plans">
+          <div className="panel-head">
+            <div className="panel-top">
+              <p className="muted panel-opening">
+                {position.total > 1 ? `Position ${position.at + 1} of ${position.total}` : "One position"}
+                {solved && `, ${theme.name.toLowerCase()}`}
+              </p>
+              <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
+                All themes
+              </button>
+            </div>
+            <h1 className="panel-title">You play {colorName(setup.side)}</h1>
+          </div>
+
+          <div className="panel-scroll">
+            <p className="plan-ask">
+              <BoardText text={plan.ask} {...about} />
             </p>
-            <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
-              All themes
-            </button>
-          </div>
-          <h1 className="panel-title">You play {colorName(setup.side)}</h1>
-        </div>
 
-        <div className="panel-scroll">
-          <p className="plan-ask">{plan.ask}</p>
+            <ul className="plan-options">
+              {options.filter((o) => !solved || tried.includes(o.uci)).map((o) => {
+                const chosen = tried.includes(o.uci);
+                const state = chosen ? (o.best ? "plan-right" : "plan-wrong") : "";
+                return (
+                  <li key={o.uci}>
+                    <button
+                      type="button"
+                      className={`plan-option ${state}`}
+                      aria-disabled={chosen || solved}
+                      onClick={() => choose(o)}
+                      onMouseEnter={() => setPointed(o)}
+                      onMouseLeave={() => setPointed(null)}
+                      onFocus={() => setPointed(o)}
+                      onBlur={() => setPointed(null)}
+                    >
+                      <span className="plan-option-text">{o.text}</span>
+                      <span className="plan-option-san">{o.san}</span>
+                      {chosen && <span className="plan-option-mark">{o.best ? "Best plan" : "Not this one"}</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
 
-          <ul className="plan-options">
-            {options.filter((o) => !solved || tried.includes(o.uci)).map((o) => {
-              const chosen = tried.includes(o.uci);
-              const state = chosen ? (o.best ? "plan-right" : "plan-wrong") : "";
-              return (
-                <li key={o.uci}>
-                  <button
-                    type="button"
-                    className={`plan-option ${state}`}
-                    aria-disabled={chosen || solved}
-                    onClick={() => choose(o)}
-                    onMouseEnter={() => setPointed(o)}
-                    onMouseLeave={() => setPointed(null)}
-                    onFocus={() => setPointed(o)}
-                    onBlur={() => setPointed(null)}
-                  >
-                    <span className="plan-option-text">{o.text}</span>
-                    <span className="plan-option-san">{o.san}</span>
-                    {chosen && <span className="plan-option-mark">{o.best ? "Best plan" : "Not this one"}</span>}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+            <div aria-live="polite">
+              {other && !solved && (
+                <p className="status">That move isn&apos;t one of the plans here. Choose one from the list.</p>
+              )}
+              {picked && !other && (
+                <section className="coach" style={{ "--tone": solved ? "var(--c-best)" : "var(--c-mistake)" } as React.CSSProperties}>
+                  <h2 className="coach-title">
+                    {solved ? (tried.length === 1 ? "That's the plan" : "Now you have it") : "There's a better plan"}
+                  </h2>
+                  <p className="coach-text">
+                    <BoardText text={picked.why} {...about} />
+                  </p>
+                  {!solved && <p className="coach-text">Try another one.</p>}
+                </section>
+              )}
+            </div>
 
-          <div aria-live="polite">
-            {other && !solved && (
-              <p className="status">That move isn&apos;t one of the plans here. Choose one from the list.</p>
-            )}
-            {picked && !other && (
-              <section className="coach" style={{ "--tone": solved ? "var(--c-best)" : "var(--c-mistake)" } as React.CSSProperties}>
-                <h2 className="coach-title">
-                  {solved ? (tried.length === 1 ? "That's the plan" : "Now you have it") : "There's a better plan"}
-                </h2>
-                <p className="coach-text">{picked.why}</p>
-                {!solved && <p className="coach-text">Try another one.</p>}
-              </section>
-            )}
-          </div>
-
-          {solved && (
-            <>
-              <div className="line">
-                <div className="line-head">
-                  <span className="line-title">See it played out</span>
+            {solved && (
+              <>
+                <div className="line">
+                  <div className="line-head">
+                    <span className="line-title">See it played out</span>
+                  </div>
+                  <ol className="line-moves" aria-label="The plan's moves. Select one to see the position.">
+                    {steps.map((m, i) => (
+                      <li key={i}>
+                        {m.label && <span className="line-num">{m.label}</span>}
+                        <button type="button" className="line-move" aria-current={step === i + 1 ? "true" : undefined} onClick={() => setStep(i + 1)}>
+                          {m.san}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
                 </div>
-                <ol className="line-moves" aria-label="The plan's moves. Select one to see the position.">
-                  {steps.map((m, i) => (
-                    <li key={i}>
-                      {m.label && <span className="line-num">{m.label}</span>}
-                      <button type="button" className="line-move" aria-current={step === i + 1 ? "true" : undefined} onClick={() => setStep(i + 1)}>
-                        {m.san}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              </div>
 
-              <section className="trainer-plan">
-                <h2 className="line-title">Remember</h2>
-                <p>{plan.lesson}</p>
-              </section>
+                <section className="trainer-plan">
+                  <h2 className="line-title">Remember</h2>
+                  <p>
+                  <BoardText text={plan.lesson} {...about} />
+                </p>
+                </section>
 
-              <div className="retry-actions">
-                <button type="button" className="btn btn-primary" onClick={onNext ?? onList}>
-                  {onNext ? "Next position" : "All themes"}
-                </button>
-                <a
-                  href={setup.sans.length ? boardUrl(START_FEN, [...setup.sans, ...steps.map((m) => m.san)]) : boardUrl(setup.fen, steps.map((m) => m.san))}
-                  className="btn btn-plain"
-                >
-                  Open in analysis
-                </a>
-              </div>
-            </>
-          )}
-        </div>
-      </aside>
-    </div>
+                <div className="retry-actions">
+                  <button type="button" className="btn btn-primary" onClick={onNext ?? onList}>
+                    {onNext ? "Next position" : "All themes"}
+                  </button>
+                  <a
+                    href={setup.sans.length ? boardUrl(START_FEN, [...setup.sans, ...steps.map((m) => m.san)]) : boardUrl(setup.fen, steps.map((m) => m.san))}
+                    className="btn btn-plain"
+                  >
+                    Open in analysis
+                  </a>
+                </div>
+              </>
+            )}
+          </div>
+        </aside>
+      </div>
+    </BoardNotes>
   );
 }

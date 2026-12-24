@@ -1,7 +1,8 @@
-import { pvToLine, type LineMove } from "@/lib/pgn";
+import { pvToLine, uciToSan, type LineMove } from "@/lib/pgn";
 import { RETRY_CLASSES } from "@/lib/retry";
 import { formatScore } from "@/lib/score";
 import type { Classification, GameReview } from "@/lib/types";
+import { BoardText } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 
 export const PHRASE: Record<Classification, string> = {
@@ -62,6 +63,9 @@ export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry
   const r = review.moves[ply - 1];
   const meta = CLASS_META[r.classification];
   const score = review.positions[ply].score;
+  // The played and the better move belong to the position before; an answer to the move, to the one after.
+  const best = review.positions[ply - 1]?.lines[0]?.pv[0];
+  const bestSan = best && uciToSan(move.fenBefore, best);
   const lineScore = review.positions[ply - 1]?.lines[0]?.score;
 
   return (
@@ -75,7 +79,13 @@ export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry
           {formatScore(score)}
         </span>
       </div>
-      <p className="coach-text">{r.explanation}</p>
+      <p className="coach-text">
+        <BoardText
+          text={r.explanation}
+          fens={[move.fenAfter, move.fenBefore]}
+          known={{ fen: move.fenBefore, sans: bestSan ? [move.san, bestSan] : [move.san] }}
+        />
+      </p>
       {onRetry && RETRY_CLASSES.includes(r.classification) && (
         <div className="retry-actions">
           <button type="button" className="btn btn-plain btn-small" onClick={onRetry}>

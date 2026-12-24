@@ -7,6 +7,7 @@ import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { colorName, other } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
 import { Board } from "./Board";
+import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
 
 /** After your move: is it still won or drawn, and what is the best defense? */
@@ -119,11 +120,14 @@ export function EndgameView({ ending, known, onResult, onNext, onList }: Props) 
   const mine = Math.ceil(sans.length / 2);
   const goal = ending.goal === "win" ? "win" : "draw";
 
-  const strip = (color: "w" | "b") => (
+  const about = [shown.fen, ending.fen]; // the positions the texts talk about
+
+  const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{colorName(color)}</span>
       <span className="muted">{color === me ? (here.mine && !over ? "you, to move" : "you") : "engine"}</span>
+      {tools && <DrawTools />}
     </div>
   );
 
@@ -218,65 +222,73 @@ export function EndgameView({ ending, known, onResult, onNext, onList }: Props) 
   );
 
   return (
-    <div className="review trainer">
-      <div className="board-col">
-        {strip(flipped ? "w" : "b")}
-        <div className="board-wrap">
-          <Board
-            fen={shown.fen}
-            flipped={flipped}
-            lastMove={shown.last}
-            arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined}
-            hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
-            label={shownAt ? `${ending.name}, after ${sans[shownAt - 1]}` : `${ending.name}, ${colorName(me)} to move`}
-            onMove={here.mine && !over && !back ? onMove : undefined}
-          />
-        </div>
-        {strip(flipped ? "b" : "w")}
-        <nav className="controls" aria-label="Move navigation">
-          <IconButton label="Previous move" disabled={shownAt === 0} onClick={() => goTo(shownAt - 1)} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={!back} onClick={() => goTo(shownAt + 1)} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
-        </nav>
-        <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip.</p>
-      </div>
-
-      <aside className="panel" aria-label="Endgame">
-        <div className="panel-head">
-          <div className="panel-top">
-            <p className="muted panel-opening">You play {colorName(me)}</p>
-            <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
-              All endgames
-            </button>
+    <BoardNotes fen={shown.fen} about={`${help}`}>
+      <div className="review trainer">
+        <div className="board-col">
+          {strip(flipped ? "w" : "b")}
+          <div className="board-wrap">
+            <Board
+              fen={shown.fen}
+              flipped={flipped}
+              lastMove={shown.last}
+              arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined}
+              hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
+              label={shownAt ? `${ending.name}, after ${sans[shownAt - 1]}` : `${ending.name}, ${colorName(me)} to move`}
+              onMove={here.mine && !over && !back ? onMove : undefined}
+            />
           </div>
-          <h1 className="panel-title">{ending.name}</h1>
+          {strip(flipped ? "b" : "w", true)}
+          <nav className="controls" aria-label="Move navigation">
+            <IconButton label="Previous move" disabled={shownAt === 0} onClick={() => goTo(shownAt - 1)} d="M15 6l-7 6 7 6" stroke />
+            <IconButton label="Next move" disabled={!back} onClick={() => goTo(shownAt + 1)} d="M9 6l7 6-7 6" stroke />
+            <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
+          </nav>
+          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, D to draw.</p>
         </div>
 
-        <div className="panel-scroll">
-          <p className="plan-ask">{ending.task}</p>
-          <div aria-live="polite">{card}</div>
+        <aside className="panel" aria-label="Endgame">
+          <div className="panel-head">
+            <div className="panel-top">
+              <p className="muted panel-opening">You play {colorName(me)}</p>
+              <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
+                All endgames
+              </button>
+            </div>
+            <h1 className="panel-title">{ending.name}</h1>
+          </div>
 
-          {over?.ok && (
-            <section className="trainer-plan">
-              <h2 className="line-title">Remember</h2>
-              <p>{ending.lesson}</p>
-            </section>
-          )}
+          <div className="panel-scroll">
+            <p className="plan-ask">
+              <BoardText text={ending.task} fens={about} />
+            </p>
+            <div aria-live="polite">{card}</div>
 
-          <section className="endgame-how">
-            <button type="button" className="btn btn-quiet btn-small" aria-expanded={how} onClick={() => setHow(!how)}>
-              {how ? "Hide how it works" : "Show how it works"}
-            </button>
-            {how && (
-              <ol>
-                {ending.how.map((h) => (
-                  <li key={h}>{h}</li>
-                ))}
-              </ol>
+            {over?.ok && (
+              <section className="trainer-plan">
+                <h2 className="line-title">Remember</h2>
+                <p>
+                  <BoardText text={ending.lesson} fens={about} />
+                </p>
+              </section>
             )}
-          </section>
-        </div>
-      </aside>
-    </div>
+
+            <section className="endgame-how">
+              <button type="button" className="btn btn-quiet btn-small" aria-expanded={how} onClick={() => setHow(!how)}>
+                {how ? "Hide how it works" : "Show how it works"}
+              </button>
+              {how && (
+                <ol>
+                  {ending.how.map((h) => (
+                    <li key={h}>
+                      <BoardText text={h} fens={about} />
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </div>
+        </aside>
+      </div>
+    </BoardNotes>
   );
 }

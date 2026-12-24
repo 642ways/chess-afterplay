@@ -10,11 +10,12 @@ import { checkPosition, linePgn, setupFromFen, setupToFen, START_FEN } from "@/l
 import { formatScore } from "@/lib/score";
 import { packGame } from "@/lib/share-codec";
 import { Board } from "./Board";
+import { BoardNotes, DrawTools } from "./BoardNotes";
 import { EvalBar } from "./EvalBar";
 import { ExplorerCard, type ExplorerSetting } from "./ExplorerCard";
 import { moveNumber, type TryMove } from "./ExploreCard";
 import { IconButton } from "./IconButton";
-import { BoardHelp, planArrow, useBoardHelp } from "./BoardHelp";
+import { BoardHelp, helpShown, planArrow, useBoardHelp } from "./BoardHelp";
 import { applyTool, PositionSetup, type SetupState } from "./PositionSetup";
 
 /** Where the board opens: a position, the moves played from it, and how many of them to show. */
@@ -189,158 +190,161 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   const best = engineOn && !setup && live?.pv[0];
   const top = flipped ? "w" : "b";
   const bottom = flipped ? "b" : "w";
-  const strip = (color: "w" | "b") => (
+  const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{color === "w" ? "White" : "Black"}</span>
       {turn === color && <span className="muted">to move</span>}
+      {tools && <DrawTools />}
     </div>
   );
 
   return (
-    <div className="review">
-      <div className="board-col">
-        {strip(top)}
-        <div className="board-wrap">
-          <EvalBar score={setup || !engineOn ? undefined : live?.score} flipped={flipped} />
-          {setup && editFen ? (
-            <Board fen={editFen} flipped={flipped} label="Setting up a position" onSquare={(sq) => setSetup((s) => (s ? applyTool(s, sq) : s))} />
-          ) : (
-            <Board
-              fen={fen}
-              flipped={flipped}
-              lastMove={last && { from: last.from, to: last.to }}
-              arrow={planArrow(help) ?? (best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined)}
-              threat={help.threat?.move}
-              label={last ? `Analysis board, after ${last.san}` : "Analysis board, starting position"}
-              onMove={(from, to, promotion) => play([from + to + (promotion ?? "")])}
-            />
-          )}
-        </div>
-        {strip(bottom)}
-        <nav className="controls" aria-label="Move navigation">
-          <IconButton label="First move" disabled={!!setup || line.index === 0} onClick={() => go(0)} d="M6 5v14M18 6l-8 6 8 6z" />
-          <IconButton label="Previous move" disabled={!!setup || line.index === 0} onClick={() => go(line.index - 1)} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={!!setup || line.index === line.moves.length} onClick={() => go(line.index + 1)} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Last move" disabled={!!setup || line.index === line.moves.length} onClick={() => go(line.moves.length)} d="M18 5v14M6 6l8 6-8 6z" />
-          <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
-        </nav>
-        {!setup && <BoardHelp state={help} />}
-        <p className="fineprint kbd-hint">
-          {setup
-            ? "Select squares to place pieces. F flips the board."
-            : "Drag pieces to play moves for either side. Keys: ← → to step, Home and End to jump, F to flip, T for the threat, P for a plan."}
-        </p>
-      </div>
-
-      <aside className="panel" aria-label="Analysis">
-        <div className="panel-head">
-          <div className="panel-head-row">
-            <h1 className="panel-title">{setup ? "Set up a position" : "Analysis board"}</h1>
-            {!setup && <CopyButton className="share-btn" label="Copy link" done="Link copied" text={() => location.href} />}
-          </div>
-          {!setup && opening && <p className="muted panel-opening">{opening}</p>}
-        </div>
-
-        {setup ? (
-          <PositionSetup state={setup} onChange={(update) => setSetup((s) => (s ? update(s) : s))} onDone={finishSetup} onCancel={() => setSetup(null)} />
-        ) : (
-          <>
-            <EngineCard
-              fen={fen}
-              live={live}
-              failed={failed}
-              on={engineOn}
-              setOn={setEngineOn}
-              count={lineCount}
-              setCount={(n) => {
-                setLineCount(n);
-                try {
-                  localStorage.setItem(LINES_KEY, String(n));
-                } catch {
-                  // not saved; fine for this visit
-                }
-              }}
-              onPlay={play}
-            />
-            <div className="panel-scroll">
-              <ExplorerCard
+    <BoardNotes fen={fen} about={helpShown(help)}>
+      <div className="review">
+        <div className="board-col">
+          {strip(top)}
+          <div className="board-wrap">
+            <EvalBar score={setup || !engineOn ? undefined : live?.score} flipped={flipped} />
+            {setup && editFen ? (
+              <Board fen={editFen} flipped={flipped} label="Setting up a position" onSquare={(sq) => setSetup((s) => (s ? applyTool(s, sq) : s))} />
+            ) : (
+              <Board
                 fen={fen}
-                setting={explorer}
-                onSetting={(s) => {
-                  setExplorer(s);
+                flipped={flipped}
+                lastMove={last && { from: last.from, to: last.to }}
+                arrow={planArrow(help) ?? (best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined)}
+                threat={help.threat?.move}
+                label={last ? `Analysis board, after ${last.san}` : "Analysis board, starting position"}
+                onMove={(from, to, promotion) => play([from + to + (promotion ?? "")])}
+              />
+            )}
+          </div>
+          {strip(bottom, !setup)}
+          <nav className="controls" aria-label="Move navigation">
+            <IconButton label="First move" disabled={!!setup || line.index === 0} onClick={() => go(0)} d="M6 5v14M18 6l-8 6 8 6z" />
+            <IconButton label="Previous move" disabled={!!setup || line.index === 0} onClick={() => go(line.index - 1)} d="M15 6l-7 6 7 6" stroke />
+            <IconButton label="Next move" disabled={!!setup || line.index === line.moves.length} onClick={() => go(line.index + 1)} d="M9 6l7 6-7 6" stroke />
+            <IconButton label="Last move" disabled={!!setup || line.index === line.moves.length} onClick={() => go(line.moves.length)} d="M18 5v14M6 6l8 6-8 6z" />
+            <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
+          </nav>
+          {!setup && <BoardHelp state={help} />}
+          <p className="fineprint kbd-hint">
+            {setup
+              ? "Select squares to place pieces. F flips the board."
+              : "Drag pieces to play moves for either side, or drag with the right mouse button to draw an arrow. Keys: ← → to step, Home and End to jump, F to flip, T for the threat, P for a plan, D to draw."}
+          </p>
+        </div>
+
+        <aside className="panel" aria-label="Analysis">
+          <div className="panel-head">
+            <div className="panel-head-row">
+              <h1 className="panel-title">{setup ? "Set up a position" : "Analysis board"}</h1>
+              {!setup && <CopyButton className="share-btn" label="Copy link" done="Link copied" text={() => location.href} />}
+            </div>
+            {!setup && opening && <p className="muted panel-opening">{opening}</p>}
+          </div>
+
+          {setup ? (
+            <PositionSetup state={setup} onChange={(update) => setSetup((s) => (s ? update(s) : s))} onDone={finishSetup} onCancel={() => setSetup(null)} />
+          ) : (
+            <>
+              <EngineCard
+                fen={fen}
+                live={live}
+                failed={failed}
+                on={engineOn}
+                setOn={setEngineOn}
+                count={lineCount}
+                setCount={(n) => {
+                  setLineCount(n);
                   try {
-                    localStorage.setItem(EXPLORER_KEY, s);
+                    localStorage.setItem(LINES_KEY, String(n));
                   } catch {
                     // not saved; fine for this visit
                   }
                 }}
-                onPlay={(uci) => play([uci])}
+                onPlay={play}
               />
-              <div className="line board-moves">
-                <div className="line-head">
-                  <span className="line-title">Moves</span>
+              <div className="panel-scroll">
+                <ExplorerCard
+                  fen={fen}
+                  setting={explorer}
+                  onSetting={(s) => {
+                    setExplorer(s);
+                    try {
+                      localStorage.setItem(EXPLORER_KEY, s);
+                    } catch {
+                      // not saved; fine for this visit
+                    }
+                  }}
+                  onPlay={(uci) => play([uci])}
+                />
+                <div className="line board-moves">
+                  <div className="line-head">
+                    <span className="line-title">Moves</span>
+                  </div>
+                  {line.moves.length ? (
+                    <ol className="line-moves" aria-label="Moves played on the board. Select one to go back to it.">
+                      {line.moves.map((m, i) => {
+                        const num = moveNumber(i === 0 ? line.startFen : line.moves[i - 1].fen, i === 0);
+                        return (
+                          <li key={i}>
+                            {num && <span className="line-num">{num}</span>}
+                            <button type="button" className="line-move" aria-current={line.index === i + 1 ? "true" : undefined} onClick={() => go(i + 1)}>
+                              {m.san}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="fineprint">No moves yet. Drag a piece, or select a move in the engine&apos;s lines.</p>
+                  )}
                 </div>
-                {line.moves.length ? (
-                  <ol className="line-moves" aria-label="Moves played on the board. Select one to go back to it.">
-                    {line.moves.map((m, i) => {
-                      const num = moveNumber(i === 0 ? line.startFen : line.moves[i - 1].fen, i === 0);
-                      return (
-                        <li key={i}>
-                          {num && <span className="line-num">{num}</span>}
-                          <button type="button" className="line-move" aria-current={line.index === i + 1 ? "true" : undefined} onClick={() => go(i + 1)}>
-                            {m.san}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ol>
-                ) : (
-                  <p className="fineprint">No moves yet. Drag a piece, or select a move in the engine&apos;s lines.</p>
-                )}
-              </div>
 
-              <FenBox fen={fen} onLoad={loadFen} />
+                <FenBox fen={fen} onLoad={loadFen} />
 
-              <div className="retry-actions">
-                <button type="button" className="btn btn-plain btn-small" onClick={() => setSetup({ setup: setupFromFen(fen), tool: "wK" })}>
-                  Set up a position
-                </button>
-                {line.moves.length > 0 && (
-                  <>
-                    <button type="button" className="btn btn-plain btn-small" onClick={() => loadFen(line.startFen)}>
-                      Clear moves
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-plain btn-small"
-                      onClick={() => onReview(linePgn(line.startFen, line.moves.map((m) => m.san)))}
-                      title="Grade every move and score accuracy, as for a game"
-                    >
-                      Review these moves
-                    </button>
-                    {line.startFen === START_FEN && (
-                      <Link
-                        href={boardUrl(line.startFen, line.moves.map((m) => m.san)).replace(`${BOARD_PATH}#`, "/train#add=")}
-                        className="btn btn-plain btn-small"
-                        title="Save these moves as a line in the opening trainer"
-                      >
-                        Train these moves
-                      </Link>
-                    )}
-                  </>
-                )}
-                {backToReview && (
-                  <button type="button" className="btn btn-plain btn-small" onClick={backToReview}>
-                    Back to the review
+                <div className="retry-actions">
+                  <button type="button" className="btn btn-plain btn-small" onClick={() => setSetup({ setup: setupFromFen(fen), tool: "wK" })}>
+                    Set up a position
                   </button>
-                )}
+                  {line.moves.length > 0 && (
+                    <>
+                      <button type="button" className="btn btn-plain btn-small" onClick={() => loadFen(line.startFen)}>
+                        Clear moves
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-plain btn-small"
+                        onClick={() => onReview(linePgn(line.startFen, line.moves.map((m) => m.san)))}
+                        title="Grade every move and score accuracy, as for a game"
+                      >
+                        Review these moves
+                      </button>
+                      {line.startFen === START_FEN && (
+                        <Link
+                          href={boardUrl(line.startFen, line.moves.map((m) => m.san)).replace(`${BOARD_PATH}#`, "/train#add=")}
+                          className="btn btn-plain btn-small"
+                          title="Save these moves as a line in the opening trainer"
+                        >
+                          Train these moves
+                        </Link>
+                      )}
+                    </>
+                  )}
+                  {backToReview && (
+                    <button type="button" className="btn btn-plain btn-small" onClick={backToReview}>
+                      Back to the review
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          </>
-        )}
-      </aside>
-    </div>
+            </>
+          )}
+        </aside>
+      </div>
+    </BoardNotes>
   );
 }
 

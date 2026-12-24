@@ -4,6 +4,8 @@ import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/li
 import { colorName } from "@/lib/score";
 import { passTurn, threatOf, type Threat } from "@/lib/threat";
 
+import { BoardText, useNotes } from "./BoardNotes";
+
 /** Quick: a threat is something you'd see over the board, not at the end of a deep search. */
 const LOOK: LiveOptions = { multiPv: 1, depth: 16, maxMs: 4000 };
 const SURE = 12; // the depth from which the answer is worth showing
@@ -14,6 +16,7 @@ const DANGER: LiveOptions = { multiPv: 1, depth: 14, maxMs: 2500 };
 type Question = "threat" | "plan";
 
 export interface BoardHelpState {
+  fen: string | null; // the position the answers are about
   open: Question | null;
   toggle: (q: Question) => void;
   threat: Threat | null; // null while the engine looks
@@ -56,6 +59,7 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
   }, [moves, fen, passed, result]);
 
   return {
+    fen,
     open,
     toggle: (q) => setAsked(open === q || !fen ? null : { fen, q, picked: 0 }),
     threat,
@@ -70,9 +74,14 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
 /** The move of the plan to show on the board, while the plan is open. */
 export const planArrow = (s: BoardHelpState | undefined) => (s?.open === "plan" ? s.advice?.ideas[s.picked]?.move : undefined);
 
+/** Which answer is on the board, for BoardNotes. */
+export const helpShown = (s: BoardHelpState | undefined) => (s?.open ? `${s.open} ${s.picked}` : "");
+
 /** The two buttons under the board, and the answer. */
 export function BoardHelp({ state }: { state: BoardHelpState }) {
   const { open, toggle, threat, advice, over, failed } = state;
+  const passed = state.fen && open === "threat" ? passTurn(state.fen) : null;
+  const fens = [passed, state.fen].filter((f) => f !== null);
   const waiting = failed ? "The engine didn't start. Reload the page to try again." : null;
   return (
     <div className="help">
@@ -97,30 +106,44 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
         </button>
       </div>
       <div className="help-answer" role="status">
-        {open === "threat" && <p className={`help-text ${threat?.real ? "help-real" : ""}`}>{threat?.text ?? waiting ?? "Looking for a threat…"}</p>}
+        {open === "threat" && <p className={`help-text ${threat?.real ? "help-real" : ""}`}>{threat ? <BoardText text={threat.text} fens={fens} /> : (waiting ?? "Looking for a threat…")}</p>}
         {open === "plan" && !advice && <p className="help-text">{over ? "The game is over here. Step back to see a plan." : (waiting ?? "Looking for a plan…")}</p>}
-        {open === "plan" && advice && <PlanAnswer advice={advice} picked={state.picked} pick={state.pick} />}
+        {open === "plan" && advice && <PlanAnswer advice={advice} fens={fens} picked={state.picked} pick={state.pick} />}
       </div>
     </div>
   );
 }
 
-function PlanAnswer({ advice, picked, pick }: { advice: Advice; picked: number; pick: (i: number) => void }) {
+function PlanAnswer({ advice, fens, picked, pick }: { advice: Advice; fens: string[]; picked: number; pick: (i: number) => void }) {
   const { side, first, ideas, notes } = advice;
+  const board = useNotes();
   return (
     <section className="plan" aria-label="Plan">
       <h2 className="plan-title">Plan for {colorName(side)}</h2>
-      {first && <p className="plan-first">{first}</p>}
+      {first && (
+        <p className="plan-first">
+          <BoardText text={first} fens={fens} />
+        </p>
+      )}
       <ul className="plan-ideas">
         {ideas.map((idea, i) => (
-          <li key={idea.san}>
-            <button type="button" className="plan-idea" aria-pressed={i === picked} onClick={() => pick(i)} title="Show this move on the board">
+          <li key={idea.san} className={`plan-idea ${i === picked ? "plan-picked" : ""}`}>
+            <button
+              type="button"
+              className="plan-pick"
+              aria-pressed={i === picked}
+              onClick={() => {
+                pick(i);
+                board?.unpoint();
+              }}
+              title="Show this move on the board"
+            >
               <span className="plan-move">{idea.san}</span>
-              <span className="plan-body">
-                <span className="plan-name">{idea.title}</span>
-                <span className="plan-why">{idea.text}</span>
-              </span>
+              <span className="plan-name">{idea.title}</span>
             </button>
+            <p className="plan-why">
+              <BoardText text={idea.text} fens={fens} />
+            </p>
           </li>
         ))}
       </ul>
@@ -129,7 +152,9 @@ function PlanAnswer({ advice, picked, pick }: { advice: Advice; picked: number; 
           <h3 className="plan-notes-title">Good to know</h3>
           <ul className="plan-notes">
             {notes.map((n) => (
-              <li key={n}>{n}</li>
+              <li key={n}>
+                <BoardText text={n} fens={fens} />
+              </li>
             ))}
           </ul>
         </>

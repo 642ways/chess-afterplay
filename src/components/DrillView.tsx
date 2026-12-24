@@ -20,6 +20,7 @@ import {
 } from "@/lib/trainer";
 import { boardUrl } from "./AnalysisBoard";
 import { Board } from "./Board";
+import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
 
 /** The pause before the opponent's move, long enough to see your own land. */
@@ -110,108 +111,112 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
 
   const goTo = (i: number) => setLook(i >= drill.at ? null : Math.max(0, i));
 
-  const strip = (color: "w" | "b") => (
+  const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{colorName(color)}</span>
       <span className="muted">{color === line.side ? "you" : "plays itself"}</span>
+      {tools && <DrawTools />}
     </div>
   );
 
   return (
-    <div className="review trainer">
-      <div className="board-col">
-        {strip(flipped ? "w" : "b")}
-        <div className="board-wrap">
-          <Board
-            fen={last?.fen ?? START_FEN}
-            flipped={flipped}
-            lastMove={last && { from: last.from, to: last.to }}
-            arrow={showMove && next ? { from: next.from, to: next.to } : undefined}
-            hint={mine && look === null && drill.help === 1 ? next?.from : undefined}
-            label={last ? `${line.name}, after ${last.san}` : `${line.name}, starting position`}
-            onMove={mine && look === null ? onMove : undefined}
-          />
-        </div>
-        {strip(flipped ? "b" : "w")}
-        <nav className="controls" aria-label="Move navigation">
-          <IconButton label="Previous move" disabled={shown === 0} onClick={() => goTo(shown - 1)} d="M15 6l-7 6 7 6" stroke />
-          <IconButton label="Next move" disabled={look === null} onClick={() => goTo(shown + 1)} d="M9 6l7 6-7 6" stroke />
-          <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
-        </nav>
-        <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip.</p>
-      </div>
-
-      <aside className="panel" aria-label="Training">
-        <div className="panel-head">
-          <div className="panel-top">
-            <p className="muted panel-opening">
-              {line.opening}
-              {position.total > 1 && `, line ${position.at + 1} of ${position.total}`}
-            </p>
-            <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
-              All lines
-            </button>
-          </div>
-          <h1 className="panel-title">{line.name}</h1>
-        </div>
-
-        <div className="segmented" role="radiogroup" aria-label="How to train">
-          {MODES.map((m) => (
-            <button key={m.id} type="button" role="radio" aria-checked={drill.mode === m.id} className="segmented-item" onClick={() => restart(m.id)}>
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="progress" role="progressbar" aria-label="Moves played" aria-valuemin={0} aria-valuemax={moves.length} aria-valuenow={drill.at}>
-          <div className="progress-fill" style={{ width: `${(drill.at / moves.length) * 100}%` }} />
-        </div>
-
-        <div className="panel-scroll">
-          {drill.done ? (
-            <Finished line={line} drill={drill} entry={entry} now={now} onRestart={restart} onNext={onNext} onList={onList} />
-          ) : (
-            <Prompt
-              line={line}
-              drill={drill}
-              mine={mine}
-              other={other?.at === drill.at ? other : null}
-              lookingBack={look !== null}
-              onHelp={(h) => {
-                setOther(null);
-                setDrill(askHelp(drill, h));
-              }}
-              onResume={() => setLook(null)}
+    <BoardNotes fen={last?.fen ?? START_FEN} about={`${drill.mode} ${drill.help}`}>
+      <div className="review trainer">
+        <div className="board-col">
+          {strip(flipped ? "w" : "b")}
+          <div className="board-wrap">
+            <Board
+              fen={last?.fen ?? START_FEN}
+              flipped={flipped}
+              lastMove={last && { from: last.from, to: last.to }}
+              arrow={showMove && next ? { from: next.from, to: next.to } : undefined}
+              hint={mine && look === null && drill.help === 1 ? next?.from : undefined}
+              label={last ? `${line.name}, after ${last.san}` : `${line.name}, starting position`}
+              onMove={mine && look === null ? onMove : undefined}
             />
-          )}
-
-          {drill.at > 0 && (
-            <div className="line">
-              <div className="line-head">
-                <span className="line-title">Moves so far</span>
-              </div>
-              <ol className="line-moves" aria-label="Moves so far. Select one to look at it.">
-                {moves.slice(0, drill.at).map((m, i) => (
-                  <li key={i}>
-                    {i % 2 === 0 && <span className="line-num">{i / 2 + 1}.</span>}
-                    <button
-                      type="button"
-                      className={`line-move ${drill.missed.includes(i) ? "trainer-missed" : ""}`}
-                      aria-current={shown === i + 1 ? "true" : undefined}
-                      title={drill.missed.includes(i) ? "You needed help here" : undefined}
-                      onClick={() => goTo(i + 1)}
-                    >
-                      {m.san}
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
+          </div>
+          {strip(flipped ? "b" : "w", true)}
+          <nav className="controls" aria-label="Move navigation">
+            <IconButton label="Previous move" disabled={shown === 0} onClick={() => goTo(shown - 1)} d="M15 6l-7 6 7 6" stroke />
+            <IconButton label="Next move" disabled={look === null} onClick={() => goTo(shown + 1)} d="M9 6l7 6-7 6" stroke />
+            <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
+          </nav>
+          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, D to draw.</p>
         </div>
-      </aside>
-    </div>
+
+        <aside className="panel" aria-label="Training">
+          <div className="panel-head">
+            <div className="panel-top">
+              <p className="muted panel-opening">
+                {line.opening}
+                {position.total > 1 && `, line ${position.at + 1} of ${position.total}`}
+              </p>
+              <button type="button" className="btn btn-quiet btn-small" onClick={onList}>
+                All lines
+              </button>
+            </div>
+            <h1 className="panel-title">{line.name}</h1>
+          </div>
+
+          <div className="segmented" role="radiogroup" aria-label="How to train">
+            {MODES.map((m) => (
+              <button key={m.id} type="button" role="radio" aria-checked={drill.mode === m.id} className="segmented-item" onClick={() => restart(m.id)}>
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="progress" role="progressbar" aria-label="Moves played" aria-valuemin={0} aria-valuemax={moves.length} aria-valuenow={drill.at}>
+            <div className="progress-fill" style={{ width: `${(drill.at / moves.length) * 100}%` }} />
+          </div>
+
+          <div className="panel-scroll">
+            {drill.done ? (
+              <Finished line={line} drill={drill} entry={entry} now={now} onRestart={restart} onNext={onNext} onList={onList} />
+            ) : (
+              <Prompt
+                line={line}
+                drill={drill}
+                fens={[drill.at, drill.at + 1, drill.at - 1, drill.at - 2].flatMap((i) => (i === 0 ? START_FEN : (moves[i - 1]?.fen ?? [])))}
+                mine={mine}
+                other={other?.at === drill.at ? other : null}
+                lookingBack={look !== null}
+                onHelp={(h) => {
+                  setOther(null);
+                  setDrill(askHelp(drill, h));
+                }}
+                onResume={() => setLook(null)}
+              />
+            )}
+
+            {drill.at > 0 && (
+              <div className="line">
+                <div className="line-head">
+                  <span className="line-title">Moves so far</span>
+                </div>
+                <ol className="line-moves" aria-label="Moves so far. Select one to look at it.">
+                  {moves.slice(0, drill.at).map((m, i) => (
+                    <li key={i}>
+                      {i % 2 === 0 && <span className="line-num">{i / 2 + 1}.</span>}
+                      <button
+                        type="button"
+                        className={`line-move ${drill.missed.includes(i) ? "trainer-missed" : ""}`}
+                        aria-current={shown === i + 1 ? "true" : undefined}
+                        title={drill.missed.includes(i) ? "You needed help here" : undefined}
+                        onClick={() => goTo(i + 1)}
+                      >
+                        {m.san}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+    </BoardNotes>
   );
 }
 
@@ -219,6 +224,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
 function Prompt({
   line,
   drill,
+  fens,
   mine,
   other,
   lookingBack,
@@ -227,6 +233,7 @@ function Prompt({
 }: {
   line: TrainLine;
   drill: Drill;
+  fens: string[]; // the current position, then the ones around it
   mine: boolean;
   other: { san: string; name: string } | null;
   lookingBack: boolean;
@@ -289,7 +296,11 @@ function Prompt({
   return (
     <section className="coach trainer-prompt" aria-live="polite" style={tone ? ({ "--tone": tone } as React.CSSProperties) : undefined}>
       <h2 className="coach-title">{title}</h2>
-      {text && <p className="coach-text">{text}</p>}
+      {text && (
+        <p className="coach-text">
+          <BoardText text={text} fens={fens} />
+        </p>
+      )}
       {lookingBack ? (
         <div className="retry-actions">
           <button type="button" className="btn btn-plain btn-small" onClick={onResume}>
@@ -373,7 +384,9 @@ function Finished({
         {line.plan && (
           <>
             <h2 className="line-title">Your plan from here</h2>
-            <p>{line.plan}</p>
+            <p>
+              <BoardText text={line.plan} fens={[lineMoves(line.sans).at(-1)?.fen ?? START_FEN]} />
+            </p>
           </>
         )}
         {middlegame && (

@@ -2,6 +2,7 @@ import type { LiveEval } from "@/lib/live-eval";
 import { pvToLine } from "@/lib/pgn";
 import { colorName, describeScore, formatScore } from "@/lib/score";
 import type { Classification, Color, Score } from "@/lib/types";
+import { BoardText } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 import { PHRASE } from "./CoachCard";
 
@@ -76,7 +77,9 @@ export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }
           {live ? formatScore(live.score) : "…"}
         </span>
       </div>
-      <p className="coach-text">{text}</p>
+      <p className="coach-text">
+        <BoardText text={text} fens={[explore.index > 1 ? explore.moves[explore.index - 2].fen : explore.baseFen]} />
+      </p>
 
       {explore.moves.length > 0 && (
         <div className="line">
