@@ -980,6 +980,13 @@ label {
   gap: 8px;
 }
 
+/* As wide as the board and its evaluation bar: the text below wraps instead of pushing the panel away. */
+@media (min-width: 981px) {
+  .board-col {
+    width: min-content;
+  }
+}
+
 .board-wrap {
   display: flex;
   gap: 8px;
