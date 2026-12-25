@@ -1,7 +1,7 @@
 "use client";
 
-import { defaultPieces } from "react-chessboard";
 import { allowedCastling, EMPTY_PLACEMENT, readPlacement, START_FEN, type Castling, type Setup } from "@/lib/position";
+import { Piece } from "./Pieces";
 
 /** The piece editor's state: the position being built and the piece that clicks put down. */
 export interface SetupState {
@@ -63,7 +63,6 @@ export function PositionSetup({ state, onChange, onDone, onCancel }: Props) {
             <div className="palette-row" key={color}>
               {PIECES.map((p) => {
                 const id = color + p;
-                const Piece = defaultPieces[id];
                 return (
                   <button
                     key={id}
@@ -74,7 +73,7 @@ export function PositionSetup({ state, onChange, onDone, onCancel }: Props) {
                     title={`${color === "w" ? "White" : "Black"} ${NAMES[p]}`}
                     onClick={() => onChange((s) => ({ ...s, tool: id }))}
                   >
-                    <Piece />
+                    <Piece name={id} />
                   </button>
                 );
               })}

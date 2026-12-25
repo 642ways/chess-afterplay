@@ -14,7 +14,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // The script changes <html> before React arrives, so React shouldn't compare its attributes.
-    <html lang="en" data-theme="dark" data-board="green" suppressHydrationWarning>
+    <html lang="en" data-theme="dark" data-board="blue" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: LOOK_SCRIPT }} />
       </head>

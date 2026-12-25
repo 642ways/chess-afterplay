@@ -13,7 +13,7 @@ export interface Settings {
   sound: boolean;
 }
 
-export const DEFAULTS: Settings = { theme: "auto", board: "green", sound: false };
+export const DEFAULTS: Settings = { theme: "auto", board: "blue", sound: true };
 
 export const THEMES: { id: Theme; label: string }[] = [
   { id: "auto", label: "Auto" },
@@ -23,9 +23,9 @@ export const THEMES: { id: Theme; label: string }[] = [
 
 /** The same colors as in globals.css, for the samples in the menu. */
 export const BOARDS: { id: BoardColors; label: string; light: string; dark: string }[] = [
-  { id: "green", label: "Green", light: "#ebe7d6", dark: "#7b955a" },
-  { id: "brown", label: "Brown", light: "#f0d9b5", dark: "#b58863" },
-  { id: "blue", label: "Blue", light: "#e4eaf0", dark: "#7494b4" },
+  { id: "green", label: "Green", light: "#ebecd0", dark: "#739552" },
+  { id: "brown", label: "Brown", light: "#edd6b0", dark: "#b88762" },
+  { id: "blue", label: "Blue", light: "#eeeeee", dark: "#7086b8" },
   { id: "gray", label: "Gray", light: "#e6e5e2", dark: "#97948e" },
 ];
 
@@ -37,7 +37,7 @@ export function readSettings(raw: string | null): Settings {
     return {
       theme: THEMES.find((t) => t.id === v?.theme)?.id ?? DEFAULTS.theme,
       board: BOARDS.find((b) => b.id === v?.board)?.id ?? DEFAULTS.board,
-      sound: v?.sound === true,
+      sound: typeof v?.sound === "boolean" ? v.sound : DEFAULTS.sound,
     };
   } catch {
     return DEFAULTS;
@@ -55,7 +55,7 @@ function look(){
 var s={};try{s=JSON.parse(localStorage.getItem("${SETTINGS_KEY}"))||{}}catch(e){}
 var theme=s.theme==="light"||s.theme==="dark"?s.theme:light.matches?"light":"dark";
 html.setAttribute("data-theme",theme);
-html.setAttribute("data-board",${JSON.stringify(BOARDS.map((b) => b.id))}.indexOf(s.board)<0?"green":s.board);
+html.setAttribute("data-board",${JSON.stringify(BOARDS.map((b) => b.id))}.indexOf(s.board)<0?"${DEFAULTS.board}":s.board);
 var bar=document.querySelector('meta[name="theme-color"]');
 if(!bar){bar=document.createElement("meta");bar.name="theme-color";document.head.appendChild(bar)}
 bar.content=theme==="light"?"#f4f2ec":"#1d1c1a";

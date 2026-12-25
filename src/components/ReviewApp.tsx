@@ -31,6 +31,7 @@ import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { Summary } from "./Summary";
 import { BoardHelp, helpShown, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
+import { TakenPieces } from "./TakenPieces";
 import { Topbar } from "./Topbar";
 
 /** The preset a review was run at, from its depth. */
@@ -852,6 +853,8 @@ function ReviewLayout({
     label: move ? `Board after ${Math.ceil(ply / 2)}${move.color === "w" ? "." : "..."} ${move.san}` : "Starting position",
   };
   const shown = view ?? gameView;
+  // The positions up to the one on the board. A line of its own leaves the game at this move or the one before.
+  const path = [game.startFen, ...game.moves.slice(0, view ? Math.max(0, ply - 1) : ply).map((m) => m.fenAfter), shown.fen];
 
   const top = flipped ? "w" : "b";
   const bottom = flipped ? "b" : "w";
@@ -860,7 +863,7 @@ function ReviewLayout({
     <BoardNotes fen={shown.fen} about={helpShown(help)}>
       <div className="review">
         <div className="board-col">
-          <PlayerStrip game={game} color={top} review={busy ? undefined : review} />
+          <PlayerStrip game={game} color={top} path={path} review={busy ? undefined : review} />
           <div className="board-wrap">
             <EvalBar score={shown.score} flipped={flipped} />
             <Board
@@ -876,7 +879,7 @@ function ReviewLayout({
               onMove={onMove}
             />
           </div>
-          <PlayerStrip game={game} color={bottom} review={busy ? undefined : review}>
+          <PlayerStrip game={game} color={bottom} path={path} review={busy ? undefined : review}>
             <DrawTools />
           </PlayerStrip>
           {view && (
@@ -955,14 +958,15 @@ function ShareButton({ url }: { url: string | null }) {
   );
 }
 
-function PlayerStrip({ game, color, review, children }: { game: ParsedGame; color: "w" | "b"; review?: GameReview; children?: React.ReactNode }) {
+function PlayerStrip({ game, color, path, review, children }: { game: ParsedGame; color: "w" | "b"; path: string[]; review?: GameReview; children?: React.ReactNode }) {
   const name = color === "w" ? game.white : game.black;
   const elo = color === "w" ? game.whiteElo : game.blackElo;
   return (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{name}</span>
-      {elo && <span className="muted">({elo})</span>}
+      {elo && <span className="muted player-more">({elo})</span>}
+      <TakenPieces path={path} color={color} />
       {children}
       {review && (
         <span className="player-acc" title="Accuracy">

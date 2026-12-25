@@ -208,9 +208,10 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
           <div className="board-wrap">
             <EvalBar score={setup || !engineOn ? undefined : live?.score} flipped={flipped} />
             {setup && editFen ? (
-              <Board fen={editFen} flipped={flipped} label="Setting up a position" onSquare={(sq) => setSetup((s) => (s ? applyTool(s, sq) : s))} />
+              <Board key="setup" fen={editFen} flipped={flipped} label="Setting up a position" onSquare={(sq) => setSetup((s) => (s ? applyTool(s, sq) : s))} />
             ) : (
               <Board
+                key="play"
                 fen={fen}
                 flipped={flipped}
                 lastMove={last && { from: last.from, to: last.to }}

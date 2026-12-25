@@ -2,7 +2,7 @@
 
 import { Chess } from "chess.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { defaultPieces } from "react-chessboard";
+import { slides } from "@/lib/board-moves";
 import { isMark, type Shape } from "@/lib/board-notes";
 import { playSound, soundFor } from "@/lib/sound";
 import type { Classification } from "@/lib/types";
@@ -10,10 +10,12 @@ import { getSettings } from "@/lib/use-settings";
 import { leaveField } from "@/lib/typing";
 import { useNotes } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
+import { Piece } from "./Pieces";
 
 const FILES = ["a", "b", "c", "d", "e", "f", "g", "h"];
 const PIECE_NAME: Record<string, string> = { P: "pawn", N: "knight", B: "bishop", R: "rook", Q: "queen", K: "king" };
-const PROMOTIONS = ["q", "r", "b", "n"];
+const PROMOTIONS = ["q", "n", "r", "b"];
+const SLIDE_MS = 180; // how long a piece takes to its new square
 
 interface Props {
   fen: string;
@@ -59,16 +61,17 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
     if (s) playSound(s);
   }, [fen, moved]);
 
-  // Legal moves by starting square, for the side to move.
-  const legal = useMemo(() => {
+  // Legal moves by starting square, for the side to move, and its king's square when that is in check.
+  const { legal, checked } = useMemo(() => {
     const map = new Map<string, { to: string; promotion?: string; capture: boolean }[]>();
-    if (!playing) return map;
-    for (const m of new Chess(fen).moves({ verbose: true })) {
+    if (!playing) return { legal: map, checked: undefined };
+    const chess = new Chess(fen);
+    for (const m of chess.moves({ verbose: true })) {
       const list = map.get(m.from) ?? [];
       list.push({ to: m.to, promotion: m.promotion, capture: !!m.captured });
       map.set(m.from, list);
     }
-    return map;
+    return { legal: map, checked: chess.isCheck() ? chess.findPiece({ type: "k", color: chess.turn() })[0] : undefined };
   }, [fen, playing]);
 
   // Selection and promotion belong to one position: a new position drops them without an effect.
@@ -76,17 +79,51 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
   const selected = sel?.fen === fen ? sel.sq : null;
   const [promo, setPromo] = useState<{ fen: string; from: string; to: string } | null>(null);
   const promotion = promo?.fen === fen ? promo : null;
-  const [dragFrom, setDragFrom] = useState<string | null>(null);
+  const [dragging, setDragging] = useState<{ fen: string; sq: string } | null>(null);
+  const dragFrom = dragging?.fen === fen ? dragging.sq : null;
+  const [over, setOver] = useState<string | null>(null); // the square under the piece you drag
   const [cursor, setCursor] = useState<string | null>(null);
 
   const boardRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement>(null);
   const cells = useRef(new Map<string, HTMLDivElement>());
-  const drag = useRef<{ from: string; x0: number; y0: number; moved: boolean; wasSelected: boolean } | null>(null);
+  const dropped = useRef<string | null>(null); // where you let go of a piece: it is there already, so it doesn't glide
+  const drag = useRef<{ fen: string; from: string; x0: number; y0: number; moved: boolean; wasSelected: boolean } | null>(null);
   const pointer = useRef({ x: 0, y: 0 });
   // The arrow being drawn, from its first square. From the keyboard it waits for the second one.
   const [draft, setDraft] = useState<Shape | null>(null);
   const penDown = useRef(false);
+
+  // Pieces glide from the square they were on. Before the browser draws, so they never jump there first.
+  const drawn = useRef(fen);
+  useLayoutEffect(() => {
+    const before = drawn.current;
+    const put = dropped.current;
+    drawn.current = fen;
+    dropped.current = null;
+    if (before === fen || editing || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const side = flipped ? -1 : 1;
+    for (const { from, to } of slides(before, fen)) {
+      if (to === put) continue;
+      const x = (FILES.indexOf(from[0]) - FILES.indexOf(to[0])) * side * 100;
+      const y = (Number(to[1]) - Number(from[1])) * side * 100;
+      cells.current
+        .get(to)
+        ?.querySelector(".piece")
+        ?.animate([{ transform: `translate(${x}%, ${y}%)`, zIndex: 3 }, { transform: "none", zIndex: 3 }], { duration: SLIDE_MS, easing: "ease-out" });
+    }
+  }, [fen, flipped, editing]);
+
+  /** You are in check and tried something else: the king's square flashes. */
+  const warn = () => {
+    if (!checked) return;
+    const red = { backgroundColor: "#e8594a" };
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    cells.current.get(checked)?.animate([red, still ? red : {}], { duration: still ? 780 : 260, iterations: still ? 1 : 3 });
+    if (getSettings().sound) playSound("illegal");
+  };
+  /** One of your pieces that can't move, so it can't be picked up either. */
+  const isStuck = (sq: string) => placement[sq]?.[0] === fen.split(" ")[1] && !legal.has(sq);
 
   // A name selected in the text: bring its squares into view if you had scrolled past them.
   const pointed = notes && !editing ? (notes.pointed?.shape ?? null) : null;
@@ -133,9 +170,11 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
   };
 
   const activate = (sq: string) => {
+    dropped.current = null;
     if (selected && selected !== sq && tryMove(selected, sq)) return;
-    if (legal.has(sq)) setSel(selected === sq ? null : { fen, sq });
-    else setSel(null);
+    if (legal.has(sq)) return setSel(selected === sq ? null : { fen, sq });
+    if (selected) warn();
+    setSel(null);
   };
 
   const draw = (s: Shape) => {
@@ -145,6 +184,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
 
   const onPointerDown = (e: React.PointerEvent) => {
     leaveField();
+    dropped.current = null;
     if (promotion || !e.isPrimary) return;
     const sq = squareAt(e.clientX, e.clientY);
     // The right button draws; on a Mac so does a click with Control.
@@ -164,12 +204,13 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
     }
     if (!sq || !legal.has(sq)) {
       drag.current = null;
+      if (sq && !selected && isStuck(sq)) warn();
       return;
     }
     e.preventDefault();
     boardRef.current?.setPointerCapture(e.pointerId);
     pointer.current = { x: e.clientX, y: e.clientY };
-    drag.current = { from: sq, x0: e.clientX, y0: e.clientY, moved: false, wasSelected: selected === sq };
+    drag.current = { fen, from: sq, x0: e.clientX, y0: e.clientY, moved: false, wasSelected: selected === sq };
     setSel({ fen, sq });
   };
 
@@ -180,13 +221,14 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
       return;
     }
     const d = drag.current;
-    if (!d) return;
+    if (!d || d.fen !== fen) return; // the board went to another position under your hand
     pointer.current = { x: e.clientX, y: e.clientY };
     if (!d.moved) {
       if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 5) return; // still a click
       d.moved = true;
-      setDragFrom(d.from);
+      setDragging({ fen, sq: d.from });
     }
+    setOver(squareAt(e.clientX, e.clientY));
     placeGhost();
   };
 
@@ -198,16 +240,20 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
       else setDraft(null); // let go outside the board: never mind
       return;
     }
-    if (promotion) return;
+    if (promotion || !e.isPrimary || (e.button !== 0 && !drag.current)) return;
     // A click that isn't about a piece wipes the board clean, as on other chess sites. A tap doesn't: that has a button.
     if (notes?.shapes.length && !editing && e.pointerType === "mouse" && e.button === 0 && !drag.current && !selected) notes.clear();
-    if (!playing) return;
     const d = drag.current;
     drag.current = null;
+    if (d?.moved) setDragging(null);
+    if (!playing || (d && d.fen !== fen)) return;
     const sq = squareAt(e.clientX, e.clientY);
     if (d?.moved) {
-      setDragFrom(null);
-      if (sq && sq !== d.from) tryMove(d.from, sq);
+      if (!sq || sq === d.from) return;
+      dropped.current = sq;
+      if (tryMove(d.from, sq)) return;
+      dropped.current = null;
+      warn();
       return;
     }
     if (d) {
@@ -219,7 +265,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
 
   const onPointerCancel = () => {
     drag.current = null;
-    setDragFrom(null);
+    setDragging(null);
     penDown.current = false;
     setDraft(null);
   };
@@ -241,7 +287,10 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
         if (draft) draw({ from: draft.from, to: at });
         else setDraft({ from: at, to: at });
       }
-      else activate(at);
+      else {
+        if (!e.repeat && !selected && isStuck(at)) warn();
+        activate(at);
+      }
     } else if (e.key === "Escape" && selected) {
       setSel(null);
     } else {
@@ -254,6 +303,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
   const active = dragFrom ?? selected;
   const targets = new Map((active ? legal.get(active) ?? [] : []).map((m) => [m.to, m.capture]));
   const focusable = cursor ?? lastMove?.to ?? "e4";
+  const marks = new Set(editing ? [] : [...(notes?.shapes ?? []), ...(draft ? [draft] : [])].filter(isMark).map((s) => s.from));
 
   return (
     <div
@@ -283,9 +333,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
             const sq = `${file}${rank}`;
             const light = (FILES.indexOf(file) + rank) % 2 === 1;
             const piece = placement[sq];
-            const Piece = piece ? defaultPieces[piece] : null;
             const highlighted = lastMove && (lastMove.from === sq || lastMove.to === sq);
-            const corner = ri === 0 && fi === 0 ? "sq-tl" : ri === 0 && fi === 7 ? "sq-tr" : ri === 7 && fi === 0 ? "sq-bl" : ri === 7 && fi === 7 ? "sq-br" : "";
             const target = targets.has(sq);
             return (
               <div
@@ -294,7 +342,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
                   if (el) cells.current.set(sq, el);
                   else cells.current.delete(sq);
                 }}
-                className={`sq ${light ? "sq-light" : "sq-dark"} ${corner} ${live && !drawing && legal.has(sq) ? "sq-own" : ""}`}
+                className={`sq ${light ? "sq-light" : "sq-dark"} ${live && !drawing && legal.has(sq) ? "sq-own" : ""}`}
                 role={live ? "gridcell" : undefined}
                 // Once you're on the board with the keyboard you stay there, also while the other side moves.
                 tabIndex={live || cursor ? (sq === focusable ? 0 : -1) : undefined}
@@ -306,16 +354,21 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
                 aria-selected={live ? selected === sq : undefined}
                 onFocus={live ? () => setCursor(sq) : undefined}
               >
-                {highlighted && <div className="sq-hl" style={tint ? { background: tint } : undefined} />}
-                {selected === sq && <div className="sq-sel" />}
+                {highlighted ? (
+                  <div className={tint ? "sq-hl sq-tint" : "sq-hl"} style={tint ? { background: tint } : undefined} />
+                ) : (
+                  selected === sq && <div className="sq-hl" />
+                )}
+                {marks.has(sq) && <div className="sq-mark" />}
                 {hint === sq && <div className="sq-hint" />}
                 {fi === 0 && <span className="coord coord-rank">{rank}</span>}
                 {ri === 7 && <span className="coord coord-file">{file}</span>}
-                {Piece && (
+                {piece && (
                   <div className={`piece ${dragFrom === sq ? "piece-lifted" : ""}`}>
-                    <Piece />
+                    <Piece name={piece} />
                   </div>
                 )}
+                {dragFrom && over === sq && <div className="sq-over" />}
                 {target && <div className={targets.get(sq) ? "sq-ring" : "sq-dot"} />}
               </div>
             );
@@ -326,9 +379,9 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
       {/* A name you select in the text has the board to itself, next to what you drew. */}
       {arrow && !pointed && <Arrow from={xy(arrow.from)} to={xy(arrow.to)} />}
       {threat && !pointed && <Arrow from={xy(threat.from)} to={xy(threat.to)} color="var(--threat)" />}
-      {!editing && notes?.shapes.map((s) => <Note key={s.from + s.to} from={xy(s.from)} to={xy(s.to)} mark={isMark(s)} color="var(--draw)" />)}
-      {draft && <Note from={xy(draft.from)} to={xy(draft.to)} mark={isMark(draft)} color="var(--draw)" />}
-      {pointed && <Note from={xy(pointed.from)} to={xy(pointed.to)} mark={isMark(pointed)} color="var(--point)" edge />}
+      {!editing && notes?.shapes.map((s) => !isMark(s) && <Arrow key={s.from + s.to} from={xy(s.from)} to={xy(s.to)} color="var(--draw)" />)}
+      {draft && !isMark(draft) && <Arrow from={xy(draft.from)} to={xy(draft.to)} color="var(--draw)" />}
+      {pointed && (isMark(pointed) ? <Ring at={xy(pointed.from)} /> : <Arrow from={xy(pointed.from)} to={xy(pointed.to)} color="var(--point)" edge />)}
 
       {lastMove && cls && (
         <div
@@ -341,10 +394,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
 
       {dragFrom && placement[dragFrom] && (
         <div ref={ghostRef} className="drag-ghost" aria-hidden="true">
-          {(() => {
-            const Ghost = defaultPieces[placement[dragFrom]];
-            return <Ghost />;
-          })()}
+          <Piece name={placement[dragFrom]} />
         </div>
       )}
 
@@ -394,7 +444,7 @@ function PromotionPicker({
       onClick={onCancel}
     >
       <div
-        className="promo"
+        className={`promo ${fromTop ? "" : "promo-up"}`}
         role="dialog"
         aria-label="Promote the pawn to"
         style={{ left: `${col * 12.5}%`, ...(fromTop ? { top: 0 } : { bottom: 0 }) }}
@@ -407,13 +457,17 @@ function PromotionPicker({
         }}
       >
         {PROMOTIONS.map((p, i) => {
-          const Piece = defaultPieces[color + p.toUpperCase()];
           return (
             <button key={p} type="button" className="promo-btn" aria-label={PIECE_NAME[p.toUpperCase()]} autoFocus={i === 0} onClick={() => onPick(p)}>
-              <Piece />
+              <Piece name={color + p.toUpperCase()} />
             </button>
           );
         })}
+        <button type="button" className="promo-close" aria-label="Don't move the pawn" title="Don't move the pawn" onClick={onCancel}>
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+          </svg>
+        </button>
       </div>
     </div>
   );
@@ -424,42 +478,44 @@ interface Spot {
   y: number;
 }
 
-/** An arrow, or a ring around one square. edge: a white rim, to stand out on a board of the same color. */
-function Note({ from, to, mark, color, edge }: { from: Spot; to: Spot; mark: boolean; color: string; edge?: boolean }) {
-  if (!mark) return <Arrow from={from} to={to} color={color} edge={edge} />;
+/** A square named in the text, ringed, with a white rim to stand out on a board of the same color. */
+function Ring({ at }: { at: Spot }) {
   return (
     <svg className="board-arrows" viewBox="0 0 8 8" aria-hidden="true">
-      <rect x={from.x - 0.5} y={from.y - 0.5} width={1} height={1} fill={color} fillOpacity={0.35} />
-      {edge && <circle cx={from.x} cy={from.y} r={0.43} fill="none" stroke="#fff" strokeWidth={0.14} />}
-      <circle cx={from.x} cy={from.y} r={0.43} fill="none" stroke={color} strokeWidth={0.1} />
+      <rect x={at.x - 0.5} y={at.y - 0.5} width={1} height={1} fill="var(--point)" fillOpacity={0.35} />
+      <circle cx={at.x} cy={at.y} r={0.43} fill="none" stroke="#fff" strokeWidth={0.14} />
+      <circle cx={at.x} cy={at.y} r={0.43} fill="none" stroke="var(--point)" strokeWidth={0.1} />
     </svg>
   );
 }
 
+/** An arrow to the middle of a square. A knight's goes round the corner. edge: a white rim, as on the ring. */
 function Arrow({ from, to, color = "var(--arrow)", edge }: { from: Spot; to: Spot; color?: string; edge?: boolean }) {
-  const dx = to.x - from.x;
-  const dy = to.y - from.y;
-  const len = Math.hypot(dx, dy);
-  const ux = dx / len;
-  const uy = dy / len;
-  const head = 0.42;
-  const start = { x: from.x + ux * 0.2, y: from.y + uy * 0.2 };
-  const tip = { x: to.x - ux * 0.08, y: to.y - uy * 0.08 };
-  const base = { x: tip.x - ux * head, y: tip.y - uy * head };
-  const px = -uy;
-  const py = ux;
-  const triangle = `${tip.x},${tip.y} ${base.x + px * 0.22},${base.y + py * 0.22} ${base.x - px * 0.22},${base.y - py * 0.22}`;
-  const shaft = { x1: start.x, y1: start.y, x2: base.x, y2: base.y, strokeLinecap: "round" as const };
+  const [dx, dy] = [to.x - from.x, to.y - from.y];
+  const knight = Math.abs(dx * dy) === 2;
+  // The long way first, then the short one.
+  const turn = !knight ? from : Math.abs(dx) > Math.abs(dy) ? { x: to.x, y: from.y } : { x: from.x, y: to.y };
+  const toward = (a: Spot, b: Spot) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    return { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  };
+  const first = toward(from, knight ? turn : to);
+  const { x: ux, y: uy } = toward(turn, to);
+  const start = { x: from.x + first.x * 0.36, y: from.y + first.y * 0.36 };
+  const neck = { x: to.x - ux * 0.38, y: to.y - uy * 0.38 };
+  const wing = (s: number) => `${neck.x - uy * 0.27 * s},${neck.y + ux * 0.27 * s}`;
+  const shaft = `M${start.x} ${start.y}${knight ? `L${turn.x} ${turn.y}` : ""}L${neck.x} ${neck.y}`;
+  const head = `${to.x},${to.y} ${wing(1)} ${wing(-1)}`;
   return (
     <svg className="board-arrows" viewBox="0 0 8 8" aria-hidden="true">
       {edge && (
-        <>
-          <line {...shaft} stroke="#fff" strokeWidth={0.24} />
-          <polygon points={triangle} fill="#fff" stroke="#fff" strokeWidth={0.08} strokeLinejoin="round" />
-        </>
+        <g stroke="#fff" fill="#fff">
+          <path d={shaft} fill="none" strokeWidth={0.3} />
+          <polygon points={head} strokeWidth={0.08} strokeLinejoin="round" />
+        </g>
       )}
-      <line {...shaft} stroke={color} strokeWidth={0.17} />
-      <polygon points={triangle} fill={color} />
+      <path d={shaft} fill="none" stroke={color} strokeWidth={0.2} />
+      <polygon points={head} fill={color} />
     </svg>
   );
 }

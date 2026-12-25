@@ -123,15 +123,22 @@ The moves and squares named in the explanations, the plans and the practice text
 on the board: a move as a blue arrow, a square as a ring. `src/lib/board-notes.ts` finds them in the text and looks each move up in
 the positions the text can be about, so "e4" is an arrow in "start with e4" and a square in "the pawn on e4".
 
-You can draw your own arrows and marks on every board, in purple. With a mouse, drag or click with the right button; on
+You can draw your own arrows and marks on every board: orange arrows and red squares. With a mouse, drag or click with the right button; on
 a phone, or with the pencil under the board (`D`), drag for an arrow and tap to mark a square. Drawing the same one again removes it.
 **Clear**, or a click on the board, removes all of them. They belong to the position, so they are there again when you step back
 to it, and are gone when you leave the page (`src/components/BoardNotes.tsx`).
 
+## The board
+
+The board follows chess.com's: its colors, the yellow last move, dots for legal moves, pieces that
+glide to their square, orange arrows that turn a corner for a knight, and the pieces taken with the lead in points next to
+the names. The pieces (`src/components/Pieces.tsx`) and the sounds (`src/lib/sound.ts`) are this site's own: chess.com's
+are theirs.
+
 ## Settings
 
 The button at the end of the header opens the settings: the theme (Auto follows the device, or Light or Dark), four
-board colors and move sounds, which start switched off. They are kept in this browser (`src/lib/settings.ts`). A small
+board colors and move sounds. They are kept in this browser (`src/lib/settings.ts`). A small
 script in the page's head sets the theme before anything is drawn, so a light page never flashes dark. Both themes are
 CSS variables in `globals.css`, and a test checks that text is readable on every background. The sounds are made in the
 browser (`src/lib/sound.ts`), so there are no audio files.

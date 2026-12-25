@@ -38,12 +38,13 @@
   --accent-hover: #548c2a;
   --focus: #8ab4f8;
 
-  --board-light: #ebe7d6;
-  --board-dark: #7b955a;
-  --hl: rgba(246, 214, 72, 0.6);
+  --board-light: #ebecd0;
+  --board-dark: #739552;
+  --hl: rgba(255, 255, 51, 0.5); /* the last move, and the piece you picked up */
   --arrow: #84b84c;
   --threat: #e0463a;
-  --draw: #a64bd6; /* your own arrows and marks: not a color any grade has */
+  --draw: #ffaa00; /* your own arrows */
+  --mark: rgba(235, 97, 80, 0.8); /* and your marked squares */
   --point: #3d8fe0; /* a move or square selected in a text */
   --eval-white: #f1efe8;
   --eval-black: #3a3834;
@@ -84,8 +85,10 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 
   /* Board size: fits the viewport height on desktop, the width on phones. */
-  --board: min(calc(100vh - 230px), calc(100vw - 560px), 760px);
-  --board: min(calc(100dvh - 230px), calc(100vw - 560px), 760px);
+  --board: min(calc(100vh - 248px), calc(100vw - 572px), 760px);
+  --board: min(calc(100dvh - 248px), calc(100vw - 572px), 760px);
+  --board-left: 44px; /* the eval bar and the row numbers, left of the board */
+  --board-frame: #3c414f;
 }
 
 :root[data-theme="light"] {
@@ -133,13 +136,13 @@
 }
 
 :root[data-board="brown"] {
-  --board-light: #f0d9b5;
-  --board-dark: #b58863;
+  --board-light: #edd6b0;
+  --board-dark: #b88762;
 }
 
 :root[data-board="blue"] {
-  --board-light: #e4eaf0;
-  --board-dark: #7494b4;
+  --board-light: #eeeeee;
+  --board-dark: #7086b8;
 }
 
 :root[data-board="gray"] {
@@ -989,13 +992,14 @@ label {
 
   /* Two more buttons go under this board than in the trainers: it leaves them room above the bottom of the window. */
   .review:not(.trainer) {
-    --board: min(calc(100dvh - 262px), calc(100vw - 560px), 760px);
+    --board: min(calc(100dvh - 280px), calc(100vw - 572px), 760px);
   }
 }
 
 .board-wrap {
   display: flex;
-  gap: 8px;
+  gap: calc(var(--board-left) - 24px);
+  padding-bottom: 18px; /* the letters under the board */
 }
 
 .player {
@@ -1003,8 +1007,8 @@ label {
   align-items: center;
   gap: 8px;
   min-height: 30px;
-  padding-left: 32px; /* lines up with the board, past the eval bar */
-  max-width: calc(var(--board) + 32px); /* and ends where it ends */
+  padding-left: var(--board-left); /* lines up with the board, past the eval bar */
+  max-width: calc(var(--board) + var(--board-left)); /* and ends where it ends */
   font-weight: 600;
 }
 
@@ -1012,6 +1016,71 @@ label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The pieces a side has taken, each kind in a pile, and its lead in points. */
+.taken {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* In the board's color: black and white pieces both show on it, on a dark page and on a light one. */
+.taken-pieces {
+  display: inline-flex;
+  padding: 1px 3px;
+  border-radius: 4px;
+  background: var(--board-dark);
+}
+
+.taken-kind {
+  display: inline-flex;
+}
+
+.taken-kind + .taken-kind {
+  margin-left: -1px;
+}
+
+.taken svg {
+  width: 20px;
+  height: 20px;
+}
+
+.taken svg + svg {
+  margin-left: -13px;
+  filter: drop-shadow(-1px 0 0 var(--board-dark)); /* parts the black ones in a pile */
+}
+
+.taken-lead {
+  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On a phone the pieces come first: the rating and "to move" step aside once there are some. */
+@media (max-width: 480px) {
+  .player:has(.taken) {
+    gap: 6px;
+  }
+
+  .player:has(.taken) > .player-more {
+    display: none;
+  }
+
+  .taken svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .taken svg + svg {
+    margin-left: -12.5px;
+  }
+
+  .taken-lead {
+    margin-left: 3px;
+  }
 }
 
 .player-swatch {
@@ -1097,7 +1166,7 @@ label {
 
 .draw-btn[aria-pressed="true"] {
   background: var(--draw);
-  color: #ffffff;
+  color: #1d1c1a;
 }
 
 /* A move or square in a text that shows itself on the board. */
@@ -1144,7 +1213,7 @@ label {
   display: flex;
   justify-content: center;
   gap: 8px;
-  padding-left: 32px;
+  padding-left: var(--board-left);
   margin-top: 4px;
 }
 
@@ -1179,7 +1248,7 @@ label {
 
 .kbd-hint {
   text-align: center;
-  padding-left: 32px;
+  padding-left: var(--board-left);
 }
 
 /* "What's the threat?" and "What's my plan?" under the board. */
@@ -1188,7 +1257,7 @@ label {
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding-left: 32px;
+  padding-left: var(--board-left);
 }
 
 .help-buttons {
@@ -1321,9 +1390,8 @@ label {
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
-  border-radius: var(--radius-sm);
   overflow: visible;
-  box-shadow: var(--shadow);
+  outline: 2px solid var(--board-frame);
   user-select: none;
 }
 
@@ -1342,19 +1410,6 @@ label {
 /* Rows exist for screen readers (grid > row > gridcell); they don't take part in the layout. */
 .board-row {
   display: contents;
-}
-
-.sq-tl {
-  border-top-left-radius: var(--radius-sm);
-}
-.sq-tr {
-  border-top-right-radius: var(--radius-sm);
-}
-.sq-bl {
-  border-bottom-left-radius: var(--radius-sm);
-}
-.sq-br {
-  border-bottom-right-radius: var(--radius-sm);
 }
 
 /* Playable board: no page scrolling while a finger drags a piece. */
@@ -1381,11 +1436,30 @@ label {
   z-index: 4;
 }
 
-.sq-sel {
+.sq-hl,
+.sq-mark,
+.sq-over {
   position: absolute;
   inset: 0;
+}
+
+.sq-hl {
   background: var(--hl);
-  opacity: 0.8;
+}
+
+.sq-tint {
+  opacity: 0.55;
+}
+
+/* A square you marked while drawing. */
+.sq-mark {
+  background: var(--mark);
+}
+
+/* The square a dragged piece would land on. */
+.sq-over {
+  z-index: 2;
+  box-shadow: inset 0 0 0 max(3px, calc(var(--board) / 130)) rgba(255, 255, 255, 0.65);
 }
 
 /* Legal moves of the picked-up piece: a dot on an empty square, a ring around a capture. */
@@ -1397,19 +1471,20 @@ label {
 }
 
 .sq-dot {
-  inset: 36%;
+  inset: 34%;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.22);
+  background: rgba(0, 0, 0, 0.14);
 }
 
 .sq-ring {
-  inset: 4%;
+  inset: 0;
   border-radius: 50%;
-  border: max(3px, calc(var(--board) / 90)) solid rgba(0, 0, 0, 0.22);
+  border: max(4px, calc(var(--board) / 92)) solid rgba(0, 0, 0, 0.14);
 }
 
+/* It is in your hand. */
 .piece-lifted {
-  opacity: 0.35;
+  visibility: hidden;
 }
 
 .drag-ghost {
@@ -1421,7 +1496,6 @@ label {
   z-index: 6;
   pointer-events: none;
   cursor: grabbing;
-  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.4));
 }
 
 .drag-ghost svg {
@@ -1434,8 +1508,7 @@ label {
   position: absolute;
   inset: 0;
   z-index: 7;
-  background: rgba(0, 0, 0, 0.35);
-  border-radius: var(--radius-sm);
+  border-radius: 4px;
 }
 
 .promo {
@@ -1443,10 +1516,30 @@ label {
   width: 12.5%;
   display: flex;
   flex-direction: column;
-  background: var(--surface-2);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  background: #ffffff;
+  border-radius: 4px;
+  box-shadow: 0 2px 16px rgba(0, 0, 0, 0.55);
   overflow: hidden;
+}
+
+/* At the bottom of the board the queen is on the pawn's square too, and the rest above it. */
+.promo-up {
+  flex-direction: column-reverse;
+}
+
+.promo-close {
+  display: grid;
+  place-items: center;
+  height: max(28px, calc(var(--board) / 22));
+  border: 0;
+  background: #f1f1f1;
+  color: #6b6966;
+}
+
+.promo-close:hover,
+.promo-close:focus-visible {
+  background: #e2e1df;
+  color: #312e2b;
 }
 
 .promo-btn {
@@ -1458,20 +1551,13 @@ label {
 
 .promo-btn:hover,
 .promo-btn:focus-visible {
-  background: var(--surface-3);
+  background: #dcdad6;
 }
 
 .promo-btn svg {
   width: 100%;
   height: 100%;
   display: block;
-}
-
-.sq-hl {
-  position: absolute;
-  inset: 0;
-  background: var(--hl);
-  opacity: 0.55;
 }
 
 .piece {
@@ -1489,8 +1575,8 @@ label {
 .coord {
   position: absolute;
   z-index: 1;
-  font-size: max(10px, calc(var(--board) / 50));
   line-height: 1;
+  font-size: 12px;
   font-weight: 700;
   pointer-events: none;
 }
@@ -1501,8 +1587,9 @@ label {
 }
 
 .coord-file {
-  bottom: 4%;
-  right: 6%;
+  bottom: 1%;
+  right: 3%;
+  font-size: 10px; /* clear of the wide pieces */
 }
 
 .sq-light .coord {
@@ -1511,6 +1598,29 @@ label {
 
 .sq-dark .coord {
   color: var(--board-light);
+}
+
+/* Next to the board where there is room. On a phone they stay on the squares, so the board can be larger. */
+@media (min-width: 981px) {
+  .sq .coord {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--label-2);
+  }
+
+  .coord-rank {
+    top: calc(50% - 0.5em);
+    left: auto;
+    right: calc(100% + 7px);
+  }
+
+  .coord-file {
+    bottom: auto;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 100%;
+    text-align: center;
+  }
 }
 
 .board-arrows {
@@ -1611,7 +1721,7 @@ label {
   flex-direction: column;
   gap: 14px;
   /* Same height as the board column; only .panel-scroll scrolls. */
-  height: calc(var(--board) + 120px);
+  height: calc(var(--board) + 138px);
   min-height: 520px;
   overflow: hidden;
 }
@@ -3419,6 +3529,7 @@ button.count:hover {
     /* The height only matters on a phone held sideways: the whole board stays in view. */
     --board: min(calc(100vw - 32px - 26px), calc(100vh - 110px), 620px);
     --board: min(calc(100vw - 32px - 26px), calc(100svh - 110px), 620px);
+    --board-left: 26px;
   }
 
   .review {
@@ -3446,6 +3557,7 @@ button.count:hover {
 
   .board-wrap {
     gap: 8px;
+    padding-bottom: 0;
   }
 
   .player,
@@ -3593,10 +3705,6 @@ button.count:hover {
 
   .engine-count .segmented-item {
     min-width: 40px;
-  }
-
-  .coord {
-    font-size: 12px;
   }
 
   /* The switch looks the same but takes taps a little outside it. */

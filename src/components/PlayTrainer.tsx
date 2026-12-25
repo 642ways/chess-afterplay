@@ -16,8 +16,10 @@ import {
 } from "@/lib/bot-game";
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
 import { colorName } from "@/lib/score";
+import { playSound } from "@/lib/sound";
 import { readStored, writeStored } from "@/lib/stored";
 import type { Color } from "@/lib/types";
+import { getSettings } from "@/lib/use-settings";
 import { IconButton } from "./IconButton";
 import { PlayView } from "./PlayView";
 import { PracticeTabs } from "./PracticeTabs";
@@ -97,6 +99,7 @@ export function PlayTrainer() {
 
   const begin = (elo: number, you: Color) => {
     onGame(startGame(elo, you));
+    if (getSettings().sound) playSound("start");
     setRun((r) => r + 1);
   };
 

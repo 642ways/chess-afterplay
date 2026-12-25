@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { BOARDS, DEFAULTS, LOOK_SCRIPT, readSettings } from "./settings";
 
 describe("readSettings", () => {
-  it("starts with the device's theme, the green board and no sound", () => {
-    expect(readSettings(null)).toEqual({ theme: "auto", board: "green", sound: false });
+  it("starts with the device's theme, the blue board and move sounds", () => {
+    expect(readSettings(null)).toEqual({ theme: "auto", board: "blue", sound: true });
   });
   it("keeps what you chose and ignores anything it doesn't know", () => {
-    expect(readSettings('{"theme":"light","board":"blue","sound":true}')).toEqual({ theme: "light", board: "blue", sound: true });
+    expect(readSettings('{"theme":"light","board":"blue","sound":false}')).toEqual({ theme: "light", board: "blue", sound: false });
     expect(readSettings('{"theme":"pink","board":7,"sound":"yes"}')).toEqual(DEFAULTS);
     for (const bad of ["{", "null", "[]", "3"]) expect(readSettings(bad)).toEqual(DEFAULTS);
   });
@@ -52,7 +52,7 @@ describe("the look, set before the page is drawn", () => {
   });
   it("still works when storage is blocked or holds nonsense", () => {
     expect(look(null, false, true).html.get("data-theme")).toBe("dark");
-    expect(look('{"board":"<b>"}', true).html).toEqual(new Map([["data-theme", "light"], ["data-board", "green"]]));
+    expect(look('{"board":"<b>"}', true).html).toEqual(new Map([["data-theme", "light"], ["data-board", "blue"]]));
   });
   it("changes along when the device does, and colors the browser's own bar", () => {
     const l = look(null, false);

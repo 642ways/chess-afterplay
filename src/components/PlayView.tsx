@@ -1,5 +1,6 @@
 "use client";
 
+import { Chess } from "chess.js";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { DEPTHS, type DepthPreset } from "@/lib/analyze";
 import { botName, canReview, canTakeBack, pgnOf, playMove, resultOf, takeBack, yourTurn, type BotGame } from "@/lib/bot-game";
@@ -11,12 +12,15 @@ import { parsePgn, uciToSan } from "@/lib/pgn";
 import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
 import { encodeShare } from "@/lib/share";
+import { playSound } from "@/lib/sound";
 import { readStored } from "@/lib/stored";
+import { getSettings } from "@/lib/use-settings";
 import { lineMoves } from "@/lib/trainer";
 import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
+import { TakenPieces } from "./TakenPieces";
 
 /** For a hint, deep enough to find quiet moves. */
 const BEST: LiveOptions = { multiPv: 1, depth: 22, maxMs: 3000 };
@@ -57,6 +61,16 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
   const fen = steps.at(-1)?.fen ?? START_FEN;
   const mine = !over && yourTurn(game);
   const thinking = !over && !mine;
+
+  // The board plays the sound of a mate or a stalemate, unless you were looking back. The other ways to end don't show on it.
+  const wasOver = useRef(over);
+  useEffect(() => {
+    if (over === wasOver.current) return;
+    wasOver.current = over;
+    const c = new Chess(fen);
+    const shown = look === null && (c.isCheckmate() || c.isStalemate());
+    if (over && !shown && getSettings().sound) playSound("result");
+  }, [over, fen, look]);
 
   // The bot's own engine: a hint can be searching on the other one while you play on. It loads
   // when the game opens, so the bot's first move doesn't have to wait for it.
@@ -183,7 +197,8 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{color === you ? YOU : botName(elo)}</span>
-      {color === you ? mine && <span className="muted">to move</span> : thinking && !stuck && <span className="muted">thinking…</span>}
+      <TakenPieces path={[START_FEN, ...steps.slice(0, shownAt).map((m) => m.fen)]} color={color} />
+      {color === you ? mine && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>}
       {tools && <DrawTools />}
     </div>
   );
