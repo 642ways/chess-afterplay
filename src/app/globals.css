@@ -2097,6 +2097,12 @@ label {
   background: var(--surface-3); /* one step up from the card */
 }
 
+/* Side by side where both fit on one line, else one under the other. */
+.takeaway-actions .btn {
+  flex: 1 1 auto;
+  text-align: center;
+}
+
 .retry-start-count {
   min-width: 22px;
   padding: 1px 7px;

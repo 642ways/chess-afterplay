@@ -182,6 +182,8 @@ every move, so you can leave and go on later.
   back. If you only missed a chance, it says so without showing where. It can be switched off, also during a game.
 - **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
   line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.
+- **Start from your own mistake** (`src/lib/spot.ts`): the takeaway in a review has a button to play on from just before your
+  most costly mistake. The game up to there works like an opening line, and the browser keeps the last one.
 - **Clock** (`src/lib/bot-clock.ts`): none, 5 min, 10 min or 15 | 10. The bot answers at once, so it is given a thinking time
   like a person's: short in the opening, for a recapture or an only move, longer when there is a lot going on, and less as
   its time runs out. Your clock stands still while the coach looks or speaks, and while the page isn't in front.

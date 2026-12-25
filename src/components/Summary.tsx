@@ -1,4 +1,6 @@
 import type { Classification, Color, GameReview } from "@/lib/types";
+import { SPOT_ID, SPOT_KEY, spotLine } from "@/lib/spot";
+import { writeStored } from "@/lib/stored";
 import { takeawayOf } from "@/lib/takeaway";
 import { CLASS_META, CLASS_ORDER, ClassIcon } from "./ClassIcon";
 
@@ -77,6 +79,7 @@ function CountButton({ n, label, onClick, color }: { n: number; label: string; o
 /** One thing to remember from your own game, and the move that shows it. */
 export function TakeawayCard({ review, you, onShow }: { review: GameReview; you: Color; onShow: (ply: number) => void }) {
   const { times, tip, worst } = takeawayOf(review, you);
+  const spot = worst && spotLine(review.game, worst.ply, worst.label);
   return (
     <section className="retry-start" aria-labelledby="takeaway-title">
       <h2 id="takeaway-title" className="retry-start-title">
@@ -86,10 +89,15 @@ export function TakeawayCard({ review, you, onShow }: { review: GameReview; you:
         {!worst ? "You made no mistakes, misses or blunders in this game." : (tip ?? "No single habit stands out here. Look again at the move that cost you the most.")}
       </p>
       {worst && (
-        <div className="retry-actions">
+        <div className="retry-actions takeaway-actions">
           <button type="button" className="btn btn-plain" onClick={() => onShow(worst.ply)}>
             {times > 1 && tip ? `Show the worst of ${times}: ${worst.label}` : `Show the move: ${worst.label}`}
           </button>
+          {spot && (
+            <a href={`/play#line=${SPOT_ID}`} className="btn btn-plain" onClick={() => writeStored(SPOT_KEY, JSON.stringify(spot))}>
+              Play it again against a bot
+            </a>
+          )}
         </div>
       )}
     </section>

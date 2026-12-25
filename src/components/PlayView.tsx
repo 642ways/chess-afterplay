@@ -15,6 +15,7 @@ import { uciToSan } from "@/lib/pgn";
 import { START_FEN } from "@/lib/position";
 import { colorName, other } from "@/lib/score";
 import { playSound } from "@/lib/sound";
+import { SPOT_ID } from "@/lib/spot";
 import type { PositionEval } from "@/lib/types";
 import { useClock } from "@/lib/use-clock";
 import { getSettings } from "@/lib/use-settings";
@@ -241,7 +242,9 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
         : trial && !back
           ? (warning?.text ?? "")
           : mine && game.from?.count === sans.length
-            ? "The opening is on the board. Go on from here."
+            ? game.from.line === SPOT_ID
+              ? "This is where your game went wrong. Find something better."
+              : "The opening is on the board. Go on from here."
             : reply
               ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}`
               : mine

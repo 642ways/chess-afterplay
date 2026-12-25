@@ -21,6 +21,7 @@ import { addGame, readRecord, RECORD_KEY, type PastGame } from "@/lib/bot-record
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
 import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
+import { SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
 import { latest, readStored, writeStored } from "@/lib/stored";
 import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
 import { getSettings } from "@/lib/use-settings";
@@ -46,7 +47,7 @@ const store = (key: string, value: BotGame | PlaySettings | PastGame[]) => write
  * A practice game against a bot. The address says what's open, so Back works:
  *   /play        choosing the bot
  *   /play#game   the game, which is kept until you start another one
- *   /play#line=<id>  comes from the opening trainer: choosing the bot, with that line chosen
+ *   /play#line=<id>  comes from the opening trainer, or from a review (spot.ts): choosing the bot, with that line chosen
  */
 export function PlayTrainer() {
   const [game, setGame] = useState<BotGame | null>(null);
@@ -65,7 +66,7 @@ export function PlayTrainer() {
       const saved = readGame(known.current);
       setGame(saved);
       setGames(readRecord(readStored(RECORD_KEY)));
-      const all = [...LINES, ...readOwnLines(readStored(OWN_KEY))];
+      const all = [...LINES, ...readSpot(readStored(SPOT_KEY)), ...readOwnLines(readStored(OWN_KEY))];
       const progress = readProgress(readStored(PROGRESS_KEY));
       setLines({ all, known: all.filter((l) => l.own || Object.hasOwn(progress, l.id)) });
 
@@ -264,7 +265,7 @@ function Setup({
 
         <div>
           <p className="field-label" id={ids.side}>
-            {line ? `Play as (this line is for ${colorName(line.side)})` : "Play as"}
+            {line ? `Play as (${line.id === SPOT_ID ? "your side in that game" : `this line is for ${colorName(line.side)}`})` : "Play as"}
           </p>
           <div className="segmented" role="group" aria-labelledby={ids.side}>
             {SIDES.map((s) => (
@@ -286,7 +287,7 @@ function Setup({
           <p className="field-label" id={ids.time}>
             Clock
           </p>
-          <div className="segmented" role="group" aria-labelledby={ids.time} aria-describedby={`${ids.time}d`}>
+          <div className="segmented" role="group" aria-labelledby={ids.time} aria-describedby={settings.time === "none" ? undefined : `${ids.time}d`}>
             {TIMES.map((t) => (
               <button key={t.id} type="button" aria-pressed={settings.time === t.id} className="segmented-item" onClick={() => onChoose({ ...settings, time: t.id })}>
                 {t.label}
