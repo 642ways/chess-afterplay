@@ -152,8 +152,8 @@ export function Trainer() {
   const current = view.kind === "drill" ? all.find((l) => l.id === view.queue[view.at]) : undefined;
 
   return (
-    <div className="app">
-      <Topbar current="practice" onCurrent={openList} />
+    <div className={`app ${view.kind === "drill" ? "practicing" : ""}`}>
+      <Topbar current="practice" onCurrent={openList} onClose={view.kind === "drill" ? openList : undefined} closeLabel="All lines" />
 
       <main className="main">
         {view.kind === "list" && (

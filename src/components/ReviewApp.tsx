@@ -29,7 +29,7 @@ import { IconButton } from "./IconButton";
 import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
-import { Summary } from "./Summary";
+import { Summary, TakeawayCard } from "./Summary";
 import { BoardHelp, helpShown, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
 import { TakenPieces } from "./TakenPieces";
 import { Topbar } from "./Topbar";
@@ -771,7 +771,9 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                         const i = phase.review.moves.findIndex((m, idx) => m.classification === cls && phase.review.game.moves[idx].color === color);
                         if (i >= 0) seekHere(i + 1);
                       }}
-                    />
+                    >
+                      {you && <TakeawayCard review={phase.review} you={you} onShow={seekHere} />}
+                    </Summary>
                     <RetryStart review={phase.review} onStart={(c) => startRetry(c)} />
                     <button type="button" className="btn btn-primary btn-block" onClick={() => seekHere(Math.max(ply, 1))}>
                       {ply > 0 ? "Back to the moves" : "Start the move-by-move review"}

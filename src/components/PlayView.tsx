@@ -273,8 +273,11 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   useEffect(() => {
     if (!warning) return;
     const at = window.scrollY;
-    card.current?.scrollIntoView({ block: "nearest" });
-    return () => window.scrollTo(0, at);
+    const el = card.current;
+    el?.scrollIntoView({ block: "nearest" });
+    return () => {
+      if (el?.isConnected) window.scrollTo(0, at); // not when you left the game
+    };
   }, [warning]);
 
   const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : undefined;

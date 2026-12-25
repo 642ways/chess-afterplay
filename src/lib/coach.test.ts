@@ -17,7 +17,7 @@ describe("the coach", () => {
   it("stops a move that loses a piece, and says how", () => {
     const w = warnAbout("e4 e5 Nf3 Nc6 Nxe5".split(" "), BEFORE, AFTER);
     expect(w?.title).toContain("Nxe5");
-    expect(w?.text).toMatch(/Black.*knight on e5/);
+    expect(w?.text).toMatch(/lets the bot take the knight on e5/);
     expect(w?.reply).toEqual({ from: "c6", to: "e5" });
   });
 
@@ -46,6 +46,6 @@ describe("the coach", () => {
   it("works for Black", () => {
     // 1. e4 e5 2. Nf3 Qg5 leaves the queen to the knight.
     const w = warnAbout("e4 e5 Nf3 Qg5".split(" "), at("e4 e5 Nf3", cp(30), "b8c6"), at("e4 e5 Nf3 Qg5", cp(800), "f3g5", "d7d6"));
-    expect(w?.text).toMatch(/White.*queen on g5/);
+    expect(w?.text).toMatch(/the bot.*queen on g5/);
   });
 });

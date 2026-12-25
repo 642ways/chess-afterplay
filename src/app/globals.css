@@ -2094,6 +2094,7 @@ label {
 .retry-start .btn {
   flex: 1 1 0;
   min-width: 0;
+  background: var(--surface-3); /* one step up from the card */
 }
 
 .retry-start-count {
@@ -3685,6 +3686,48 @@ button.count:hover {
 
   .trainer-prompt {
     min-height: 128px;
+  }
+}
+
+/*
+ * A practice board on a phone: no menu (the way back is in the header), and the panel's parts sit on
+ * the page itself, so what to do and its buttons fit under the board.
+ */
+@media (max-width: 640px) {
+  .app.practicing {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .practicing .menu,
+  .practicing .panel-top .btn {
+    display: none;
+  }
+
+  .practicing .topbar-close {
+    display: inline-flex;
+    margin-left: auto;
+  }
+
+  .practicing .review {
+    gap: 8px;
+    padding-top: 6px;
+  }
+
+  .practicing .panel {
+    max-width: var(--board);
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .practicing .panel .segmented-item {
+    padding-inline: 4px;
+    white-space: nowrap;
+  }
+
+  .practicing .play-card {
+    scroll-margin-bottom: 12px;
   }
 }
 

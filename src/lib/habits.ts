@@ -249,6 +249,12 @@ function patternOf({ why, kind }: Slip): Pattern | null {
   return why === "missed-mate" || why === "missed-piece" || why === "missed-tactic" ? "chance" : why;
 }
 
+/** What to do about one kind of mistake; undefined for one without a clear reason. */
+export function tipFor(why: Why): string | undefined {
+  const p = patternOf({ why } as Slip);
+  return p ? PATTERNS[p].tip : undefined;
+}
+
 const every = (r: PhaseRow) => Math.max(1, Math.round(r.moves / r.slips));
 
 /**

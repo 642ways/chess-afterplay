@@ -14,10 +14,22 @@ const PAGES: { id: Page; href: string; label: string; icon: string }[] = [
 
 /**
  * The header and the menu, the same on every page. On phones the menu is a bar at the bottom.
- * onClose: leaves a review. On phones the move buttons take the menu's place there, so this is the way out.
+ * onClose: leaves a review or a practice board. The menu isn't there on phones then, so this is the way out.
  * onCurrent: choosing the page you're on goes back to its start without loading it again.
  */
-export function Topbar({ current, onCurrent, onHome, onClose }: { current?: Page; onCurrent?: () => void; onHome?: () => void; onClose?: () => void }) {
+export function Topbar({
+  current,
+  onCurrent,
+  onHome,
+  onClose,
+  closeLabel = "Close review",
+}: {
+  current?: Page;
+  onCurrent?: () => void;
+  onHome?: () => void;
+  onClose?: () => void;
+  closeLabel?: string;
+}) {
   // Links stay links: opening one in a new tab still works.
   const instead = (go?: () => void) =>
     go &&
@@ -53,7 +65,7 @@ export function Topbar({ current, onCurrent, onHome, onClose }: { current?: Page
       </nav>
       {onClose && (
         <button type="button" className="btn btn-quiet topbar-close" onClick={onClose}>
-          Close review
+          {closeLabel}
         </button>
       )}
       <SettingsMenu />

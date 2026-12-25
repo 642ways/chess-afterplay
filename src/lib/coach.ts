@@ -1,7 +1,7 @@
 import { Chess } from "chess.js";
 import { baseClass } from "./classify";
 import { moveReason } from "./reasons";
-import { colorName, other, winFor } from "./score";
+import { winFor } from "./score";
 import { fenAt } from "./trainer";
 import type { GameMove, PositionEval } from "./types";
 
@@ -57,7 +57,7 @@ export function warnAbout(sans: string[], before: PositionEval, after: PositionE
   const uci = after.lines[0]?.pv[0];
   return {
     title: `Careful: ${move.san} is a big mistake`,
-    text: reason.text ?? `${colorName(other(move.color))} gets a much better position${reason.reply ? ` after ${reason.reply}` : ""}.`,
+    text: reason.text?.replace(/^It lets (White|Black) /, "It lets the bot ") ?? `The bot gets a much better position${reason.reply ? ` after ${reason.reply}` : ""}.`,
     reply: uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : undefined,
   };
 }

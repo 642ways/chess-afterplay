@@ -62,8 +62,8 @@ export function EndgameTrainer() {
   const current = view.kind === "play" ? view.queue[view.at] : undefined;
 
   return (
-    <div className="app">
-      <Topbar current="practice" onCurrent={openList} />
+    <div className={`app ${view.kind === "play" ? "practicing" : ""}`}>
+      <Topbar current="practice" onCurrent={openList} onClose={view.kind === "play" ? openList : undefined} closeLabel="All endgames" />
 
       <main className="main">
         {view.kind === "list" && <EndingList solved={solved} onOpen={openQueue} />}

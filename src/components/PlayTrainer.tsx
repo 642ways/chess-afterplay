@@ -139,8 +139,8 @@ export function PlayTrainer() {
   };
 
   return (
-    <div className="app">
-      <Topbar current="practice" onCurrent={() => show("setup")} />
+    <div className={`app ${open && game ? "practicing" : ""}`}>
+      <Topbar current="practice" onCurrent={() => show("setup")} onClose={open && game ? () => show("setup") : undefined} closeLabel="Leave the game" />
 
       <main className="main">
         {open && game ? (

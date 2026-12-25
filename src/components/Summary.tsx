@@ -1,8 +1,9 @@
-import type { Classification, GameReview } from "@/lib/types";
+import type { Classification, Color, GameReview } from "@/lib/types";
+import { takeawayOf } from "@/lib/takeaway";
 import { CLASS_META, CLASS_ORDER, ClassIcon } from "./ClassIcon";
 
-/** Accuracy for each player and how many moves fell into each class. */
-export function Summary({ review, onJump }: { review: GameReview; onJump: (cls: Classification, color: "w" | "b") => void }) {
+/** Accuracy for each player and how many moves fell into each class. children: what goes in between. */
+export function Summary({ review, onJump, children }: { review: GameReview; onJump: (cls: Classification, color: "w" | "b") => void; children?: React.ReactNode }) {
   const { game, moves, accuracy } = review;
   const counts = (color: "w" | "b") => {
     const c: Partial<Record<Classification, number>> = {};
@@ -28,6 +29,8 @@ export function Summary({ review, onJump }: { review: GameReview; onJump: (cls: 
           <span className="acc-label">Accuracy</span>
         </div>
       </div>
+
+      {children}
 
       <table className="counts">
         <caption className="sr-only">Moves by class for each player</caption>
@@ -68,5 +71,27 @@ function CountButton({ n, label, onClick, color }: { n: number; label: string; o
     <button type="button" className="count" style={{ color }} onClick={onClick} aria-label={`${n}. ${label}`}>
       {n}
     </button>
+  );
+}
+
+/** One thing to remember from your own game, and the move that shows it. */
+export function TakeawayCard({ review, you, onShow }: { review: GameReview; you: Color; onShow: (ply: number) => void }) {
+  const { times, tip, worst } = takeawayOf(review, you);
+  return (
+    <section className="retry-start" aria-labelledby="takeaway-title">
+      <h2 id="takeaway-title" className="retry-start-title">
+        {worst ? "Remember for your next game" : "Well played"}
+      </h2>
+      <p className={tip ? undefined : "muted"}>
+        {!worst ? "You made no mistakes, misses or blunders in this game." : (tip ?? "No single habit stands out here. Look again at the move that cost you the most.")}
+      </p>
+      {worst && (
+        <div className="retry-actions">
+          <button type="button" className="btn btn-plain" onClick={() => onShow(worst.ply)}>
+            {times > 1 && tip ? `Show the worst of ${times}: ${worst.label}` : `Show the move: ${worst.label}`}
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
