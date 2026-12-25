@@ -1605,6 +1605,11 @@ label {
   padding: 0 6px 4px;
 }
 
+/* It scrolls when it's full. Without this, a card with a min-height gets squeezed and its text runs over the next one. */
+.panel-scroll > * {
+  flex-shrink: 0;
+}
+
 .panel-head {
   display: flex;
   flex-direction: column;
