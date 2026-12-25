@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PLANS } from "@/data/plans";
-import { planAfterLine } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
 import {
@@ -18,10 +16,10 @@ import {
   type Entry,
   type TrainLine,
 } from "@/lib/trainer";
-import { boardUrl } from "./AnalysisBoard";
 import { Board } from "./Board";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
+import { LinePlan, PlayOn, useLinePlan } from "./LinePlan";
 
 /** The pause before the opponent's move, long enough to see your own land. */
 const REPLY_MS = 500;
@@ -44,7 +42,7 @@ interface Props {
   onList: () => void;
 }
 
-/** One line on the board: shown move by move (learn), or played from memory. */
+/** One line on the board: shown move by move (learn), played from memory, or what to do after it (the plan). */
 export function DrillView({ line, all, entry, now, position, onResult, onNext, onList }: Props) {
   const moves = useMemo(() => lineMoves(line.sans), [line]);
   const [drill, setDrill] = useState<Drill>(() => startDrill(entry ? "test" : "learn"));
@@ -54,9 +52,12 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
   // Looking back at an earlier position; null = the current one.
   const [look, setLook] = useState<number | null>(null);
 
+  const [planOpen, setPlanOpen] = useState(false);
+  const plan = useLinePlan(line);
+
   const mine = isMyTurn(line, drill);
   const shown = look ?? drill.at;
-  const last = shown > 0 ? moves[shown - 1] : undefined;
+  const last = planOpen ? (plan.steps?.[plan.at - 1] ?? moves.at(-1)) : shown > 0 ? moves[shown - 1] : undefined;
   const next = drill.done ? undefined : moves[drill.at];
   const showMove = mine && look === null && (drill.mode === "learn" || drill.help === 2);
 
@@ -72,10 +73,10 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
 
   // The opponent answers by itself.
   useEffect(() => {
-    if (drill.done || mine) return;
+    if (drill.done || mine || planOpen) return;
     const t = setTimeout(() => update(playReply(line, drill)), REPLY_MS);
     return () => clearTimeout(t);
-  }, [drill, mine, line, update]);
+  }, [drill, mine, line, planOpen, update]);
 
   const onMove = (from: string, to: string, promotion?: string) => {
     const uci = from + to + (promotion ?? "");
@@ -84,7 +85,16 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
     else update(answer(line, drill, uci));
   };
 
-  const restart = (mode: Drill["mode"]) => update(startDrill(mode));
+  const restart = (mode: Drill["mode"]) => {
+    setPlanOpen(false);
+    update(startDrill(mode));
+  };
+  const showPlan = () => {
+    plan.open();
+    setPlanOpen(true);
+    window.scrollTo(0, 0); // on a phone the board is above the button
+  };
+  const stepPlan = plan.step;
 
   const at = useRef(drill.at);
   useEffect(() => {
@@ -99,17 +109,19 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
     const onKey = (e: KeyboardEvent) => {
       const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [role=dialog]");
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "ArrowLeft") step(-1);
-      else if (e.key === "ArrowRight") step(1);
+      const go = planOpen ? stepPlan : step;
+      if (e.key === "ArrowLeft") go(-1);
+      else if (e.key === "ArrowRight") go(1);
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [planOpen, stepPlan]);
 
   const goTo = (i: number) => setLook(i >= drill.at ? null : Math.max(0, i));
+  const planTurn = planOpen && !!plan.next?.mine;
 
   const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
@@ -121,7 +133,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
   );
 
   return (
-    <BoardNotes fen={last?.fen ?? START_FEN} about={`${drill.mode} ${drill.help}`}>
+    <BoardNotes fen={last?.fen ?? START_FEN} about={planOpen ? "plan" : `${drill.mode} ${drill.help}`}>
       <div className="review trainer">
         <div className="board-col">
           {strip(flipped ? "w" : "b")}
@@ -130,19 +142,31 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
               fen={last?.fen ?? START_FEN}
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}
-              arrow={showMove && next ? { from: next.from, to: next.to } : undefined}
-              hint={mine && look === null && drill.help === 1 ? next?.from : undefined}
+              arrow={planOpen ? (planTurn ? plan.next : undefined) : showMove && next ? { from: next.from, to: next.to } : undefined}
+              hint={!planOpen && mine && look === null && drill.help === 1 ? next?.from : undefined}
               label={last ? `${line.name}, after ${last.san}` : `${line.name}, starting position`}
-              onMove={mine && look === null ? onMove : undefined}
+              onMove={planOpen ? (planTurn ? plan.play : undefined) : mine && look === null ? onMove : undefined}
             />
           </div>
           {strip(flipped ? "b" : "w", true)}
           <nav className="controls" aria-label="Move navigation">
-            <IconButton label="Previous move" disabled={shown === 0} onClick={() => goTo(shown - 1)} d="M15 6l-7 6 7 6" stroke />
-            <IconButton label="Next move" disabled={look === null} onClick={() => goTo(shown + 1)} d="M9 6l7 6-7 6" stroke />
+            <IconButton
+              label="Previous move"
+              disabled={(planOpen ? plan.at : shown) === 0}
+              onClick={() => (planOpen ? plan.step(-1) : goTo(shown - 1))}
+              d="M15 6l-7 6 7 6"
+              stroke
+            />
+            <IconButton
+              label="Next move"
+              disabled={planOpen ? plan.at === plan.total : look === null}
+              onClick={() => (planOpen ? plan.step(1) : goTo(shown + 1))}
+              d="M9 6l7 6-7 6"
+              stroke
+            />
             <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
           </nav>
-          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, D to draw.</p>
+          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to {planOpen ? "step" : "look back"}, F to flip, D to draw.</p>
         </div>
 
         <aside className="panel" aria-label="Training">
@@ -161,19 +185,33 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
 
           <div className="segmented" role="radiogroup" aria-label="How to train">
             {MODES.map((m) => (
-              <button key={m.id} type="button" role="radio" aria-checked={drill.mode === m.id} className="segmented-item" onClick={() => restart(m.id)}>
+              <button key={m.id} type="button" role="radio" aria-checked={!planOpen && drill.mode === m.id} className="segmented-item" onClick={() => restart(m.id)}>
                 {m.label}
               </button>
             ))}
+            {!line.own && (
+              <button type="button" role="radio" aria-checked={planOpen} className="segmented-item" onClick={showPlan}>
+                The plan
+              </button>
+            )}
           </div>
 
-          <div className="progress" role="progressbar" aria-label="Moves played" aria-valuemin={0} aria-valuemax={moves.length} aria-valuenow={drill.at}>
-            <div className="progress-fill" style={{ width: `${(drill.at / moves.length) * 100}%` }} />
+          <div
+            className="progress"
+            role="progressbar"
+            aria-label={planOpen ? "Moves of the plan shown" : "Moves played"}
+            aria-valuemin={0}
+            aria-valuemax={planOpen ? plan.total : moves.length}
+            aria-valuenow={planOpen ? plan.at : drill.at}
+          >
+            <div className="progress-fill" style={{ width: `${(planOpen ? plan.at / (plan.total || 1) : drill.at / moves.length) * 100}%` }} />
           </div>
 
           <div className="panel-scroll">
-            {drill.done ? (
-              <Finished line={line} drill={drill} entry={entry} now={now} onRestart={restart} onNext={onNext} onList={onList} />
+            {planOpen ? (
+              <LinePlan line={line} plan={plan} startFen={moves.at(-1)?.fen ?? START_FEN} onNext={onNext} />
+            ) : drill.done ? (
+              <Finished line={line} drill={drill} entry={entry} now={now} onRestart={restart} onPlan={line.own ? undefined : showPlan} onNext={onNext} onList={onList} />
             ) : (
               <Prompt
                 line={line}
@@ -190,7 +228,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
               />
             )}
 
-            {drill.at > 0 && (
+            {!planOpen && drill.at > 0 && (
               <div className="line">
                 <div className="line-head">
                   <span className="line-title">Moves so far</span>
@@ -332,6 +370,7 @@ function Finished({
   entry,
   now,
   onRestart,
+  onPlan,
   onNext,
   onList,
 }: {
@@ -340,11 +379,11 @@ function Finished({
   entry?: Entry;
   now: number;
   onRestart: (mode: Drill["mode"]) => void;
+  onPlan?: () => void; // missing for your own lines: they have no written plan
   onNext?: () => void;
   onList: () => void;
 }) {
   const learned = drill.mode === "learn";
-  const middlegame = planAfterLine(line, PLANS);
   const clean = !learned && drill.missed.length === 0;
   const title = learned ? "That's the whole line" : clean ? "No mistakes" : "Finished, with help";
   const text = learned
@@ -389,14 +428,12 @@ function Finished({
             </p>
           </>
         )}
-        {middlegame && (
-          <a href={`/middlegame#p=${middlegame.id}`} className="btn btn-plain btn-small">
-            Practice a middlegame from this line
-          </a>
+        {onPlan && (
+          <button type="button" className="btn btn-plain btn-small" onClick={onPlan}>
+            See the plan move by move
+          </button>
         )}
-        <a href={boardUrl(START_FEN, line.sans)} className="btn btn-plain btn-small">
-          Play on with the engine&apos;s help
-        </a>
+        <PlayOn line={line} />
       </section>
     </>
   );

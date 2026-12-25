@@ -28,6 +28,17 @@ export interface LineStep {
   color: Color;
 }
 
+/** Moves with notes: text in {braces} explains the move before it, and is kept under that move's index. */
+export function movesAndNotes(text: string): { sans: string[]; notes: Record<number, string> } {
+  const sans: string[] = [];
+  const notes: Record<number, string> = {};
+  for (const [token] of text.matchAll(/\{[^}]*\}|\S+/g)) {
+    if (token.startsWith("{")) notes[sans.length - 1] = token.slice(1, -1);
+    else sans.push(token);
+  }
+  return { sans, notes };
+}
+
 /** A line's moves with the position after each; stops at the first move that can't be played. */
 export function lineMoves(sans: string[]): LineStep[] {
   const c = new Chess();

@@ -176,7 +176,7 @@ export const WHITE_LINES = [
      e5 {The knight has no good square and has to go home.} Ng8
      Nf3 {Stops ...Qh4+.} d6
      d4 {A big center while Black has nothing developed.}`,
-    "You're far ahead in development. Take back f4 with the bishop, play Bc4 and castle, then open the e-file or f-file against the king. Don't trade queens too early."),
+    "You're far ahead in development. Win back e5 and f4, castle long, and open the center with d5 while Black's queenside is still at home."),
   line("w", "Vienna Game", "vienna-quiet", "Quiet Vienna (3.Bc4)",
     `e4 e5
      Nc3 Nf6

@@ -331,7 +331,7 @@ export const BLACK_LINES = [
      d3 c6 {Prepares ...d5 with gain of time on the bishop.}
      Nf3 d5 {Takes over the center.}
      Bb3 Bd6 {Protects e5.}`,
-    "Castle, then support the center with ...Re8 and ...Nbd7. If White trades on d5, take back with the c-pawn and enjoy the space. Watch for pins with Bg5."),
+    "Trade on e4 when White castles, then castle too. Bring the b8 knight to c5 through a6 to chase the b3 bishop, and put the queen on e7 to hold e5. Watch for pins with Bg5."),
   line("b", "1.e4 e5", "e5-four-knights", "Against the Four Knights",
     `e4 e5
      Nf3 Nc6
@@ -716,7 +716,7 @@ export const BLACK_LINES = [
      h4 h5 {Stops g4 and h5 from trapping the bishop.}
      c4 e6 {Holds d5.}
      Nc3 Ne7 {Supports d5 and the bishop on f5.}`,
-    "Finish with ...Nd7, and look for ...dxc4 and a knight on d5. ...c5 is still your main pawn break. Your pawn on h5 needs a little care, but White's kingside is loose too."),
+    "When a knight comes to f3, pin it with ...Bg4. Then press on d4 with ...Nf5 and ...Nc6. If White isn't careful, the h4 pawn falls as well. Your own pawn on h5 needs a little care."),
   line("b", "French Defense", "french-rubinstein", "Rubinstein (3...dxe4)",
     `e4 e6
      d4 d5

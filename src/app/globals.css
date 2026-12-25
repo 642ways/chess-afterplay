@@ -2617,6 +2617,74 @@ a.resume {
   background: var(--surface-3);
 }
 
+/* A line's plan. Next is at the top of the card, so it stays under your thumb whatever the text's length. */
+.trainer-prompt.line-plan-now {
+  min-height: 112px;
+}
+
+.line-plan-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.line-plan-head .coach-title {
+  flex: 1;
+}
+
+.line-plan {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.line-plan h2,
+.line-plan .fineprint {
+  margin: 0;
+}
+
+.line-plan-moves {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.line-plan-move {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--label);
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.line-plan-move:hover {
+  background: var(--surface-2);
+}
+
+.line-plan-move[aria-current="step"] {
+  background: var(--surface-3);
+}
+
+.line-plan-san {
+  display: flex;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-plan-note {
+  color: var(--label-2);
+  font-size: 14px;
+}
+
 /* The switch between the trainers. */
 .practice-tabs .segmented-item {
   display: flex;
