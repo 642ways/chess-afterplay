@@ -17,7 +17,7 @@ const PAGES: { id: Page; href: string; label: string; icon: string }[] = [
  * onClose: leaves a review. On phones the move buttons take the menu's place there, so this is the way out.
  * onCurrent: choosing the page you're on goes back to its start without loading it again.
  */
-export function Topbar({ current, onCurrent, onHome, onClose }: { current: Page; onCurrent?: () => void; onHome?: () => void; onClose?: () => void }) {
+export function Topbar({ current, onCurrent, onHome, onClose }: { current?: Page; onCurrent?: () => void; onHome?: () => void; onClose?: () => void }) {
   // Links stay links: opening one in a new tab still works.
   const instead = (go?: () => void) =>
     go &&

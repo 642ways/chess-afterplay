@@ -117,3 +117,22 @@ describe("opening book (Lichess list)", () => {
     expect(isBookPosition(fenAfter("e4 e5 Ke2 Ke7 Ke3 Ke6"))).toBe(false);
   });
 });
+
+describe("a PGN that can't be read", () => {
+  const message = (text: string) => {
+    try {
+      parsePgn(text);
+    } catch (e) {
+      return (e as Error).message;
+    }
+    return null;
+  };
+
+  test("says in plain words what a PGN looks like", () => {
+    expect(message("not a game")).toBe("That isn't a PGN. Copy the whole game from chess.com or Lichess. It has moves like 1. e4 e5 2. Nf3.");
+  });
+
+  test("names the move that can't be played", () => {
+    expect(message("1. e4 e5 2. Nf6")).toBe("Nf6 can't be played there. Check the moves before it, or copy the game again.");
+  });
+});

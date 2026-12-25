@@ -362,9 +362,9 @@ function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen
         </section>
       ))}
 
-      <button type="button" className="resume board-entry" onClick={onAdd}>
-        <span className="resume-label">Add your own line</span>
-        <span className="resume-title">Type or paste the moves you want to remember. You can also send them over from the analysis board.</span>
+      <button type="button" className="own-line" onClick={onAdd}>
+        <span className="trainer-name">Add your own line</span>
+        <span className="muted">Type or paste the moves you want to remember. You can also send them over from the analysis board.</span>
       </button>
       <p className="fineprint">Your progress and your own lines are saved in this browser only.</p>
     </div>

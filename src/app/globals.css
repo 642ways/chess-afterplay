@@ -677,7 +677,6 @@ label {
 
 .segmented-hint {
   font-weight: 400;
-  color: var(--label-3);
   font-size: 12px;
 }
 
@@ -838,6 +837,10 @@ label {
   flex: 0 1 260px;
 }
 
+.depth .field-label {
+  margin: 0;
+}
+
 /* Whose games the list shows. */
 .who {
   display: flex;
@@ -984,6 +987,11 @@ label {
 @media (min-width: 981px) {
   .board-col {
     width: min-content;
+  }
+
+  /* Two more buttons go under this board than in the trainers: it leaves them room above the bottom of the window. */
+  .review:not(.trainer) {
+    --board: min(calc(100dvh - 262px), calc(100vw - 560px), 760px);
   }
 }
 
@@ -1240,8 +1248,21 @@ label {
 }
 
 .plan-idea {
+  position: relative;
   padding: 10px 12px;
   border-radius: 8px;
+}
+
+/* The whole card is the button; the names in its text stay buttons of their own. */
+.plan-pick::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.plan-why .on-board {
+  z-index: 1;
 }
 
 .plan-idea:has(.plan-pick:hover),
@@ -1689,6 +1710,7 @@ label {
 
 .coach {
   --tone: var(--neutral);
+  --label-3: var(--label-2); /* the quietest text is too faint on a tinted card */
   background: color-mix(in srgb, var(--tone) 13%, var(--tone-base));
   border-radius: 12px;
   padding: 14px;
@@ -1987,12 +2009,6 @@ label {
 
 /* ---------- Analysis board ---------- */
 
-.board-entry .resume-title {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--label-2);
-}
-
 .board-edit .sq {
   cursor: pointer;
 }
@@ -2208,7 +2224,7 @@ label {
 
 .palette-btn {
   aspect-ratio: 1;
-  min-height: 44px;
+  min-height: min(44px, 12vw);
   padding: 4px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -2402,6 +2418,7 @@ label {
 
 .explorer-game {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 5px 6px;
@@ -2418,9 +2435,6 @@ label {
 
 .explorer-game-players {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .explorer-game-meta {
@@ -2439,9 +2453,24 @@ label {
 /* ---------- Opening trainer ---------- */
 
 a.btn,
-a.wordmark,
-a.resume {
+a.wordmark {
   text-decoration: none;
+}
+
+/* "Add your own line", under the list of openings */
+.own-line {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  text-align: left;
+}
+
+.own-line:hover {
+  background: var(--surface-2);
 }
 
 .trainer .player,
@@ -2684,6 +2713,10 @@ a.resume {
 
 .line-plan-move[aria-current="step"] {
   background: var(--surface-3);
+}
+
+.line-plan-move[aria-current="step"] .muted {
+  color: var(--label-2);
 }
 
 .line-plan-san {
@@ -3575,9 +3608,18 @@ button.count:hover {
     inset: -9px -6px;
   }
 
+  .explorer-game {
+    min-height: 40px;
+  }
+
+  .trend-table summary {
+    padding: 10px 0;
+  }
+
   /* iPhones zoom the page into any field with text under 16px. */
   .textarea,
-  .fen-input {
+  .fen-input,
+  .share-fallback {
     font-size: 16px;
     line-height: 22px;
   }
@@ -3591,8 +3633,17 @@ button.count:hover {
   /* Five tabs in one row */
   .habits-tabs .segmented-item {
     flex: 1 1 auto;
-    padding: 0 4px;
-    font-size: 13px;
+    padding: 0 2px;
+    font-size: clamp(12px, 3.6vw, 13px);
+  }
+
+  /* The title and both links in one row */
+  .panel-head-row {
+    column-gap: 0;
+  }
+
+  .panel-head-row .btn-quiet {
+    padding: 0 8px;
   }
 
   .inline {

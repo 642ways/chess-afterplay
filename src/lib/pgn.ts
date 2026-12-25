@@ -12,8 +12,12 @@ export function parsePgn(text: string): ParsedGame {
   try {
     chess.loadPgn(trimmed);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    throw new PgnError(`This PGN could not be read. ${msg}`);
+    const move = /Invalid move in PGN: (\S+)/.exec(e instanceof Error ? e.message : "")?.[1];
+    throw new PgnError(
+      move
+        ? `${move} can't be played there. Check the moves before it, or copy the game again.`
+        : "That isn't a PGN. Copy the whole game from chess.com or Lichess. It has moves like 1. e4 e5 2. Nf3.",
+    );
   }
   const headers = chess.getHeaders();
   const verbose = chess.history({ verbose: true });
