@@ -16,6 +16,7 @@ import {
   type Entry,
   type TrainLine,
 } from "@/lib/trainer";
+import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
@@ -107,8 +108,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
         return to >= at.current ? null : to;
       });
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [role=dialog]");
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       const go = planOpen ? stepPlan : step;
       if (e.key === "ArrowLeft") go(-1);
       else if (e.key === "ArrowRight") go(1);
@@ -183,14 +183,14 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
             <h1 className="panel-title">{line.name}</h1>
           </div>
 
-          <div className="segmented" role="radiogroup" aria-label="How to train">
+          <div className="segmented" role="group" aria-label="How to train">
             {MODES.map((m) => (
-              <button key={m.id} type="button" role="radio" aria-checked={!planOpen && drill.mode === m.id} className="segmented-item" onClick={() => restart(m.id)}>
+              <button key={m.id} type="button" aria-pressed={!planOpen && drill.mode === m.id} className="segmented-item" onClick={() => restart(m.id)}>
                 {m.label}
               </button>
             ))}
             {!line.own && (
-              <button type="button" role="radio" aria-checked={planOpen} className="segmented-item" onClick={showPlan}>
+              <button type="button" aria-pressed={planOpen} className="segmented-item" onClick={showPlan}>
                 The plan
               </button>
             )}

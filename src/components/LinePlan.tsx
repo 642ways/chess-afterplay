@@ -86,15 +86,9 @@ export function LinePlan({
               <button type="button" className="btn btn-plain btn-small" disabled={at === 0} onClick={() => plan.step(-1)}>
                 Back
               </button>
-              {ended ? (
-                <button type="button" className="btn btn-primary btn-small" onClick={onNext ?? (() => plan.goTo(0))}>
-                  {onNext ? "Next line" : "Again"}
-                </button>
-              ) : (
-                <button type="button" className="btn btn-primary btn-small" disabled={!steps} onClick={() => plan.step(1)}>
-                  Next
-                </button>
-              )}
+              <button type="button" className="btn btn-primary btn-small" disabled={!steps || ended} onClick={() => plan.step(1)}>
+                Next
+              </button>
             </>
           )}
         </div>
@@ -102,6 +96,19 @@ export function LinePlan({
           {plan.tried && toPlay ? `The plan plays ${current?.san} here. ` : ""}
           <BoardText text={current?.note ?? line.plan} fens={fens} />
         </p>
+        {/* Not in the place of Next: one press too many shouldn't leave the plan. */}
+        {ended && (
+          <div className="retry-actions">
+            {onNext && (
+              <button type="button" className="btn btn-primary btn-small" onClick={onNext}>
+                Next line
+              </button>
+            )}
+            <button type="button" className="btn btn-plain btn-small" onClick={() => plan.goTo(0)}>
+              Start again
+            </button>
+          </div>
+        )}
         {plan.failed && (
           <p className="coach-text" role="alert">
             The moves didn&apos;t load. Check your connection and select The plan again.

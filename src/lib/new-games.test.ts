@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Checked } from "./habits";
 import type { GameSummary } from "./import-types";
-import { newGames, playedGames, playerId, readPlayer } from "./new-games";
+import { newGames, nextToCheck, playedGames, playerId, readPlayer } from "./new-games";
 
 const check = (id: string, playedAt?: number, who = "lichess:ann") => ({ id, playedAt, who: playedAt ? who : undefined }) as Checked;
 const game = (id: string, playedAt: number) => ({ id, playedAt });
@@ -13,6 +13,15 @@ describe("readPlayer", () => {
   it.each([null, "", "chesscom:", "elsewhere:ann"])("is null for %j", (raw) => expect(readPlayer(raw)).toBeNull());
   it("names the player the same way whatever the capitals", () => {
     expect(playerId({ source: "lichess", name: "Ann" })).toBe("lichess:ann");
+  });
+});
+
+describe("nextToCheck", () => {
+  it("starts with the oldest, so the rest stays new when you stop", () => {
+    const games = [game("e", 50), game("d", 40), game("c", 30), game("b", 20)];
+    const [first] = nextToCheck(newGames(games, [check("b", 20)], "lichess:ann"), 2);
+    expect(first.id).toBe("c");
+    expect(newGames(games, [check("b", 20), check(first.id, first.playedAt)], "lichess:ann").map((g) => g.id)).toEqual(["e", "d"]);
   });
 });
 

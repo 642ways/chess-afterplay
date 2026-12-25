@@ -96,9 +96,9 @@ export function PositionSetup({ state, onChange, onDone, onCancel }: Props) {
 
         <fieldset className="setup-group">
           <legend className="field-label">Side to move</legend>
-          <div className="segmented segmented-small" role="radiogroup" aria-label="Side to move">
+          <div className="segmented segmented-small" role="group" aria-label="Side to move">
             {(["w", "b"] as const).map((c) => (
-              <button key={c} type="button" role="radio" aria-checked={setup.turn === c} className="segmented-item" onClick={() => set({ turn: c })}>
+              <button key={c} type="button" aria-pressed={setup.turn === c} className="segmented-item" onClick={() => set({ turn: c })}>
                 {c === "w" ? "White" : "Black"}
               </button>
             ))}

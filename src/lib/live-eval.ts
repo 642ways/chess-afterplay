@@ -69,7 +69,11 @@ export function useLiveEval(fen: string | null, opts: LiveOptions = QUICK): { re
   const pump = useCallback(async () => {
     busy.current = true;
     try {
-      engine.current ??= new Engine();
+      if (!engine.current) {
+        // Loading takes a moment, and what is wanted can change meanwhile, so that is read after it.
+        engine.current = new Engine();
+        await engine.current.newGame();
+      }
       for (;;) {
         const w = wanted.current;
         if (!w || finished.has(w.key) || terminalScore(w.fen)) break;
@@ -82,7 +86,7 @@ export function useLiveEval(fen: string | null, opts: LiveOptions = QUICK): { re
           depth: ls[0].depth,
           done,
         });
-        const lines = await engine.current.analyze(w.fen, {
+        const lines = await engine.current!.analyze(w.fen, {
           ...w.opts,
           onUpdate: (ls) => {
             if (!ls[0]) return;

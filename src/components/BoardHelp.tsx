@@ -21,7 +21,7 @@ export interface BoardHelpState {
   toggle: (q: Question) => void;
   threat: Threat | null; // null while the engine looks
   advice: Advice | null; // the same
-  over: boolean; // the game has ended here, so there is no plan
+  over: boolean; // the game has ended here, so there is no threat and no plan
   picked: number; // the idea whose arrow is on the board
   pick: (i: number) => void;
   failed: boolean;
@@ -64,7 +64,7 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
     toggle: (q) => setAsked(open === q || !fen ? null : { fen, q, picked: 0 }),
     threat,
     advice,
-    over: open === "plan" && result?.score.kind === "over",
+    over: open === "threat" ? !passed && !threat : open === "plan" && result?.score.kind === "over",
     picked: now?.picked ?? 0,
     pick: (picked) => setAsked((a) => a && { ...a, picked }),
     failed,
@@ -106,7 +106,7 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
         </button>
       </div>
       <div className="help-answer" role="status">
-        {open === "threat" && <p className={`help-text ${threat?.real ? "help-real" : ""}`}>{threat ? <BoardText text={threat.text} fens={fens} /> : (waiting ?? "Looking for a threat…")}</p>}
+        {open === "threat" && <p className={`help-text ${threat?.real ? "help-real" : ""}`}>{threat ? <BoardText text={threat.text} fens={fens} /> : over ? "The game is over here." : (waiting ?? "Looking for a threat…")}</p>}
         {open === "plan" && !advice && <p className="help-text">{over ? "The game is over here. Step back to see a plan." : (waiting ?? "Looking for a plan…")}</p>}
         {open === "plan" && advice && <PlanAnswer advice={advice} fens={fens} picked={state.picked} pick={state.pick} />}
       </div>

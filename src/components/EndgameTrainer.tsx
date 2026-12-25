@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ENDINGS, GROUPS } from "@/data/endings";
 import { ENDINGS_KEY, type Ending } from "@/lib/endings";
 import { nextUp, readSolved, type Solved } from "@/lib/plans";
+import { latest, readStored, writeStored } from "@/lib/stored";
 import { EndgameView } from "./EndgameView";
 import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
@@ -24,7 +25,7 @@ export function EndgameTrainer() {
 
   useEffect(() => {
     const route = () => {
-      const results = readSolved(localStorage.getItem(ENDINGS_KEY));
+      const results = readSolved(readStored(ENDINGS_KEY));
       setSolved(results);
       window.scrollTo(0, 0);
       const id = /^#e=(.+)$/.exec(location.hash)?.[1];
@@ -52,12 +53,8 @@ export function EndgameTrainer() {
   const onResult = useCallback((id: string, clean: boolean) => {
     setSolved((s) => {
       if (s[id] === clean) return s;
-      const next = { ...s, [id]: clean };
-      try {
-        localStorage.setItem(ENDINGS_KEY, JSON.stringify(next));
-      } catch {
-        // Storage full or blocked; training still works for this visit.
-      }
+      const next = { ...latest(ENDINGS_KEY, readSolved, s), [id]: clean };
+      writeStored(ENDINGS_KEY, JSON.stringify(next));
       return next;
     });
   }, []);
@@ -79,7 +76,8 @@ export function EndgameTrainer() {
             onNext={
               view.at + 1 < view.queue.length
                 ? () => {
-                    history.replaceState(null, "", `${PATH}#e=${view.queue[view.at + 1].id}`);
+                    // "#missed" stays: a reload then goes on with the ones that are left.
+                    if (location.hash !== "#missed") history.replaceState(null, "", `${PATH}#e=${view.queue[view.at + 1].id}`);
                     window.scrollTo(0, 0);
                     setView({ ...view, at: view.at + 1 });
                   }

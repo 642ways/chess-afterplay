@@ -16,9 +16,14 @@ let data: OpeningData | null = null;
 let loading: Promise<void> | null = null;
 
 export function loadOpenings(): Promise<void> {
-  loading ??= import("@/data/openings.json").then((m) => {
-    data = (m.default ?? m) as OpeningData;
-  });
+  loading ??= import("@/data/openings.json")
+    .then((m) => {
+      data = (m.default ?? m) as OpeningData;
+    })
+    .catch((e) => {
+      loading = null; // offline for a moment: the next call tries again
+      throw new Error("The opening book didn't load. Check your connection and try again.", { cause: e });
+    });
   return loading;
 }
 

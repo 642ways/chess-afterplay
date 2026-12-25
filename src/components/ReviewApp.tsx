@@ -17,6 +17,7 @@ import { checkPosition, START_FEN } from "@/lib/position";
 import { decodeShare, encodeShare } from "@/lib/share";
 import { unpackGame } from "@/lib/share-codec";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
+import { isTyping } from "@/lib/typing";
 import { AnalysisBoard, BOARD_PATH, boardUrl, type BoardStart } from "./AnalysisBoard";
 import { Board } from "./Board";
 import { BoardNotes, DrawTools } from "./BoardNotes";
@@ -80,6 +81,7 @@ interface Nav {
   next: () => void;
   canPrev: boolean;
   canNext: boolean;
+  canJump: boolean; // to another place in the game
 }
 
 type Phase =
@@ -108,6 +110,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+  // Where you were when you opened the analysis board from a review, for the browser's Back.
+  const leftRef = useRef<{ review: GameReview; ply: number; flipped: boolean; hash: string } | null>(null);
   const pushedRef = useRef(false); // the review has its own history entry, with the home page before it
 
   const stopEngine = useCallback(() => {
@@ -289,6 +293,13 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         }
         return;
       }
+      const left = leftRef.current;
+      if (!initial && left?.hash === location.hash) {
+        stopEngine();
+        setFlipped(left.flipped);
+        openReview(left.review, left.ply);
+        return;
+      }
       const shared = await decodeShare(location.hash);
       if (!shared) {
         stopEngine();
@@ -306,7 +317,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, [start, stopEngine, openBoard]);
+  }, [start, stopEngine, openBoard, openReview]);
 
   // The tab title follows the screen.
   useEffect(() => {
@@ -490,10 +501,12 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         preview !== null && lineTop
           ? { score: lineTop.score, best: lineTop.pv[preview + 1] }
           : { score: pos.score, best: pos.lines[0]?.pv[0] };
-      setExplore({ ply, baseFen: boardFen, baseEval, moves: played, index: played.length });
+      const sans = review.game.moves.map((m) => m.san);
+      const before = preview !== null ? [...sans.slice(0, ply - 1), ...line.slice(0, preview + 1).map((m) => m.san)] : sans.slice(0, ply);
+      setExplore({ ply, before, baseFen: boardFen, baseEval, moves: played, index: played.length });
       setPreviewAt(null);
     },
-    [review, boardFen, exploring, preview, ply, total, seek],
+    [review, boardFen, exploring, preview, line, ply, total, seek],
   );
 
   const onBoardMove = useCallback(
@@ -503,7 +516,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
 
   // ---- Stepping: through your moves, else the engine line, else the game ----
   const nav: Nav = retry
-    ? { prev: () => undefined, next: () => undefined, canPrev: false, canNext: false } // retry positions don't step
+    ? { prev: () => undefined, next: () => undefined, canPrev: false, canNext: false, canJump: false } // retry positions don't step
     : {
         prev: () => {
           if (exploring) setExplore(exploring.index > 0 ? { ...exploring, index: exploring.index - 1 } : null);
@@ -518,6 +531,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         },
         canPrev: !!exploring || preview !== null || ply > 0,
         canNext: exploring ? exploring.index < exploring.moves.length : preview !== null ? preview < line.length - 1 : ply < total,
+        canJump: true,
       };
   const navRef = useRef(nav);
   const helpRef = useRef(help.toggle);
@@ -525,20 +539,20 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   useEffect(() => {
     navRef.current = nav;
     helpRef.current = help.toggle;
-    mistakeRef.current = toMistake;
+    mistakeRef.current = retry ? () => undefined : toMistake;
   });
 
   // Keyboard: arrows step, N goes to the next mistake, Home/End jump, F flips, Escape goes back to the game.
   useEffect(() => {
     if (phase.kind !== "review") return;
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [role=dialog]");
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowRight") navRef.current.next();
       else if (e.key === "ArrowLeft") navRef.current.prev();
       else if (e.key === "Escape") exitView();
-      else if (e.key === "Home") seek(0);
-      else if (e.key === "End") seek(total);
+      else if (e.key === "Home" || e.key === "End") {
+        if (navRef.current.canJump) seek(e.key === "Home" ? 0 : total);
+      }
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
       else if (e.key === "t" || e.key === "T") helpRef.current("threat");
       else if (e.key === "n" || e.key === "N") mistakeRef.current();
@@ -550,14 +564,18 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase.kind, total, seek, exitView]);
 
-  /** The analysis board at the position shown: the game's moves, plus any you are trying. */
+  /** The analysis board at the position shown: the game's moves, the engine's line, or the moves you are trying. */
   const openBoardHere = () => {
     if (!review) return;
     const gameSans = review.game.moves.map((m) => m.san);
-    const start: BoardStart = exploring
-      ? { fen: review.game.startFen, sans: [...gameSans.slice(0, ply), ...exploring.moves.map((m) => m.san)], index: ply + exploring.index, flipped }
-      : { fen: review.game.startFen, sans: gameSans, index: ply, flipped };
-    openBoard(start, { review, ply });
+    const [sans, index] = exploring
+      ? [[...exploring.before, ...exploring.moves.map((m) => m.san)], exploring.before.length + exploring.index]
+      : preview !== null
+        ? [[...gameSans.slice(0, ply - 1), ...line.map((m) => m.san)], ply + preview] // the line replaces the move played
+        : [gameSans, ply];
+    const place = { review, ply, flipped, hash: location.hash };
+    leftRef.current = place.hash ? place : null;
+    openBoard({ fen: review.game.startFen, sans, index, flipped }, place);
   };
 
   let view: BoardView | undefined;
@@ -870,10 +888,10 @@ function ReviewLayout({
             </p>
           )}
           <nav className={`controls ${onMistake ? "" : "controls-idle"}`} aria-label="Move navigation">
-            <IconButton label="First move" disabled={ply === 0 && !view} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
+            <IconButton label="First move" disabled={!nav.canJump || (ply === 0 && !view)} onClick={() => seek(0)} d="M6 5v14M18 6l-8 6 8 6z" />
             <IconButton label="Previous move" disabled={!nav.canPrev} onClick={nav.prev} d="M15 6l-7 6 7 6" stroke />
             <IconButton label="Next move" disabled={!nav.canNext} onClick={nav.next} d="M9 6l7 6-7 6" stroke />
-            <IconButton label="Last move" disabled={ply === total && !view} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
+            <IconButton label="Last move" disabled={!nav.canJump || (ply === total && !view)} onClick={() => seek(total)} d="M18 5v14M6 6l8 6-8 6z" />
             <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
             {onMistake && (
               <button

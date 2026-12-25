@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { PLANS, THEMES } from "@/data/plans";
 import { mixed, nextUp, readSolved, SOLVED_KEY, type Plan, type Solved } from "@/lib/plans";
+import { latest, readStored, writeStored } from "@/lib/stored";
 import { PlanView } from "./PlanView";
 import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
@@ -23,7 +24,7 @@ export function PlanTrainer() {
 
   useEffect(() => {
     const route = () => {
-      const results = readSolved(localStorage.getItem(SOLVED_KEY));
+      const results = readSolved(readStored(SOLVED_KEY));
       setSolved(results);
       window.scrollTo(0, 0);
       const id = /^#p=(.+)$/.exec(location.hash)?.[1];
@@ -55,12 +56,8 @@ export function PlanTrainer() {
 
   const onResult = useCallback((id: string, firstTry: boolean) => {
     setSolved((s) => {
-      const next = { ...s, [id]: firstTry };
-      try {
-        localStorage.setItem(SOLVED_KEY, JSON.stringify(next));
-      } catch {
-        // Storage full or blocked; training still works for this visit.
-      }
+      const next = { ...latest(SOLVED_KEY, readSolved, s), [id]: firstTry };
+      writeStored(SOLVED_KEY, JSON.stringify(next));
       return next;
     });
   }, []);
@@ -82,7 +79,8 @@ export function PlanTrainer() {
             onNext={
               view.at + 1 < view.queue.length
                 ? () => {
-                    history.replaceState(null, "", `${PATH}#p=${view.queue[view.at + 1].id}`);
+                    // "#missed" stays: a reload then goes on with the ones that are left.
+                    if (location.hash !== "#missed") history.replaceState(null, "", `${PATH}#p=${view.queue[view.at + 1].id}`);
                     window.scrollTo(0, 0);
                     setView({ ...view, at: view.at + 1 });
                   }

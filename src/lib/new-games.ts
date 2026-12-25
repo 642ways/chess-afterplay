@@ -37,6 +37,12 @@ export function newGames<T extends { id: string; playedAt: number }>(games: T[],
   return last === -Infinity ? [] : games.filter((g) => g.playedAt > last && !ids.has(g.id));
 }
 
+/**
+ * The new games to check in one go, oldest first. "New" means played after the last checked one,
+ * so when the check is stopped halfway, the games it didn't reach still count as new.
+ */
+export const nextToCheck = <T>(fresh: T[], max: number): T[] => fresh.slice(-max).reverse();
+
 /** Id (as in readGames) and date of the games with at least one move. */
 export function playedGames(list: GameSummary[], name: string): { id: string; playedAt: number }[] {
   const me = name.toLowerCase();

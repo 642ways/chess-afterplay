@@ -32,13 +32,14 @@ import {
 import { readChecks, readSaved, saveChecks, saveGames } from "@/lib/game-store";
 import { fetchGames, readHistory } from "@/lib/history";
 import type { GameSummary } from "@/lib/import-types";
-import { CHECKED_KEY, newGames, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
+import { CHECKED_KEY, newGames, nextToCheck, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
 import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
 import { START_FEN } from "@/lib/pgn";
 import { progressPoints, stampChecked } from "@/lib/progress";
 import type { Why } from "@/lib/reasons";
 import { colorName } from "@/lib/score";
+import { readStored } from "@/lib/stored";
 import { boardUrl } from "./AnalysisBoard";
 import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
@@ -47,6 +48,7 @@ import { Topbar } from "./Topbar";
 
 const QUICK_KEEP = 300; // checks in localStorage, for the home page; IndexedDB has them all
 const BATCH = 20; // games to check in one go
+const FEW = 8; // fewer games than this say nothing about habits
 
 const SITE: Record<Source, string> = { chesscom: "chess.com", lichess: "Lichess" };
 
@@ -260,9 +262,9 @@ export function Habits() {
   useEffect(() => {
     let gone = false;
     const open = async () => {
-      const quick = readChecked(localStorage.getItem(CHECKED_KEY));
+      const quick = readChecked(readStored(CHECKED_KEY));
       setChecked(quick);
-      const player = readPlayer(localStorage.getItem(USER_KEY));
+      const player = readPlayer(readStored(USER_KEY));
       if (player) {
         setSource(player.source);
         setUser(player.name);
@@ -278,7 +280,7 @@ export function Habits() {
       const games = await load(player);
       if (gone || !games || location.hash !== "#check") return;
       history.replaceState(null, "", location.pathname); // so a reload doesn't check again
-      const fresh = newGames(games, saved, playerId(player)).slice(0, BATCH);
+      const fresh = nextToCheck(newGames(games, saved, playerId(player)), BATCH);
       if (fresh.length) await check(fresh, playerId(player));
     };
     void open();
@@ -459,7 +461,7 @@ function Report({
     };
   }, [games, checked]);
   const { rows, all } = useMemo(() => ({ rows: openingRows(games), all: tally(games) }), [games]);
-  const fresh = useMemo(() => newGames(everything, checked, who).slice(0, BATCH), [everything, checked, who]);
+  const fresh = useMemo(() => nextToCheck(newGames(everything, checked, who), BATCH), [everything, checked, who]);
   const next = fresh.length ? fresh : left.slice(0, BATCH);
   const oldest = everything[everything.length - 1];
   const [tab, setTab] = useState<Tab>(
@@ -557,7 +559,7 @@ function Report({
               </div>
               {mine.length === 0 && (
                 <p className="fineprint">
-                  Finds where you make mistakes in your newest {next.length} games. It runs on this device and can take a
+                  Finds where you make mistakes in your newest {next.length === 1 ? "game" : `${next.length} games`}. It runs on this device and can take a
                   minute; keep this tab open.
                 </p>
               )}
@@ -583,7 +585,9 @@ function Report({
           <p className="muted">
             {left.length > 0
               ? "Nothing clear from the results alone. Checking games with the engine shows more."
-              : "Nothing clear. Your results are fairly even across openings, colors and parts of the game."}
+              : games.length < FEW
+                ? "Too few games here to see a habit yet."
+                : "Nothing clear. Your results are fairly even across openings, colors and parts of the game."}
           </p>
         ) : (
           <ul className="habits-findings">

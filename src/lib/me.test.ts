@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { dayName, fromYourSide, readMe, yourColor } from "./me";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { dayName, fromYourSide, ME_KEY, myNames, readMe, yourColor } from "./me";
 import type { GameSummary } from "./import-types";
 
 const game = (g: Partial<GameSummary>): GameSummary => ({ id: "1", url: "u", white: "Ann", black: "Bob", result: "1-0", timeClass: "blitz", playedAt: 0, pgn: "", ...g });
@@ -9,6 +9,18 @@ describe("readMe", () => {
     expect(readMe("lichess:ann", "chesscom:bob")).toEqual({ source: "lichess", name: "ann" });
     expect(readMe(null, "chesscom:bob")).toEqual({ source: "chesscom", name: "bob" });
     expect(readMe("nonsense", null)).toBeNull();
+  });
+});
+
+describe("myNames", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("has the name you were looked up by, and the one in games against a bot", () => {
+    vi.stubGlobal("localStorage", { getItem: (k: string) => (k === ME_KEY ? "lichess:ann" : null) });
+    expect(myNames()).toEqual(["You", "ann"]);
+  });
+  it("still knows you in a bot game when storage is blocked", () => {
+    expect(yourColor({ white: "Bot (900)", black: "You" }, myNames())).toBe("b");
   });
 });
 

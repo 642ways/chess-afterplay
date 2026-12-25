@@ -19,6 +19,7 @@ import {
   type Progress,
   type TrainLine,
 } from "@/lib/trainer";
+import { latest, readStored, writeStored } from "@/lib/stored";
 import type { Color } from "@/lib/types";
 import { DrillView } from "./DrillView";
 import { PracticeTabs } from "./PracticeTabs";
@@ -26,19 +27,14 @@ import { Topbar } from "./Topbar";
 
 const OWN_KEY = "afterplay:trainer-lines";
 const TRAIN_PATH = "/train";
+const REVIEW = "#review"; // stays in the address for the whole review, so a reload goes on with what is left
 
 type View =
   | { kind: "list" }
   | { kind: "add"; name: string; moves: string }
   | { kind: "drill"; run: number; queue: string[]; at: number };
 
-function save(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Storage full or blocked; training still works for this visit.
-  }
-}
+const save = (key: string, value: unknown) => writeStored(key, JSON.stringify(value));
 
 const foldKey = (l: TrainLine) => `${l.side} ${l.opening}`;
 
@@ -69,9 +65,9 @@ export function Trainer() {
 
   useEffect(() => {
     const route = async () => {
-      const mine = readOwnLines(localStorage.getItem(OWN_KEY));
+      const mine = readOwnLines(readStored(OWN_KEY));
       setOwn(mine);
-      const saved = readProgress(localStorage.getItem(PROGRESS_KEY));
+      const saved = readProgress(readStored(PROGRESS_KEY));
       setProgress(saved);
       setNow(Date.now());
       window.scrollTo(0, 0);
@@ -110,8 +106,8 @@ export function Trainer() {
     setView({ kind: "list" });
   };
 
-  const openQueue = (queue: string[]) => {
-    history.pushState(null, "", `${TRAIN_PATH}#line=${queue[0]}`);
+  const openQueue = (queue: string[], hash = `#line=${queue[0]}`) => {
+    history.pushState(null, "", `${TRAIN_PATH}${hash}`);
     window.scrollTo(0, 0);
     setView({ kind: "drill", run: Date.now(), queue, at: 0 });
   };
@@ -126,14 +122,14 @@ export function Trainer() {
     const at = Date.now();
     setNow(at);
     setProgress((p) => {
-      const next = record(p, id, clean, at);
+      const next = record(latest(PROGRESS_KEY, readProgress, p), id, clean, at);
       save(PROGRESS_KEY, next);
       return next;
     });
   }, []);
 
   const addLine = (line: TrainLine) => {
-    const next = [...own, line];
+    const next = [...latest(OWN_KEY, readOwnLines, own), line];
     setOwn(next);
     save(OWN_KEY, next);
     setSide(line.side);
@@ -144,10 +140,10 @@ export function Trainer() {
   };
 
   const removeLine = (id: string) => {
-    const next = own.filter((l) => l.id !== id);
+    const next = latest(OWN_KEY, readOwnLines, own).filter((l) => l.id !== id);
     setOwn(next);
     save(OWN_KEY, next);
-    const { [id]: _gone, ...rest } = progress;
+    const { [id]: _gone, ...rest } = latest(PROGRESS_KEY, readProgress, progress);
     void _gone;
     setProgress(rest);
     save(PROGRESS_KEY, rest);
@@ -171,7 +167,7 @@ export function Trainer() {
             open={open}
             onFold={(key) => setOpen((o) => (o.includes(key) ? o.filter((k) => k !== key) : [...o, key]))}
             onOpen={(l) => openQueue(queueFrom(l, all))}
-            onReview={() => openQueue(due.map((l) => l.id))}
+            onReview={() => openQueue(due.map((l) => l.id), REVIEW)}
             onAdd={openAdd}
             onRemove={removeLine}
           />
@@ -189,7 +185,7 @@ export function Trainer() {
             onNext={
               view.at + 1 < view.queue.length
                 ? () => {
-                    history.replaceState(null, "", `${TRAIN_PATH}#line=${view.queue[view.at + 1]}`);
+                    if (location.hash !== REVIEW) history.replaceState(null, "", `${TRAIN_PATH}#line=${view.queue[view.at + 1]}`);
                     window.scrollTo(0, 0);
                     setView({ ...view, at: view.at + 1 });
                   }
@@ -270,9 +266,9 @@ function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen
         </div>
       )}
 
-      <div className="segmented" role="radiogroup" aria-label="Which side you play">
+      <div className="segmented" role="group" aria-label="Which side you play">
         {(["w", "b"] as Color[]).map((c) => (
-          <button key={c} type="button" role="radio" aria-checked={side === c} className="segmented-item" onClick={() => setSide(c)}>
+          <button key={c} type="button" aria-pressed={side === c} className="segmented-item" onClick={() => setSide(c)}>
             I play {c === "w" ? "White" : "Black"}
           </button>
         ))}
@@ -432,9 +428,9 @@ function AddLine({ name: name0, moves: moves0, onAdd, onCancel }: { name: string
           </label>
           <input id="line-name" className="input" autoComplete="off" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
         </div>
-        <div className="segmented" role="radiogroup" aria-label="Which side you play">
+        <div className="segmented" role="group" aria-label="Which side you play">
           {(["w", "b"] as Color[]).map((c) => (
-            <button key={c} type="button" role="radio" aria-checked={side === c} className="segmented-item" onClick={() => setSide(c)}>
+            <button key={c} type="button" aria-pressed={side === c} className="segmented-item" onClick={() => setSide(c)}>
               I play {c === "w" ? "White" : "Black"}
             </button>
           ))}

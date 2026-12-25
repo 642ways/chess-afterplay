@@ -187,8 +187,7 @@ textarea {
 }
 
 button,
-a,
-[role="radio"] {
+a {
   cursor: pointer;
 }
 
@@ -380,7 +379,7 @@ label {
   background: var(--surface-2);
 }
 
-.settings-board[aria-checked="true"] {
+.settings-board[aria-pressed="true"] {
   border-color: var(--c-best);
   color: var(--label);
   font-weight: 600;
@@ -668,7 +667,6 @@ label {
 }
 
 .segmented-item[aria-pressed="true"],
-.segmented-item[aria-checked="true"],
 .segmented-item[aria-current="page"] {
   background: var(--raised);
   color: var(--label);
@@ -3630,7 +3628,8 @@ button.count:hover {
 }
 
 @media (max-width: 420px) {
-  /* Five tabs in one row */
+  /* All tabs in one row */
+  .practice-tabs .segmented-item,
   .habits-tabs .segmented-item {
     flex: 1 1 auto;
     padding: 0 2px;
@@ -3666,4 +3665,53 @@ button.count:hover {
     transition: none !important;
     animation: none !important;
   }
+}
+
+/* ---------- Practice game ---------- */
+
+.play-elo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.play-elo .icon-btn {
+  flex-shrink: 0;
+}
+
+.play-elo input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.play-rating {
+  display: block;
+  font-size: 44px;
+  line-height: 48px;
+  font-weight: 700;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Room for two lines, so what's below stays put as the text changes. */
+.play-about {
+  margin: 0;
+  min-height: 60px;
+  text-align: center;
+  color: var(--label-2);
+}
+
+.play-about strong {
+  display: block;
+  color: var(--label);
+}
+
+.play-status {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

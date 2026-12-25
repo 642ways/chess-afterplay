@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useId, useMemo, useState } from "react";
 import { namesIn, toggleShape, type Shape } from "@/lib/board-notes";
+import { isTyping } from "@/lib/typing";
 
 /** What is pointed out on a board: the name selected in a text, and your own arrows and marks. */
 interface Notes {
@@ -94,8 +95,7 @@ export function DrawTools() {
   useEffect(() => {
     if (!setDrawing) return;
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [role=dialog]");
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "d" || e.key === "D") setDrawing(!drawing);
       else if (e.key === "Escape" && drawing) setDrawing(false);
       else return;

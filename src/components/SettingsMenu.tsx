@@ -66,9 +66,9 @@ export function SettingsMenu() {
           <h2 className="settings-label" id={`${id}t`}>
             Theme
           </h2>
-          <div className="segmented" role="radiogroup" aria-labelledby={`${id}t`}>
+          <div className="segmented" role="group" aria-labelledby={`${id}t`}>
             {THEMES.map((t) => (
-              <button key={t.id} type="button" role="radio" aria-checked={theme === t.id} className="segmented-item" onClick={() => saveSettings({ theme: t.id })}>
+              <button key={t.id} type="button" aria-pressed={theme === t.id} className="segmented-item" onClick={() => saveSettings({ theme: t.id })}>
                 {t.label}
               </button>
             ))}
@@ -78,9 +78,9 @@ export function SettingsMenu() {
           <h2 className="settings-label" id={`${id}b`}>
             Board
           </h2>
-          <div className="settings-boards" role="radiogroup" aria-labelledby={`${id}b`}>
+          <div className="settings-boards" role="group" aria-labelledby={`${id}b`}>
             {BOARDS.map((b) => (
-              <button key={b.id} type="button" role="radio" aria-checked={board === b.id} className="settings-board" onClick={() => saveSettings({ board: b.id })}>
+              <button key={b.id} type="button" aria-pressed={board === b.id} className="settings-board" onClick={() => saveSettings({ board: b.id })}>
                 <span
                   className="settings-sample"
                   style={{ background: `conic-gradient(${b.dark} 0 25%, ${b.light} 0 50%, ${b.dark} 0 75%, ${b.light} 0)` }}

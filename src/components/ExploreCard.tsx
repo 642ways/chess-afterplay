@@ -17,6 +17,7 @@ export interface TryMove {
 
 export interface Exploration {
   ply: number; // the game move it branches from
+  before: string[]; // the moves (SAN) that lead to baseFen: the game's, or the game's and then the engine's
   baseFen: string;
   baseEval: { score: Score; best?: string }; // the review's evaluation of the starting position, to grade the first move
   moves: TryMove[];

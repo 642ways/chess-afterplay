@@ -9,6 +9,8 @@ import { pvToLine } from "@/lib/pgn";
 import { checkPosition, linePgn, setupFromFen, setupToFen, START_FEN } from "@/lib/position";
 import { formatScore } from "@/lib/score";
 import { packGame } from "@/lib/share-codec";
+import { readStored, writeStored } from "@/lib/stored";
+import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
 import { BoardNotes, DrawTools } from "./BoardNotes";
 import { EvalBar } from "./EvalBar";
@@ -95,10 +97,10 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   const help = useBoardHelp(setup ? null : fen);
 
   useEffect(() => {
-    const saved = Number(localStorage.getItem(LINES_KEY));
+    const saved = Number(readStored(LINES_KEY));
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reading browser storage once on mount
     if (saved >= 1 && saved <= 3) setLineCount(saved);
-    const ex = localStorage.getItem(EXPLORER_KEY);
+    const ex = readStored(EXPLORER_KEY);
     if (ex === "masters" || ex === "lichess" || ex === "off") setExplorer(ex);
     loadOpenings().then(() => setBookReady(true), () => undefined);
   }, []);
@@ -168,8 +170,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [role=dialog]");
-      if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
       else if (editingRef.current) return;
       else if (e.key === "t" || e.key === "T") helpRef.current("threat");
@@ -258,11 +259,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                 count={lineCount}
                 setCount={(n) => {
                   setLineCount(n);
-                  try {
-                    localStorage.setItem(LINES_KEY, String(n));
-                  } catch {
-                    // not saved; fine for this visit
-                  }
+                  writeStored(LINES_KEY, String(n));
                 }}
                 onPlay={play}
               />
@@ -272,11 +269,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                   setting={explorer}
                   onSetting={(s) => {
                     setExplorer(s);
-                    try {
-                      localStorage.setItem(EXPLORER_KEY, s);
-                    } catch {
-                      // not saved; fine for this visit
-                    }
+                    writeStored(EXPLORER_KEY, s);
                   }}
                   onPlay={(uci) => play([uci])}
                 />
@@ -385,9 +378,9 @@ function EngineCard({
       <div className="coach-head">
         <h2 className="coach-title">Engine</h2>
         <span className="engine-controls">
-          <span className="segmented segmented-small engine-count" role="radiogroup" aria-label="Lines to show">
+          <span className="segmented segmented-small engine-count" role="group" aria-label="Lines to show">
             {[1, 2, 3].map((n) => (
-              <button key={n} type="button" role="radio" aria-checked={count === n} className="segmented-item" disabled={!on} onClick={() => setCount(n)} title={`${n} line${n > 1 ? "s" : ""}`}>
+              <button key={n} type="button" aria-pressed={count === n} className="segmented-item" disabled={!on} onClick={() => setCount(n)} title={`${n} line${n > 1 ? "s" : ""}`}>
                 {n}
               </button>
             ))}

@@ -47,9 +47,10 @@ function fetchGames(source: string, user: string, before?: string): Promise<Game
   const known = asked.get(url);
   if (known && Date.now() - known.at < 60_000) return known.answer;
   const answer = (async () => {
-    const res = await fetch(url);
-    const body = (await res.json()) as { games?: GameSummary[]; next?: string | null; error?: string };
-    if (!res.ok || !body.games) throw new Error(body.error ?? "The site didn't return any games. Try again in a minute.");
+    const res = await fetch(url).catch(() => null);
+    if (!res) throw new Error("The games didn't load. Check your connection.");
+    const body = (await res.json().catch(() => null)) as { games?: GameSummary[]; next?: string | null; error?: string } | null;
+    if (!res.ok || !body?.games) throw new Error(body?.error ?? "The site didn't return any games. Try again in a minute.");
     return { games: body.games, next: body.next ?? null, at: Date.now() };
   })();
   asked.set(url, { at: Date.now(), answer });
@@ -320,13 +321,12 @@ function DepthPicker({ id, preset, setPreset }: { id: string; preset: DepthPrese
       <span id={id} className="field-label">
         Analysis
       </span>
-      <div className="segmented segmented-small" role="radiogroup" aria-labelledby={id}>
+      <div className="segmented segmented-small" role="group" aria-labelledby={id}>
         {(Object.keys(DEPTHS) as DepthPreset[]).map((p) => (
           <button
             key={p}
             type="button"
-            role="radio"
-            aria-checked={preset === p}
+            aria-pressed={preset === p}
             className="segmented-item"
             title={`The engine looks ${DEPTHS[p].depth} moves deep. Deeper finds more but takes longer.`}
             onClick={() => setPreset(p)}

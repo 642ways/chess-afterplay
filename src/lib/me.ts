@@ -1,5 +1,6 @@
 import type { GameSummary } from "./import-types";
 import { readPlayer, USER_KEY, type Player } from "./new-games";
+import { readStored } from "./stored";
 import type { Color } from "./types";
 
 /*
@@ -11,14 +12,11 @@ export const ME_KEY = "afterplay:me"; // "site:username", like the habits page's
 
 export const readMe = (raw: string | null, habitsRaw: string | null): Player | null => readPlayer(raw) ?? readPlayer(habitsRaw);
 
-/** Your names, on either page. Empty when storage is blocked. */
-export function myNames(): string[] {
-  try {
-    return [ME_KEY, USER_KEY].flatMap((k) => readPlayer(localStorage.getItem(k))?.name ?? []);
-  } catch {
-    return [];
-  }
-}
+/** Your name in a game against a bot. */
+export const YOU = "You";
+
+/** Your names: in games against a bot, and on either page. */
+export const myNames = (): string[] => [YOU, ...[ME_KEY, USER_KEY].flatMap((k) => readPlayer(readStored(k))?.name ?? [])];
 
 /** The side you played, or null when neither player, or both, could be you. */
 export function yourColor(game: { white: string; black: string }, names: string[]): Color | null {

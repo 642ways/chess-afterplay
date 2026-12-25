@@ -28,9 +28,9 @@ export function ExplorerCard({ fen, setting, onSetting, onPlay }: Props) {
     <section className="line explorer" aria-label="Opening explorer">
       <div className="line-head">
         <span className="line-title">Opening explorer</span>
-        <span className="segmented segmented-small explorer-db" role="radiogroup" aria-label="Games database">
+        <span className="segmented segmented-small explorer-db" role="group" aria-label="Games database">
           {OPTIONS.map((o) => (
-            <button key={o.id} type="button" role="radio" aria-checked={setting === o.id} className="segmented-item" onClick={() => onSetting(o.id)}>
+            <button key={o.id} type="button" aria-pressed={setting === o.id} className="segmented-item" onClick={() => onSetting(o.id)}>
               {o.label}
             </button>
           ))}

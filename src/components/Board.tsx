@@ -7,6 +7,7 @@ import { isMark, type Shape } from "@/lib/board-notes";
 import { playSound, soundFor } from "@/lib/sound";
 import type { Classification } from "@/lib/types";
 import { getSettings } from "@/lib/use-settings";
+import { leaveField } from "@/lib/typing";
 import { useNotes } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 
@@ -141,6 +142,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
+    leaveField();
     if (promotion || !e.isPrimary) return;
     const sq = squareAt(e.clientX, e.clientY);
     // The right button draws; on a Mac so does a click with Control.
@@ -292,7 +294,8 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
                 }}
                 className={`sq ${light ? "sq-light" : "sq-dark"} ${corner} ${live && !drawing && legal.has(sq) ? "sq-own" : ""}`}
                 role={live ? "gridcell" : undefined}
-                tabIndex={live ? (sq === focusable ? 0 : -1) : undefined}
+                // Once you're on the board with the keyboard you stay there, also while the other side moves.
+                tabIndex={live || cursor ? (sq === focusable ? 0 : -1) : undefined}
                 aria-label={
                   live
                     ? `${sq}, ${piece ? `${piece[0] === "w" ? "white" : "black"} ${PIECE_NAME[piece[1]]}` : "empty"}${selected === sq ? ", selected" : ""}${target ? ", legal move" : ""}`
@@ -373,8 +376,21 @@ function PromotionPicker({
   onPick: (piece: string) => void;
   onCancel: () => void;
 }) {
+  // On a touch screen the tap that opened this ends with a click on whatever is under the finger
+  // by then: one of these pieces. Only a press that starts here counts (0: the keyboard).
+  const pressed = useRef(false);
   return (
-    <div className="promo-scrim" onPointerDown={(e) => e.stopPropagation()} onClick={onCancel}>
+    <div
+      className="promo-scrim"
+      onPointerDown={(e) => {
+        e.stopPropagation();
+        pressed.current = true;
+      }}
+      onClickCapture={(e) => {
+        if (!pressed.current && e.detail !== 0) e.stopPropagation();
+      }}
+      onClick={onCancel}
+    >
       <div
         className="promo"
         role="dialog"
