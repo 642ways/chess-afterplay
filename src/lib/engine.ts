@@ -12,6 +12,7 @@ export class Engine {
   private worker: Worker;
   private listeners = new Set<Listener>();
   private ready: Promise<void>;
+  private broken: Promise<never>; // rejects when the worker fails, while loading or later; every wait races it
   private multiPv = 1;
   private dead = false;
 
@@ -23,15 +24,21 @@ export class Engine {
         if (line) this.listeners.forEach((l) => l(line));
       }
     };
-    this.ready = new Promise<void>((resolve, reject) => {
+    this.broken = new Promise<never>((_, reject) => {
       this.worker.onerror = (err) => reject(new Error(err.message || "The engine failed to load."));
-      this.waitFor("uciok").then(() => {
-        this.send(`setoption name Hash value ${hashMb}`);
-        this.send("isready");
-        return this.waitFor("readyok");
-      }).then(() => resolve(), reject);
-      this.send("uci");
     });
+    this.broken.catch(() => undefined); // told to whoever waits for the engine, if anyone does
+    this.ready = this.load(hashMb);
+    this.ready.catch(() => undefined);
+  }
+
+  private async load(hashMb: number) {
+    const started = this.waitFor("uciok");
+    this.send("uci");
+    await started;
+    this.send(`setoption name Hash value ${hashMb}`);
+    this.send("isready");
+    await this.waitFor("readyok");
   }
 
   private send(cmd: string) {
@@ -39,7 +46,7 @@ export class Engine {
   }
 
   private waitFor(token: string): Promise<string> {
-    return new Promise((resolve) => {
+    const answer = new Promise<string>((resolve) => {
       const l: Listener = (line) => {
         if (line.startsWith(token)) {
           this.listeners.delete(l);
@@ -48,6 +55,7 @@ export class Engine {
       };
       this.listeners.add(l);
     });
+    return Promise.race([answer, this.broken]);
   }
 
   async newGame() {
@@ -93,8 +101,30 @@ export class Engine {
 
     this.send(`position fen ${fen}`);
     this.send(`go depth ${opts.depth} movetime ${opts.maxMs}`);
-    await done;
+    await Promise.race([done, this.broken]);
     return sorted();
+  }
+
+  /**
+   * The move the engine plays when held to a rating (its own limit covers 1320 to 3190).
+   * The limit is lifted again before this returns, so it never reaches analyze().
+   */
+  async limitedMove(fen: string, opts: { elo: number; depth: number; maxMs: number }): Promise<string> {
+    await this.ready;
+    if (this.dead) throw new Error("Engine stopped.");
+    // With the limit on, the engine picks among its lines, so extra lines would make it weaker.
+    if (this.multiPv !== 1) {
+      this.send("setoption name MultiPV value 1");
+      this.multiPv = 1;
+    }
+    this.send(`setoption name UCI_Elo value ${opts.elo}`);
+    this.send("setoption name UCI_LimitStrength value true");
+    const done = this.waitFor("bestmove");
+    this.send(`position fen ${fen}`);
+    this.send(`go depth ${opts.depth} movetime ${opts.maxMs}`);
+    const line = await done;
+    this.send("setoption name UCI_LimitStrength value false");
+    return line.split(" ")[1];
   }
 
   /** End the current search early; its analyze() call resolves with what it has. */

@@ -146,6 +146,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
               hint={!planOpen && mine && look === null && drill.help === 1 ? next?.from : undefined}
               label={last ? `${line.name}, after ${last.san}` : `${line.name}, starting position`}
               onMove={planOpen ? (planTurn ? plan.play : undefined) : mine && look === null ? onMove : undefined}
+              waiting={!planOpen && !mine && !drill.done && look === null}
             />
           </div>
           {strip(flipped ? "b" : "w", true)}

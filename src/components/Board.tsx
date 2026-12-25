@@ -26,6 +26,8 @@ interface Props {
   hint?: string; // a square to point out (retry hints)
   /** When given, the side to move can play: drag a piece, click a piece then a square, or use the keyboard. */
   onMove?: (from: string, to: string, promotion?: string) => void;
+  /** The other side is about to move: the arrow keys stay on the board meanwhile, instead of going to the page. */
+  waiting?: boolean;
   /** Editing a position instead: selecting a square (click, tap, or Enter) calls this. */
   onSquare?: (square: string) => void;
 }
@@ -35,7 +37,7 @@ interface Props {
  * Read-only unless onMove (playing) or onSquare (editing) is given. Inside a BoardNotes it can
  * also be drawn on: with the right mouse button, or with anything while the pencil is on.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint, onMove, onSquare }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint, onMove, waiting, onSquare }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
@@ -223,7 +225,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
   };
 
   const onKeyDown = (e: React.KeyboardEvent) => {
-    if (!live || promotion) return;
+    if ((!live && !waiting) || promotion) return;
     const at = cursor ?? lastMove?.to ?? "e4";
     const { col, row } = xy(at);
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };

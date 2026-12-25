@@ -104,7 +104,7 @@ moves" on the analysis board. Progress and your own lines are stored in the brow
 ## Home page and menu
 
 Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Practice, Habits. On phones it
-is a bar at the bottom. Practice holds the three trainers, with a switch between them (`PracticeTabs.tsx`). The home page has the review form, the practice tools, and **Today**: opening lines due for
+is a bar at the bottom. Practice holds the three trainers and the practice game, with a switch between them (`PracticeTabs.tsx`). The home page has the review form, the practice tools, and **Today**: opening lines due for
 review, middlegame positions you missed, endgames to try again, and games you played since the last habits check (`src/lib/today.ts`). The
 first three come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
 minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed`, `/endgame#missed` and `/habits#check` start them directly.
@@ -159,6 +159,17 @@ slip or a hint; the others come back under Today.
 The positions are in `src/data/endings.ts` and the rules in `src/lib/endings.ts`. Winning and drawn endings are told
 apart by the engine's score. Checked against an exact table on 1,200 random king-and-pawn endings, that was right every
 time. The other endings were checked by playing them out many times and comparing close scores with a deeper search.
+
+## Practice game
+
+`/play` is a game against a bot, without a clock. You choose its rating (400 to 2400) and your color. You can ask for a
+hint, take moves back and resign, and open the full review when the game is over. The game is saved in the browser after
+every move, so you can leave and go on later.
+
+The bots are in `src/lib/bots.ts`, the rules of the game in `src/lib/bot-game.ts`. From 1500 up, Stockfish plays with its
+own strength limit. Below that the limit doesn't go low enough, so the engine takes a short look at every move and one is
+picked at random: good moves more often than bad ones, and the lower the rating, the more mistakes. The ratings are
+estimates: the levels were set by playing them against each other and against the engine's own limit, not against people.
 
 ## Your habits
 

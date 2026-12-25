@@ -235,6 +235,7 @@ export function EndgameView({ ending, known, onResult, onNext, onList }: Props) 
               hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
               label={shownAt ? `${ending.name}, after ${sans[shownAt - 1]}` : `${ending.name}, ${colorName(me)} to move`}
               onMove={here.mine && !over && !back ? onMove : undefined}
+              waiting={!here.mine && !over && !back}
             />
           </div>
           {strip(flipped ? "b" : "w", true)}
