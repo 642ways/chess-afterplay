@@ -38,3 +38,18 @@ describe("today", () => {
     expect(today({}, { a: true }, now)).toEqual({ tasks: [], note: "All done. No missed positions left." });
   });
 });
+
+describe("a game against a bot", () => {
+  const game = { id: 1, elo: 800, you: "w" as const, sans: ["e4", "e5", "Nf3"], resigned: false, coach: true };
+
+  it("comes first while it isn't finished, also when it is all there is", () => {
+    expect(today({}, {}, 0, 0, {}, game)?.tasks).toEqual([{ id: "game", title: "Finish your game against the 800 bot", href: "/play#game" }]);
+    expect(today({}, { a: false }, 0, 0, {}, game)?.tasks.map((t) => t.id)).toEqual(["game", "middlegame"]);
+  });
+
+  it("isn't there when the game is over, or not really begun", () => {
+    expect(today({}, {}, 0, 0, {}, { ...game, resigned: true })).toBeNull();
+    expect(today({}, {}, 0, 0, {}, { ...game, sans: ["e4"] })).toBeNull();
+    expect(today({}, {}, 0, 0, {}, { ...game, from: { line: "x", name: "X", plan: "", count: 3 } })).toBeNull();
+  });
+});

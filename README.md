@@ -104,7 +104,7 @@ moves" on the analysis board. Progress and your own lines are stored in the brow
 ## Home page and menu
 
 Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Practice, Habits. On phones it
-is a bar at the bottom. Practice holds the three trainers and the practice game, with a switch between them (`PracticeTabs.tsx`). With a practice board open on a phone, the menu steps aside so the board, what to do and the buttons fit on one screen; the way back is in the header. The home page has the review form, the practice tools, and **Today**: opening lines due for
+is a bar at the bottom. Practice holds the three trainers and the practice game, with a switch between them (`PracticeTabs.tsx`). With a practice board open on a phone, the menu steps aside so the board, what to do and the buttons fit on one screen; the way back is in the header. The home page has the review form, the practice tools, and **Today**: a bot game you haven't finished, opening lines due for
 review, middlegame positions you missed, endgames to try again, and games you played since the last habits check (`src/lib/today.ts`). The
 first three come from the results saved in the browser; for the games it asks chess.com or Lichess, at most every ten
 minutes. First-time visitors don't see Today. `/train#review`, `/middlegame#missed`, `/endgame#missed` and `/habits#check` start them directly.

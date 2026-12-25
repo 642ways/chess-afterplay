@@ -7,6 +7,7 @@ import { ENDINGS_KEY } from "@/lib/endings";
 import type { GameSummary } from "@/lib/import-types";
 import { readChecked } from "@/lib/habits";
 import { CHECKED_KEY, newGames, playedGames, playerId, readPlayer, USER_KEY } from "@/lib/new-games";
+import { GAME_KEY, readGame } from "@/lib/bot-game";
 import { dayName, fromYourSide, ME_KEY, readMe } from "@/lib/me";
 import { SAMPLE_PGN } from "@/lib/pgn";
 import { readSolved, SOLVED_KEY } from "@/lib/plans";
@@ -279,7 +280,7 @@ function TodayCard() {
     let gone = false;
     let fresh = 0;
     const show = () =>
-      setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now(), fresh, readSolved(localStorage.getItem(ENDINGS_KEY))));
+      setPlan(today(readProgress(localStorage.getItem(PROGRESS_KEY)), readSolved(localStorage.getItem(SOLVED_KEY)), Date.now(), fresh, readSolved(localStorage.getItem(ENDINGS_KEY)), readGame(localStorage.getItem(GAME_KEY))));
     const read = async () => {
       try {
         show(); // the training right away, the games once the site answers
@@ -310,7 +311,7 @@ function TodayCard() {
               {/* A full page load: the page reads what to open from the address. */}
               <a href={t.href} className="gamelist-item">
                 <span className="trainer-name">{t.title}</span>
-                <span className="home-go">Start</span>
+                <span className="home-go">{t.id === "game" ? "Continue" : "Start"}</span>
               </a>
             </li>
           ))}
