@@ -4,7 +4,7 @@ import type { Color } from "./types";
 
 /*
  * Move sounds, made on the spot: no files to download. On an iPhone they follow the silent switch.
- * Length, pitch and loudness follow chess.com's sounds, so they feel familiar; the sounds are this site's own.
+ * Length and loudness follow chess.com's sounds, so they feel familiar, but these are this site's own, and lower.
  */
 
 export type Sound = "move" | "opponent" | "capture" | "castle" | "promote" | "check" | "start" | "end" | "result" | "illegal";
@@ -70,15 +70,15 @@ function noise(c: BaseAudioContext, at: number, volume: number, pitch: number, l
 
 /** A piece put on a wooden board: a few tones that aren't in tune, gone at once. The high ones stop first. */
 function tap(c: BaseAudioContext, at: number, volume: number, pitches: number[], length = 0.055) {
-  tone(c, at, volume * 0.22, 235, length);
-  for (const p of pitches) tone(c, at, volume / Math.sqrt(pitches.length), p, length * (p > 1100 ? 0.6 : 1));
-  tone(c, at, volume * 0.5, pitches[pitches.length - 1] * 1.6, length * 0.55);
-  noise(c, at, volume * 1.3, 1500, 0.006);
+  tone(c, at, volume * 0.5, 165, length * 1.2);
+  for (const p of pitches) tone(c, at, volume / Math.sqrt(pitches.length), p, length * (p > 800 ? 0.6 : 1));
+  tone(c, at, volume * 0.25, pitches[pitches.length - 1] * 1.6, length * 0.4);
+  noise(c, at, volume * 1.1, 900, 0.006);
 }
 
 /** The short tones a game starts with, going up, and ends with, going down. */
 function tones(c: BaseAudioContext, at: number, pitches: number[]) {
-  pitches.forEach((p, i) => tone(c, at + i * 0.122, 0.46, p, 0.03));
+  pitches.forEach((p, i) => tone(c, at + i * 0.122, 0.46, p, 0.04));
 }
 
 /** Two low buzzes. */
@@ -103,33 +103,33 @@ function buzz(c: BaseAudioContext, at: number) {
 export function schedule(c: BaseAudioContext, s: Sound, at: number) {
   switch (s) {
     case "move":
-      return tap(c, at, 0.23, [470, 925]);
+      return tap(c, at, 0.3, [320, 630]);
     case "opponent":
-      return tap(c, at, 0.15, [452, 905]);
+      return tap(c, at, 0.2, [300, 600]);
     case "capture":
       // The piece knocks against the other one, then lands.
-      noise(c, at, 0.45, 4500, 0.03);
-      tap(c, at, 0.09, [620, 940], 0.05);
-      return tap(c, at + 0.008, 0.23, [780, 1140, 1460], 0.06);
+      noise(c, at, 0.4, 2600, 0.03);
+      tap(c, at, 0.09, [430, 650], 0.05);
+      return tap(c, at + 0.008, 0.29, [530, 780, 1000], 0.06);
     case "castle":
       // The king slides over, then the rook lands.
-      noise(c, at, 0.13, 1300, 0.05, 1);
-      tone(c, at + 0.036, 0.05, 215, 0.05);
-      return tap(c, at + 0.092, 0.25, [463, 915]);
+      noise(c, at, 0.13, 900, 0.05, 1);
+      tone(c, at + 0.036, 0.06, 150, 0.05);
+      return tap(c, at + 0.092, 0.32, [315, 620]);
     case "promote":
-      noise(c, at, 0.12, 2300, 0.05, 1);
-      tap(c, at + 0.057, 0.13, [517, 1077], 0.04);
-      return tap(c, at + 0.064, 0.24, [517, 732, 1077]);
+      noise(c, at, 0.12, 1500, 0.05, 1);
+      tap(c, at + 0.057, 0.13, [355, 740], 0.04);
+      return tap(c, at + 0.064, 0.3, [355, 500, 740]);
     case "check":
-      noise(c, at, 0.3, 5000, 0.016);
-      return tap(c, at, 0.21, [690, 1040, 1460], 0.045);
+      noise(c, at, 0.28, 2800, 0.016);
+      return tap(c, at, 0.27, [490, 740, 1030], 0.045);
     case "end":
       schedule(c, "check", at);
-      return tones(c, at + 0.08, [624, 377]);
+      return tones(c, at + 0.08, [470, 285]);
     case "result":
-      return tones(c, at, [624, 377]);
+      return tones(c, at, [470, 285]);
     case "start":
-      return tones(c, at, [377, 624]);
+      return tones(c, at, [285, 470]);
     case "illegal":
       return buzz(c, at);
   }
