@@ -3818,6 +3818,123 @@ button.count:hover {
   color: var(--label);
 }
 
+.play-card {
+  scroll-margin: 64px 0 76px; /* clear of the bars at the top and bottom of a phone */
+}
+
+.play-select {
+  height: 46px;
+  color: var(--label);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.play-line {
+  margin: 8px 0 0;
+}
+
+.play-from {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* After the taken pieces and before the pencil, so it is in the same place for both players. */
+.play-clock {
+  order: 1;
+  margin-left: auto;
+  flex-shrink: 0;
+  min-width: 64px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-3);
+  text-align: center;
+  font-size: 16px;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.play-clock-low {
+  background: var(--c-blunder);
+  color: #fff;
+}
+
+.player:has(.play-clock) .draw-tools {
+  order: 2;
+  margin-left: 0;
+}
+
+.coach-switch {
+  gap: 16px;
+  margin-top: 0;
+  cursor: pointer;
+}
+
+.coach-switch input {
+  flex-shrink: 0;
+}
+
+.coach-about {
+  display: block;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.record-title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+}
+
+.record-advice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.record-advice p {
+  margin: 0;
+  flex: 1 1 220px;
+}
+
+.record-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.record-table th,
+.record-table td {
+  padding: 8px 6px;
+  text-align: right;
+  font-weight: 600;
+}
+
+.record-table th:first-child {
+  text-align: left;
+}
+
+.record-table thead th {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--label-2);
+}
+
+.record-table tbody tr {
+  border-top: 1px solid var(--separator);
+}
+
+.record-from {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.record-all {
+  margin-top: 8px;
+}
+
 .play-status {
   display: flex;
   flex-direction: column;

@@ -1,7 +1,9 @@
 import { Chess } from "chess.js";
 import { describe, expect, it } from "vitest";
 import {
+  again,
   botName,
+  canMate,
   canReview,
   canTakeBack,
   pgnOf,
@@ -11,6 +13,7 @@ import {
   readPlaySettings,
   resultOf,
   startGame,
+  spend,
   takeBack,
   yourTurn,
   type BotGame,
@@ -19,7 +22,14 @@ import { parsePgn } from "./pgn";
 import { decodeShare, encodeShare } from "./share";
 import type { Color } from "./types";
 
-const game = (you: Color, moves: string, resigned = false): BotGame => ({ elo: 1200, you, sans: moves.split(" ").filter(Boolean), resigned });
+const game = (you: Color, moves: string, resigned = false): BotGame => ({
+  id: 1,
+  elo: 1200,
+  you,
+  sans: moves.split(" ").filter(Boolean),
+  resigned,
+  coach: false,
+});
 
 const FOOLS_MATE = "f3 e5 g4 Qh4#";
 const STALEMATE = "e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6";
@@ -27,7 +37,7 @@ const SHUFFLE = "Nf3 Nf6 Ng1 Ng8";
 
 describe("playing moves", () => {
   it("adds a legal move and refuses the rest", () => {
-    const g = startGame(1200, "w");
+    const g = startGame({ elo: 1200, you: "w" }, 1);
     expect(playMove(g, "e2e4")?.sans).toEqual(["e4"]);
     expect(playMove(g, "e2e5")).toBeNull();
     expect(playMove(g, "nonsense")).toBeNull();
@@ -122,7 +132,7 @@ function fiftyMoves(): BotGame {
     c.move(options[0].m.san);
     seen.set(key(), (seen.get(key()) ?? 0) + 1);
   }
-  return { elo: 1200, you: "w", sans: c.history(), resigned: false };
+  return { ...game("w", ""), sans: c.history() };
 }
 
 /** Both sides take whatever they can, in an order that is the same every time, until only little is left. */
@@ -137,14 +147,84 @@ function bareKings(): BotGame {
       const from = takes.length ? takes : all;
       c.move(from[Math.floor(random() * from.length)].san);
     }
-    if (c.isInsufficientMaterial()) return { elo: 1200, you: "w", sans: c.history(), resigned: false };
+    if (c.isInsufficientMaterial()) return { ...game("w", ""), sans: c.history() };
   }
 }
+
+describe("a game from an opening line", () => {
+  const line = { id: "ruy", name: "Main line", opening: "Ruy Lopez", plan: "Castle.", side: "w" as const, sans: "e4 e5 Nf3 Nc6 Bb5".split(" "), notes: {} };
+
+  it("starts after the line's moves, on the line's side", () => {
+    const g = startGame({ elo: 800, you: "b", line }, 1);
+    expect(g).toMatchObject({ you: "w", sans: line.sans, from: { line: "ruy", name: "Ruy Lopez: Main line", plan: "Castle.", count: 5 } });
+    expect(yourTurn(g)).toBe(false);
+  });
+
+  it("can't be taken back into the line", () => {
+    let g = startGame({ elo: 800, you: "w", line }, 1);
+    expect(canTakeBack(g)).toBe(false);
+    g = playMove(g, "a7a6")!;
+    expect(canTakeBack(g)).toBe(false);
+    g = playMove(g, "b5a4")!;
+    expect(takeBack(g).sans).toEqual([...line.sans, "a6"]);
+  });
+
+  it("can start from your own line, which has no opening's name", () => {
+    const own = { ...line, opening: "Your lines", name: "My trap", own: true };
+    expect(startGame({ elo: 800, you: "w", line: own }, 1).from?.name).toBe("My trap");
+  });
+});
+
+describe("a game with a clock", () => {
+  const start = () => startGame({ elo: 800, you: "w", time: { base: 300_000, inc: 2000 } }, 1);
+
+  it("takes the time from whoever moved, and adds the extra seconds", () => {
+    const one = playMove(start(), "e2e4", 5000)!;
+    expect(one.clock).toEqual({ inc: 2000, base: 300_000, w: 297_000, b: 300_000 });
+    expect(playMove(one, "e7e5", 1000)!.clock).toMatchObject({ w: 297_000, b: 301_000 });
+  });
+
+  it("is lost by whoever runs out of time, without the move", () => {
+    const mine = playMove(start(), "e2e4", 300_000)!;
+    expect(mine.sans).toEqual([]);
+    expect(resultOf(mine)).toMatchObject({ outcome: "lost", text: expect.stringContaining("Your time ran out") });
+    const bots = playMove(playMove(start(), "e2e4", 0)!, "e7e5", 400_000)!;
+    expect(resultOf(bots)).toMatchObject({ outcome: "won", score: "1-0" });
+  });
+
+  it("is a draw when the other side can't checkmate", () => {
+    const board = (pieces: string) => `${pieces} w - - 0 1`;
+    expect(canMate(board("k7/8/8/8/8/8/8/K6Q"), "w")).toBe(true);
+    expect(canMate(board("k7/8/8/8/8/8/8/K6Q"), "b")).toBe(false);
+    expect(canMate(board("k6n/8/8/8/8/8/P7/K7"), "b")).toBe(false);
+    expect(canMate(board("k6n/8/8/8/8/8/P7/K7"), "w")).toBe(true);
+    expect(canMate(board("k5bn/8/8/8/8/8/P7/K7"), "b")).toBe(true);
+  });
+
+  it("starts again with full clocks", () => {
+    const line = { id: "x", name: "X", opening: "O", plan: "", side: "b" as const, sans: ["e4", "e5"], notes: {} };
+    const g = startGame({ elo: 800, you: "w", coach: true, line, time: { base: 1000, inc: 0 } }, 1);
+    const played = { ...playMove(playMove(g, "g1f3", 300)!, "b8c6", 200)!, resigned: true };
+    expect(again(played, "w", 2)).toEqual({ ...g, id: 2 });
+    expect(again(game("w", "e4 e5", true), "b", 2)).toEqual({ ...game("b", ""), id: 2 });
+  });
+
+  it("counts time spent without a move", () => {
+    expect(spend(start(), 1000).clock?.w).toBe(299_000);
+    expect(spend(start(), 1e9).clock?.w).toBe(0);
+    const g = game("w", "");
+    expect(spend(g, 1000)).toBe(g);
+  });
+});
 
 describe("the saved game", () => {
   it("comes back as it was", () => {
     const g = game("b", "e4 e5 Nf3");
     expect(readGame(JSON.stringify(g))).toEqual(g);
+    const full: BotGame = { ...g, coach: true, from: { line: "x", name: "X", plan: "", count: 2 }, clock: { base: 60_000, inc: 0, w: 5, b: 7 } };
+    expect(readGame(JSON.stringify(full))).toEqual(full);
+    // Saved before there was a coach.
+    expect(readGame(JSON.stringify({ elo: 800, you: "w", sans: ["e4"], resigned: false }))).toEqual({ id: 0, elo: 800, you: "w", sans: ["e4"], resigned: false, coach: false });
     expect(readGame(JSON.stringify({ ...g, resigned: true }))?.resigned).toBe(true);
   });
 
@@ -164,6 +244,8 @@ describe("the saved game", () => {
       JSON.stringify({ ...g, sans: "e4" }),
       JSON.stringify({ ...g, sans: ["e4", 5] }),
       JSON.stringify({ ...g, sans: ["e4", "e4"] }),
+      JSON.stringify({ ...g, clock: { base: 1, inc: 0, w: "x", b: 1 } }),
+      JSON.stringify({ ...g, from: { line: "x", name: "X", plan: "", count: 3 } }),
     ];
     for (const raw of damaged) expect(readGame(raw)).toBeNull();
   });
@@ -171,15 +253,17 @@ describe("the saved game", () => {
 
 describe("settings", () => {
   it("come back as they were", () => {
-    expect(readPlaySettings(JSON.stringify({ elo: 1800, side: "random" }))).toEqual({ elo: 1800, side: "random" });
+    const mine = { elo: 1800, side: "random", coach: false, time: "10", line: "ruy" };
+    expect(readPlaySettings(JSON.stringify(mine))).toEqual(mine);
   });
 
   it("fall back to the usual ones, each by itself", () => {
     const usual = readPlaySettings(null);
-    expect(usual).toEqual({ elo: 1200, side: "w" });
+    expect(usual).toEqual({ elo: 1200, side: "w", coach: true, time: "none", line: null });
     expect(readPlaySettings("{")).toEqual(usual);
-    expect(readPlaySettings(JSON.stringify({ elo: 5000, side: "b" }))).toEqual({ elo: 1200, side: "b" });
-    expect(readPlaySettings(JSON.stringify({ elo: 600, side: "green" }))).toEqual({ elo: 600, side: "w" });
+    expect(readPlaySettings(JSON.stringify({ elo: 5000, side: "b" }))).toEqual({ ...usual, side: "b" });
+    expect(readPlaySettings(JSON.stringify({ elo: 600, side: "green" }))).toEqual({ ...usual, elo: 600 });
+    expect(readPlaySettings(JSON.stringify({ coach: 1, time: "x", line: 5 }))).toEqual(usual);
   });
 
   it("random picks either side", () => {

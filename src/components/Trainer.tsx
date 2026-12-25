@@ -9,6 +9,7 @@ import {
   fenAt,
   matches,
   movesText,
+  OWN_KEY,
   PROGRESS_KEY,
   readOwnLines,
   readProgress,
@@ -25,7 +26,6 @@ import { DrillView } from "./DrillView";
 import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
 
-const OWN_KEY = "afterplay:trainer-lines";
 const TRAIN_PATH = "/train";
 const REVIEW = "#review"; // stays in the address for the whole review, so a reload goes on with what is left
 

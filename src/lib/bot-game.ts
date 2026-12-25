@@ -1,9 +1,10 @@
 import { Chess } from "chess.js";
+import { TIMES, type TimeId } from "./bot-clock";
 import { ELO_STEP, MAX_ELO, MIN_ELO } from "./bots";
 import { YOU } from "./me";
 import { other } from "./score";
 import { MAX_PLIES } from "./share-codec";
-import { lineMoves } from "./trainer";
+import { lineMoves, type TrainLine } from "./trainer";
 import type { Color } from "./types";
 
 /*
@@ -12,10 +13,29 @@ import type { Color } from "./types";
  */
 
 export interface BotGame {
+  id: number; // when it started, which tells it apart in your record
   elo: number;
   you: Color;
   sans: string[];
   resigned: boolean; // by you: the bot never resigns
+  coach: boolean; // stops you before a big mistake
+  from?: Opening; // the line it started from, whose moves are the first of sans
+  clock?: BotClock; // without one, nobody can run out of time
+}
+
+export interface Opening {
+  line: string; // its id in the opening trainer
+  name: string;
+  plan: string; // what to do from here; empty for your own lines
+  count: number; // how many moves were played for you
+}
+
+/** In milliseconds. w and b: what each side has left; nothing left is a lost game. */
+export interface BotClock {
+  base: number;
+  inc: number; // added after each move
+  w: number;
+  b: number;
 }
 
 /** Where the browser keeps the game, so a reload doesn't lose it, and your last choices. */
@@ -24,26 +44,59 @@ export const PLAY_SETTINGS_KEY = "afterplay:play-settings";
 
 export const botName = (elo: number) => `Bot (${elo})`;
 
-export const startGame = (elo: number, you: Color): BotGame => ({ elo, you, sans: [], resigned: false });
+export interface Start {
+  elo: number;
+  you: Color; // a line decides this itself
+  coach?: boolean;
+  line?: TrainLine;
+  time?: { base: number; inc: number };
+}
+
+export function startGame({ elo, you, coach = false, line, time }: Start, id: number): BotGame {
+  const g: BotGame = { id, elo, you: line?.side ?? you, sans: line ? [...line.sans] : [], resigned: false, coach };
+  if (line) g.from = { line: line.id, name: line.own ? line.name : `${line.opening}: ${line.name}`, plan: line.plan, count: line.sans.length };
+  if (time?.base) g.clock = { base: time.base, inc: time.inc, w: time.base, b: time.base };
+  return g;
+}
+
+/** The same game again: rating, coach, clock and opening. */
+export function again(g: BotGame, you: Color, id: number): BotGame {
+  const next: BotGame = { ...g, id, you: g.from ? g.you : you, sans: g.sans.slice(0, g.from?.count ?? 0), resigned: false };
+  if (g.clock) next.clock = { ...g.clock, w: g.clock.base, b: g.clock.base };
+  return next;
+}
 
 /** Whether the side to move is yours. The game may be over: see resultOf. */
 export const yourTurn = (g: BotGame) => (g.sans.length % 2 === 0) === (g.you === "w");
 
-/** The game after a move (UCI), or null when that move isn't legal. */
-export function playMove(g: BotGame, uci: string): BotGame | null {
+const mover = (g: BotGame): Color => (g.sans.length % 2 === 0 ? "w" : "b");
+
+/** The game with this much less time for the side to move. */
+export function spend(g: BotGame, ms: number): BotGame {
+  if (!g.clock) return g;
+  const side = mover(g);
+  return { ...g, clock: { ...g.clock, [side]: Math.max(0, Math.round(g.clock[side] - ms)) } };
+}
+
+/** The game after a move (UCI) that took this long, or null when that move isn't legal. Out of time, the move doesn't count. */
+export function playMove(g: BotGame, uci: string, ms = 0): BotGame | null {
   const c = new Chess(lineMoves(g.sans).at(-1)?.fen);
   try {
     const { san } = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
-    return { ...g, sans: [...g.sans, san] };
+    const side = mover(g);
+    const spent = spend(g, ms);
+    if (!spent.clock) return { ...g, sans: [...g.sans, san] };
+    if (spent.clock[side] === 0) return spent;
+    return { ...spent, sans: [...g.sans, san], clock: { ...spent.clock, [side]: spent.clock[side] + spent.clock.inc } };
   } catch {
     return null;
   }
 }
 
-/** Black's first turn comes after a move by the bot, which stays. */
-export const canTakeBack = (g: BotGame) => g.sans.length > (g.you === "w" ? 0 : 1);
+/** Back to your turn before; not into the opening line, and Black's first turn comes after a move by the bot. */
+export const canTakeBack = (g: BotGame) => g.sans.length - (yourTurn(g) ? 2 : 1) >= (g.from?.count ?? 0);
 
-/** Without your last move and the bot's reply, if it had replied: your turn again. */
+/** Without your last move and the bot's reply, if it had replied: your turn again. The time stays spent. */
 export function takeBack(g: BotGame): BotGame {
   return canTakeBack(g) ? { ...g, sans: g.sans.slice(0, yourTurn(g) ? -2 : -1) } : g;
 }
@@ -52,6 +105,12 @@ export interface BotResult {
   outcome: "won" | "lost" | "drew"; // for you
   score: "1-0" | "0-1" | "1/2-1/2";
   text: string;
+}
+
+/** Whether a side has enough left to checkmate with: more than a king with one knight or bishop. */
+export function canMate(fen: string, side: Color): boolean {
+  const pieces = fen.split(" ")[0].replace(side === "w" ? /[^QRBNP]/g : /[^qrbnp]/g, "").toLowerCase();
+  return pieces.length > 1 || /[qrp]/.test(pieces);
 }
 
 /** How the game ended, or null while it goes on. It needs all the moves: a position that comes up three times is a draw. */
@@ -81,27 +140,58 @@ export function resultOf(g: BotGame): BotResult | null {
         : c.isDrawByFiftyMoves()
           ? "Fifty moves went by without a capture or a pawn move."
           : null;
-  return why ? { outcome: "drew", score: "1/2-1/2", text: why } : null;
+  if (why) return { outcome: "drew", score: "1/2-1/2", text: why };
+
+  const late = g.clock && (g.clock.w <= 0 ? "w" : g.clock.b <= 0 ? "b" : null);
+  if (!late) return null;
+  const text = late === g.you ? "Your time ran out." : "The bot's time ran out.";
+  if (canMate(c.fen(), other(late))) return wonBy(other(late), text);
+  return { outcome: "drew", score: "1/2-1/2", text: `${text} But ${late === g.you ? "the bot doesn't" : "you don't"} have enough pieces left for a checkmate, so it's a draw.` };
 }
 
 const isElo = (v: unknown): v is number => Number.isInteger(v) && Number(v) >= MIN_ELO && Number(v) <= MAX_ELO && Number(v) % ELO_STEP === 0;
 
+const fields = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+
 function parse(raw: string | null): Record<string, unknown> {
   try {
-    const v: unknown = JSON.parse(raw ?? "null");
-    return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+    return fields(JSON.parse(raw ?? "null"));
   } catch {
     return {};
   }
 }
 
+/** Whether this has the shape of a game. The moves aren't played out: see readGame. */
+export function isBotGame(v: unknown): v is BotGame {
+  const { elo, you, sans, from, clock } = fields(v);
+  if (!isElo(elo) || (you !== "w" && you !== "b") || !Array.isArray(sans) || !sans.every((s) => typeof s === "string")) return false;
+  if (from !== undefined) {
+    const { line, name, plan, count } = fields(from);
+    if (![line, name, plan].every((s) => typeof s === "string") || !Number.isInteger(count) || Number(count) < 0 || Number(count) > sans.length) return false;
+  }
+  if (clock !== undefined) {
+    const { base, inc, w, b } = fields(clock);
+    if (![base, inc, w, b].every((n) => Number.isFinite(n) && Number(n) >= 0)) return false;
+  }
+  return true;
+}
+
 /** The saved game, or null when there is none or it is damaged. */
 export function readGame(raw: string | null): BotGame | null {
-  const { elo, you, sans, resigned } = parse(raw);
-  if (!isElo(elo) || (you !== "w" && you !== "b") || !Array.isArray(sans) || !sans.every((s) => typeof s === "string")) return null;
-  const moves = lineMoves(sans); // stops at a move that can't be played
-  if (moves.length !== sans.length) return null;
-  return { elo, you, sans: moves.map((m) => m.san), resigned: resigned === true };
+  const g = parse(raw);
+  if (!isBotGame(g)) return null;
+  const moves = lineMoves(g.sans); // stops at a move that can't be played
+  if (moves.length !== g.sans.length) return null;
+  return {
+    id: Number.isFinite(g.id) ? g.id : 0,
+    elo: g.elo,
+    you: g.you,
+    sans: moves.map((m) => m.san),
+    resigned: g.resigned === true,
+    coach: g.coach === true,
+    ...(g.from && { from: g.from }),
+    ...(g.clock && { clock: g.clock }),
+  };
 }
 
 export type Side = Color | "random";
@@ -109,15 +199,21 @@ export type Side = Color | "random";
 export interface PlaySettings {
   elo: number;
   side: Side;
+  coach: boolean;
+  time: TimeId;
+  line: string | null; // the opening line to start from, by its id
 }
 
-export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, side: "w" };
+export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, side: "w", coach: true, time: "none", line: null };
 
 export function readPlaySettings(raw: string | null): PlaySettings {
-  const { elo, side } = parse(raw);
+  const { elo, side, coach, time, line } = parse(raw);
   return {
     elo: isElo(elo) ? elo : PLAY_DEFAULTS.elo,
     side: side === "w" || side === "b" || side === "random" ? side : PLAY_DEFAULTS.side,
+    coach: typeof coach === "boolean" ? coach : PLAY_DEFAULTS.coach,
+    time: TIMES.find((t) => t.id === time)?.id ?? PLAY_DEFAULTS.time,
+    line: typeof line === "string" ? line : null,
   };
 }
 

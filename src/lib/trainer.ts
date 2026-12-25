@@ -181,6 +181,7 @@ export function statusText(e: Entry | undefined, now: number): string {
 
 /** Where the browser keeps your progress. */
 export const PROGRESS_KEY = "afterplay:trainer-progress";
+export const OWN_KEY = "afterplay:trainer-lines";
 
 /** 20 moves each: past any opening, and short enough to remember. */
 const MAX_OWN_PLIES = 40;

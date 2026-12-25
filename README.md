@@ -169,9 +169,20 @@ time. The other endings were checked by playing them out many times and comparin
 
 ## Practice game
 
-`/play` is a game against a bot, without a clock. You choose its rating (400 to 2400) and your color. You can ask for a
+`/play` is a game against a bot. You choose its rating (400 to 2400) and your color. You can ask for a
 hint, take moves back and resign, and open the full review when the game is over. The game is saved in the browser after
 every move, so you can leave and go on later.
+
+- **Coach** (`src/lib/coach.ts`): before the bot answers, the engine compares the position before and after your move. When
+  the review would call the move a blunder, the game stops and says why, in the review's words, and you can take the move
+  back. If you only missed a chance, it says so without showing where. It can be switched off, also during a game.
+- **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
+  line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.
+- **Clock** (`src/lib/bot-clock.ts`): none, 5 min, 10 min or 15 | 10. The bot answers at once, so it is given a thinking time
+  like a person's: short in the opening, for a recapture or an only move, longer when there is a lot going on, and less as
+  its time runs out. Your clock stands still while the coach looks or speaks, and while the page isn't in front.
+- **Your record** (`src/lib/bot-record.ts`): the last 200 finished games are kept in the browser, counted by rating, and each
+  can be reviewed. After five games at a rating, four wins say to try 100 more, and four losses 100 less.
 
 The bots are in `src/lib/bots.ts`, the rules of the game in `src/lib/bot-game.ts`. From 1500 up, Stockfish plays with its
 own strength limit. Below that the limit doesn't go low enough, so the engine takes a short look at every move and one is

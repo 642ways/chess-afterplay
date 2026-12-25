@@ -161,6 +161,9 @@ export function PlayOn({ line, extra = [] }: { line: TrainLine; extra?: string[]
   const middlegame = planAfterLine(line, PLANS);
   return (
     <>
+      <a href={`/play#line=${line.id}`} className="btn btn-plain btn-small">
+        Play it against a bot
+      </a>
       {middlegame && (
         <a href={`/middlegame#p=${middlegame.id}`} className="btn btn-plain btn-small">
           Practice a middlegame from this line

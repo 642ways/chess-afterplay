@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { LINES } from "@/data/training-lines";
+import { TIMES } from "@/lib/bot-clock";
 import {
+  again,
   GAME_KEY,
   pickColor,
   PLAY_DEFAULTS,
@@ -14,12 +17,15 @@ import {
   type PlaySettings,
   type Side,
 } from "@/lib/bot-game";
+import { addGame, readRecord, RECORD_KEY, type PastGame } from "@/lib/bot-record";
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
 import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
-import { readStored, writeStored } from "@/lib/stored";
-import type { Color } from "@/lib/types";
+import { latest, readStored, writeStored } from "@/lib/stored";
+import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
 import { getSettings } from "@/lib/use-settings";
+import { BotRecord } from "./BotRecord";
+import { CoachSwitch } from "./CoachSwitch";
 import { IconButton } from "./IconButton";
 import { PlayView } from "./PlayView";
 import { PracticeTabs } from "./PracticeTabs";
@@ -34,33 +40,46 @@ const SIDES: { id: Side; label: string }[] = [
   { id: "random", label: "Random" },
 ];
 
-const store = (key: string, value: BotGame | PlaySettings) => writeStored(key, JSON.stringify(value));
+const store = (key: string, value: BotGame | PlaySettings | PastGame[]) => writeStored(key, JSON.stringify(value));
 
 /**
  * A practice game against a bot. The address says what's open, so Back works:
  *   /play        choosing the bot
  *   /play#game   the game, which is kept until you start another one
+ *   /play#line=<id>  comes from the opening trainer: choosing the bot, with that line chosen
  */
 export function PlayTrainer() {
   const [game, setGame] = useState<BotGame | null>(null);
   const [settings, setSettings] = useState<PlaySettings>(PLAY_DEFAULTS);
   const [open, setOpen] = useState(false);
   const [run, setRun] = useState(0); // a new game starts with a clean screen and a new engine
+  const [games, setGames] = useState<PastGame[]>([]); // the finished ones
+  const [lines, setLines] = useState<Lines>({ all: LINES, known: [] });
 
   const known = useRef<string | null>(null); // the saved game as this tab last saw it
+  const playing = useRef(0); // the same number as run, for a screen that saves its clock while it goes away
 
   useEffect(() => {
     const load = () => {
       known.current = readStored(GAME_KEY);
       const saved = readGame(known.current);
       setGame(saved);
-      setSettings(readPlaySettings(readStored(PLAY_SETTINGS_KEY)));
-      if (location.hash === GAME_HASH && !saved) history.replaceState(null, "", PATH);
+      setGames(readRecord(readStored(RECORD_KEY)));
+      const all = [...LINES, ...readOwnLines(readStored(OWN_KEY))];
+      const progress = readProgress(readStored(PROGRESS_KEY));
+      setLines({ all, known: all.filter((l) => l.own || Object.hasOwn(progress, l.id)) });
+
+      const choice = readPlaySettings(readStored(PLAY_SETTINGS_KEY));
+      const asked = /^#line=(.+)$/.exec(location.hash)?.[1];
+      const line = all.find((l) => l.id === (asked ?? choice.line))?.id ?? null; // a line of your own can be gone
+      setSettings({ ...choice, line });
+      if (asked || (location.hash === GAME_HASH && !saved)) history.replaceState(null, "", PATH);
       setOpen(location.hash === GAME_HASH);
     };
     load();
     // The game itself is still here on Back and Forward, also when storage is blocked.
     const route = () => {
+      if (location.hash.startsWith("#line=")) return load();
       window.scrollTo(0, 0);
       setOpen(location.hash === GAME_HASH);
     };
@@ -72,7 +91,8 @@ export function PlayTrainer() {
       if (!saved) return;
       known.current = raw;
       setGame(saved);
-      setRun((r) => r + 1);
+      setGames(readRecord(readStored(RECORD_KEY)));
+      setRun(++playing.current);
     };
     window.addEventListener("popstate", route);
     window.addEventListener("focus", back);
@@ -95,12 +115,22 @@ export function PlayTrainer() {
     setGame(g);
     store(GAME_KEY, g);
     known.current = readStored(GAME_KEY);
+    if (!resultOf(g)) return;
+    const now = Date.now();
+    setGames((list) => {
+      const before = latest(RECORD_KEY, readRecord, list);
+      const after = addGame(before, g, now);
+      if (after !== before) store(RECORD_KEY, after);
+      return after;
+    });
   }, []);
+  // A clock that is saved while its screen goes away mustn't bring an older game back.
+  const onClock = useCallback((g: BotGame) => run === playing.current && onGame(g), [run, onGame]);
 
-  const begin = (elo: number, you: Color) => {
-    onGame(startGame(elo, you));
+  const begin = (g: BotGame) => {
+    setRun(++playing.current);
+    onGame(g);
     if (getSettings().sound) playSound("start");
-    setRun((r) => r + 1);
   };
 
   const choose = (s: PlaySettings) => {
@@ -118,8 +148,9 @@ export function PlayTrainer() {
             key={run}
             game={game}
             onGame={onGame}
+            onClock={onClock}
             onAgain={() => {
-              begin(game.elo, settings.side === "random" ? pickColor("random") : game.you);
+              begin(again(game, settings.side === "random" ? pickColor("random") : game.you, Date.now()));
               window.scrollTo(0, 0);
             }}
             onSetup={() => show("setup")}
@@ -128,10 +159,15 @@ export function PlayTrainer() {
           <Setup
             settings={settings}
             onChoose={choose}
+            lines={lines}
+            games={games}
             unfinished={game && !resultOf(game) ? game : null}
             onContinue={() => show("game")}
             onStart={() => {
-              begin(settings.elo, pickColor(settings.side));
+              const { elo, coach } = settings;
+              const line = lines.all.find((l) => l.id === settings.line);
+              const time = TIMES.find((t) => t.id === settings.time);
+              begin(startGame({ elo, you: pickColor(settings.side), coach, line, time }, Date.now()));
               show("game");
             }}
           />
@@ -141,29 +177,40 @@ export function PlayTrainer() {
   );
 }
 
+interface Lines {
+  all: TrainLine[];
+  known: TrainLine[]; // the ones you have practiced, and your own
+}
+
 function Setup({
   settings,
   onChoose,
+  lines,
+  games,
   unfinished,
   onContinue,
   onStart,
 }: {
   settings: PlaySettings;
   onChoose: (s: PlaySettings) => void;
+  lines: Lines;
+  games: PastGame[];
   unfinished: BotGame | null;
   onContinue: () => void;
   onStart: () => void;
 }) {
   const { elo, side } = settings;
   const bot = describeBot(elo);
-  const ids = { elo: useId(), side: useId() };
+  const ids = { elo: useId(), side: useId(), line: useId(), time: useId(), coach: useId() };
+  const line = lines.all.find((l) => l.id === settings.line);
+  const playing = line?.side ?? side;
   const setElo = (v: number) => onChoose({ ...settings, elo: Math.max(MIN_ELO, Math.min(MAX_ELO, v)) });
 
   return (
     <div className="import trainer-list">
       <PracticeTabs current="/play" />
       <h1 className="import-title">Play a bot</h1>
-      <p className="import-sub">Choose how strong it is, play a game without a clock, and review your moves afterwards.</p>
+      <p className="import-sub">Choose how strong it is, play with or without a clock, and review your moves afterwards.</p>
 
       {unfinished && (
         <div className="card trainer-due">
@@ -208,17 +255,26 @@ function Setup({
         </div>
 
         <div>
+          <label className="field-label" htmlFor={ids.line}>
+            Start from
+          </label>
+          <LineSelect id={ids.line} lines={lines} value={line?.id ?? ""} onChoose={(id) => onChoose({ ...settings, line: id })} />
+          {line && <p className="fineprint play-line">{movesText(line.sans)}</p>}
+        </div>
+
+        <div>
           <p className="field-label" id={ids.side}>
-            Play as
+            {line ? `Play as (this line is for ${colorName(line.side)})` : "Play as"}
           </p>
           <div className="segmented" role="group" aria-labelledby={ids.side}>
             {SIDES.map((s) => (
               <button
                 key={s.id}
                 type="button"
-                aria-pressed={side === s.id}
+                aria-pressed={playing === s.id}
+                disabled={!!line && playing !== s.id}
                 className="segmented-item"
-                onClick={() => onChoose({ ...settings, side: s.id })}
+                onClick={() => !line && onChoose({ ...settings, side: s.id })}
               >
                 {s.label}
               </button>
@@ -226,12 +282,76 @@ function Setup({
           </div>
         </div>
 
+        <div>
+          <p className="field-label" id={ids.time}>
+            Clock
+          </p>
+          <div className="segmented" role="group" aria-labelledby={ids.time} aria-describedby={`${ids.time}d`}>
+            {TIMES.map((t) => (
+              <button key={t.id} type="button" aria-pressed={settings.time === t.id} className="segmented-item" onClick={() => onChoose({ ...settings, time: t.id })}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {settings.time !== "none" && (
+            <p className="fineprint play-line" id={`${ids.time}d`}>
+              {settings.time === "15+10" && "15 minutes each, and 10 more seconds after every move. "}
+              The bot takes its time like a person does. Your clock waits when you leave the page.
+            </p>
+          )}
+        </div>
+
+        <CoachSwitch id={ids.coach} on={settings.coach} onChange={(coach) => onChoose({ ...settings, coach })} />
+
         <button type="button" className={`btn btn-block ${unfinished ? "btn-plain" : "btn-primary"}`} onClick={onStart}>
           Start the game
         </button>
       </div>
 
+      <BotRecord
+        games={games}
+        elo={elo}
+        onElo={(to) => {
+          setElo(to);
+          window.scrollTo(0, 0); // to the rating, which is at the top
+        }}
+      />
+
       <p className="fineprint">The ratings are estimates, not chess.com or Lichess ratings. If a bot is too easy or too hard, choose another one.</p>
     </div>
+  );
+}
+
+/** The normal start, or a line of the opening trainer: the ones you have practiced first. */
+function LineSelect({ id, lines, value, onChoose }: { id: string; lines: Lines; value: string; onChoose: (id: string | null) => void }) {
+  const groups = new Map<string, TrainLine[]>();
+  for (const l of lines.all) {
+    if (l.own) continue;
+    const name = `${l.opening} (you play ${colorName(l.side)})`;
+    groups.set(name, [...(groups.get(name) ?? []), l]);
+  }
+  return (
+    <select id={id} className="input play-select" value={value} onChange={(e) => onChoose(e.target.value || null)}>
+      <option value="">The starting position</option>
+      {lines.known.length > 0 && (
+        <optgroup label="Lines you know">
+          {lines.known.map((l) => (
+            // A second option for the same line; the browser shows the first one as chosen.
+            <option key={l.id} value={l.id}>
+              {l.own ? l.name : `${l.opening}: ${l.name}`}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {[...groups].map(([name, all]) => (
+        <optgroup key={name} label={name}>
+          {all.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
   );
 }

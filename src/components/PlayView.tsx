@@ -1,54 +1,60 @@
 "use client";
 
 import { Chess } from "chess.js";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { DEPTHS, type DepthPreset } from "@/lib/analyze";
-import { botName, canReview, canTakeBack, pgnOf, playMove, resultOf, takeBack, yourTurn, type BotGame } from "@/lib/bot-game";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
+import { evaluate } from "@/lib/analyze";
+import { clockText, LOW_MS, thinkTime } from "@/lib/bot-clock";
+import { botName, canReview, canTakeBack, playMove, resultOf, spend, takeBack, yourTurn, type BotGame } from "@/lib/bot-game";
 import { botMove } from "@/lib/bots";
+import { COACH, warnAbout, type Warning } from "@/lib/coach";
 import { Engine } from "@/lib/engine";
 import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { YOU } from "@/lib/me";
-import { parsePgn, uciToSan } from "@/lib/pgn";
+import { openReview } from "@/lib/open-review";
+import { uciToSan } from "@/lib/pgn";
 import { START_FEN } from "@/lib/position";
-import { colorName } from "@/lib/score";
-import { encodeShare } from "@/lib/share";
+import { colorName, other } from "@/lib/score";
 import { playSound } from "@/lib/sound";
-import { readStored } from "@/lib/stored";
+import type { PositionEval } from "@/lib/types";
+import { useClock } from "@/lib/use-clock";
 import { getSettings } from "@/lib/use-settings";
 import { lineMoves } from "@/lib/trainer";
 import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
+import { CoachSwitch } from "./CoachSwitch";
 import { IconButton } from "./IconButton";
 import { TakenPieces } from "./TakenPieces";
 
 /** For a hint, deep enough to find quiet moves. */
 const BEST: LiveOptions = { multiPv: 1, depth: 22, maxMs: 3000 };
-/** The least time the bot takes, long enough to see your own move land. */
+/** Without a clock, the least time the bot takes: long enough to see your own move land. */
 const REPLY_MS = 500;
 
 const TITLES = { won: "You won", lost: "The bot won", drew: "It's a draw" };
 const TONES = { won: "var(--c-best)", lost: "var(--c-mistake)", drew: "var(--c-book)" };
 
-/** Opens the full review on the home page, through its share address, at the depth last chosen there. */
-async function openReview(game: BotGame) {
-  const depth = readStored("afterplay:depth");
-  const preset = depth && Object.hasOwn(DEPTHS, depth) ? (depth as DepthPreset) : "standard";
-  // A full load on purpose, like the links in the menu: the home page reads the address when it loads.
-  // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see above
-  location.assign(`/#${await encodeShare(parsePgn(pgnOf(game)), preset)}`);
+/** Your move while the coach looks at it, and then its warning. The game goes on without it until you say so. */
+interface Trial {
+  next: BotGame;
+  spent: number; // your time for this move
+  warning: Warning | null; // null while the coach is looking
 }
 
 interface Props {
   game: BotGame;
   onGame: (g: BotGame) => void; // the game after a move, a step back or resigning
+  onClock: (g: BotGame) => void; // the same game with your time taken off, also while this screen goes away
   onAgain: () => void;
   onSetup: () => void;
 }
 
 /** One game against the bot. */
-export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
-  const { elo, you, sans } = game;
+export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
+  const { elo, you } = game;
+  const [trial, setTrial] = useState<Trial | null>(null);
+  const { sans } = trial?.next ?? game; // the board shows the move while the coach looks
+  const coachId = useId();
   const [help, setHelp] = useState<0 | 1 | 2>(0); // for the position on the board: the piece, then the move
   const [look, setLook] = useState<number | null>(null); // looking back at an earlier position; null = the current one
   const [flipped, setFlipped] = useState(you === "b");
@@ -59,8 +65,9 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
   const result = useMemo(() => resultOf(game), [game]);
   const over = !!result;
   const fen = steps.at(-1)?.fen ?? START_FEN;
-  const mine = !over && yourTurn(game);
-  const thinking = !over && !mine;
+  const mine = !over && !trial && yourTurn(game);
+  const thinking = !over && !yourTurn(game);
+  const { gone, used } = useClock(game, mine, thinking && !stuck, onClock);
 
   // The board plays the sound of a mate or a stalemate, unless you were looking back. The other ways to end don't show on it.
   const wasOver = useRef(over);
@@ -96,13 +103,17 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
     const e = engine.current;
     if (!thinking || !e) return;
     let live = true;
-    const pause = new Promise((resolve) => setTimeout(resolve, REPLY_MS));
+    const { clock } = game;
+    const yours = steps.at(-1);
+    const takesBack = !!yours?.san.includes("x") && new Chess(fen).moves({ verbose: true }).some((m) => m.to === yours.to);
+    const ms = clock ? thinkTime({ fen, takesBack, left: clock[other(you)], inc: clock.inc }) : REPLY_MS;
+    const pause = new Promise((resolve) => setTimeout(resolve, ms));
     const answer = queue.current.then(() => (live ? botMove(e, fen, elo) : null));
     queue.current = answer.catch(() => undefined);
     Promise.all([answer, pause]).then(
       ([uci]) => {
         if (!live || !uci) return;
-        const next = playMove(game, uci);
+        const next = playMove(game, uci, ms);
         if (next) onGame(next);
         else setStuck(true);
       },
@@ -114,21 +125,60 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
       live = false;
       e.stop();
     };
-  }, [thinking, game, fen, elo, onGame]);
+  }, [thinking, game, steps, fen, elo, you, onGame]);
+
+  // The coach needs to know how good the position was, so it looks while you think, on the bot's engine.
+  const coaching = mine && game.coach;
+  const before = useRef<{ fen: string; eval: Promise<PositionEval> } | null>(null);
+  const study = (e: Engine, at: string) => {
+    const answer = queue.current.then(() => evaluate(at, e, COACH.depth, COACH.maxMs, COACH.multiPv));
+    queue.current = answer.catch(() => undefined);
+    return answer;
+  };
+  useEffect(() => {
+    const e = engine.current;
+    if (!coaching || !e || before.current?.fen === fen) return;
+    const answer = study(e, fen);
+    answer.catch(() => undefined); // the coach stays silent then: see onMove
+    before.current = { fen, eval: answer };
+  }, [coaching, fen]);
 
   const helping = mine && help > 0;
   const { failed } = useLiveEval(helping ? fen : null, BEST);
   const best = helping ? finishedEval(fen, BEST)?.pv[0] : undefined;
 
+  const asked = useRef(0); // the coach's answer about an older move is ignored
   const change = (g: BotGame) => {
+    asked.current++;
+    setTrial(null);
     setHelp(0);
     setLook(null);
     setResigning(false);
     onGame(g);
   };
   const onMove = (from: string, to: string, promotion = "") => {
-    const next = playMove(game, from + to + promotion);
-    if (next) change(next);
+    const spent = used();
+    const next = playMove(game, from + to + promotion, spent);
+    if (!next) return;
+    const e = engine.current;
+    const was = before.current;
+    // Nothing to say about the move it showed you itself, or one that ends the game.
+    if (!game.coach || !e || was?.fen !== fen || resultOf(next) || (help === 2 && best === from + to + promotion)) return change(next);
+
+    const id = ++asked.current;
+    setTrial({ next, spent, warning: null });
+    setLook(null);
+    Promise.all([was.eval, study(e, lineMoves(next.sans).at(-1)!.fen)]).then(
+      ([a, b]) => {
+        if (id !== asked.current) return;
+        const warning = warnAbout(next.sans, a, b);
+        if (warning) setTrial({ next, spent, warning });
+        else change(next);
+      },
+      () => {
+        if (id === asked.current) change(next); // without the engine there is no coach, but there is a game
+      },
+    );
   };
 
   const count = useRef(sans.length);
@@ -161,7 +211,8 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
   const shownFen = last?.fen ?? START_FEN;
 
   const reply = mine ? steps.at(-1) : undefined; // the bot's last move, while it's your turn
-  const before = steps.at(-2)?.fen ?? START_FEN; // the position it was played in
+  const replyFrom = steps.at(-2)?.fen ?? START_FEN; // the position it was played in
+  const warning = trial?.warning;
   const status = result
     ? TITLES[result.outcome]
     : stuck || failed
@@ -170,38 +221,63 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
         ? "Give up this game?"
         : back
           ? "Looking back"
-          : thinking
-            ? "The bot is thinking…"
-            : !helping
-              ? "Your move"
-              : !best
-                ? "Looking for the best move…"
-                : help === 2
-                  ? `Play ${uciToSan(fen, best)}`
-                  : "Move the highlighted piece";
+          : trial
+            ? (warning?.title ?? "The coach is checking your move…")
+            : thinking
+              ? "The bot is thinking…"
+              : !helping
+                ? "Your move"
+                : !best
+                  ? "Looking for the best move…"
+                  : help === 2
+                    ? `Play ${uciToSan(fen, best)}`
+                    : "Move the highlighted piece";
   const text = result
     ? result.text
     : stuck || failed
       ? "Reload the page to try again."
       : resigning
         ? "The bot wins if you do."
-        : reply
-          ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}`
-          : mine
-            ? "You have White, so you start."
-            : back
-              ? "The bot is thinking about its move."
-              : "";
+        : trial && !back
+          ? (warning?.text ?? "")
+          : mine && game.from?.count === sans.length
+            ? "The opening is on the board. Go on from here."
+            : reply
+              ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}`
+              : mine
+                ? "You have White, so you start."
+                : back && thinking
+                  ? "The bot is thinking about its move."
+                  : "";
+
+  const mover = yourTurn(game) === (you === "w") ? "w" : "b";
+  const timeLeft = (color: "w" | "b") => game.clock![color] - (!over && color === mover ? (trial?.spent ?? gone) : 0);
 
   const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
       <span className="player-name">{color === you ? YOU : botName(elo)}</span>
+      {game.clock && (
+        <span className={`play-clock ${timeLeft(color) < LOW_MS ? "play-clock-low" : ""}`} role="timer" aria-label={`${color === you ? "Your" : "The bot's"} time`}>
+          {clockText(timeLeft(color))}
+        </span>
+      )}
       <TakenPieces path={[START_FEN, ...steps.slice(0, shownAt).map((m) => m.fen)]} color={color} />
-      {color === you ? mine && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>}
+      {!game.clock && (color === you ? mine && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>)}
       {tools && <DrawTools />}
     </div>
   );
+
+  // On a phone the card is below the board, where a warning would go unseen. Afterwards the board comes back.
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!warning) return;
+    const at = window.scrollY;
+    card.current?.scrollIntoView({ block: "nearest" });
+    return () => window.scrollTo(0, at);
+  }, [warning]);
+
+  const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : undefined;
 
   // Each group has its key, so the buttons are new ones: a second Enter can't press the next group's button.
   const reviewable = canReview(game);
@@ -233,6 +309,15 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
     <button key="back" type="button" className="btn btn-plain btn-small" onClick={() => setLook(null)}>
       Back to the current move
     </button>
+  ) : warning ? (
+    <Fragment key="warning">
+      <button type="button" className="btn btn-primary btn-small" onClick={() => change(spend(game, trial!.spent))}>
+        Take it back
+      </button>
+      <button type="button" className="btn btn-plain btn-small" onClick={() => change(trial!.next)}>
+        Play it anyway
+      </button>
+    </Fragment>
   ) : (
     <Fragment key="play">
       <button
@@ -243,10 +328,10 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
       >
         {help === 0 ? "Hint" : "Show the move"}
       </button>
-      <button type="button" className="btn btn-plain btn-small" disabled={!canTakeBack(game)} onClick={() => change(takeBack(game))}>
+      <button type="button" className="btn btn-plain btn-small" disabled={!!trial || !canTakeBack(game)} onClick={() => change(takeBack(mine ? spend(game, used()) : game))}>
         Take back
       </button>
-      <button type="button" className="btn btn-quiet btn-small" onClick={() => setResigning(true)}>
+      <button type="button" className="btn btn-quiet btn-small" disabled={!!trial} onClick={() => setResigning(true)}>
         Resign
       </button>
     </Fragment>
@@ -264,6 +349,7 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}
               arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined}
+              threat={back ? undefined : warning?.reply}
               hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
               label={last ? `Your game, after ${last.san}` : "Your game, starting position"}
               onMove={mine && !back ? onMove : undefined}
@@ -290,21 +376,35 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
               )}
             </div>
             <h1 className="panel-title">Your game against the {elo} bot</h1>
+            {game.from && <p className="muted play-from">{game.from.name}</p>}
           </div>
 
           <div className="panel-scroll">
-            <section className="coach trainer-prompt" style={result ? ({ "--tone": TONES[result.outcome] } as React.CSSProperties) : undefined}>
+            <section ref={card} className="coach trainer-prompt play-card" style={tone ? ({ "--tone": tone } as React.CSSProperties) : undefined}>
               {/* Read out when it changes: this is how a screen reader hears of the bot's move. */}
               <div className="play-status" aria-live="polite">
                 <h2 className="coach-title">{status}</h2>
                 {text && (
                   <p className="coach-text">
-                    <BoardText text={text} fens={[shownFen]} known={reply && { fen: before, sans: [reply.san] }} />
+                    <BoardText text={text} fens={[shownFen]} known={reply && { fen: replyFrom, sans: [reply.san] }} />
                   </p>
                 )}
               </div>
               <div className="retry-actions">{actions}</div>
             </section>
+
+            {!over && game.from?.plan && (
+              <section className="trainer-plan">
+                <h2 className="line-title">Your plan from the opening</h2>
+                <p>
+                  <BoardText text={game.from.plan} fens={[shownFen]} />
+                </p>
+              </section>
+            )}
+
+            {!over && (
+              <CoachSwitch id={coachId} on={game.coach} onChange={(coach) => (trial ? change({ ...trial.next, coach }) : onGame({ ...(mine ? spend(game, used()) : game), coach }))} />
+            )}
 
             {steps.length > 0 && (
               <div className="line">

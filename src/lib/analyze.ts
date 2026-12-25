@@ -112,7 +112,8 @@ export async function analyzeGames(
   await Promise.all(engines.map(run));
 }
 
-async function evaluate(fen: string, engine: GameEngine, depth: number, maxMs: number, multiPv: number): Promise<PositionEval> {
+/** One position: the engine's lines, or the result when the game is over there. */
+export async function evaluate(fen: string, engine: GameEngine, depth: number, maxMs: number, multiPv: number): Promise<PositionEval> {
   const over = terminalScore(fen);
   if (over) return { fen, lines: [], score: over };
   const lines = await engine.analyze(fen, { depth, multiPv, maxMs });
