@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { slides } from "@/lib/board-moves";
 import { isMark, type Shape } from "@/lib/board-notes";
 import { playSound, soundFor } from "@/lib/sound";
-import type { Classification } from "@/lib/types";
+import type { Classification, Color } from "@/lib/types";
 import { getSettings } from "@/lib/use-settings";
 import { leaveField } from "@/lib/typing";
 import { useNotes } from "./BoardNotes";
@@ -26,6 +26,7 @@ interface Props {
   threat?: { from: string; to: string }; // what the other side wants to play, in red
   label: string;
   hint?: string; // a square to point out (retry hints)
+  you?: Color; // the side you play, when there is another one: its moves sound softer
   /** When given, the side to move can play: drag a piece, click a piece then a square, or use the keyboard. */
   onMove?: (from: string, to: string, promotion?: string) => void;
   /** The other side is about to move: the arrow keys stay on the board meanwhile, instead of going to the page. */
@@ -39,7 +40,7 @@ interface Props {
  * Read-only unless onMove (playing) or onSquare (editing) is given. Inside a BoardNotes it can
  * also be drawn on: with the right mouse button, or with anything while the pencil is on.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint, onMove, waiting, onSquare }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint, you, onMove, waiting, onSquare }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
@@ -57,9 +58,9 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
     const before = heard.current;
     heard.current = fen;
     if (before === fen || !moved || !getSettings().sound) return;
-    const s = soundFor(before, fen);
+    const s = soundFor(before, fen, you);
     if (s) playSound(s);
-  }, [fen, moved]);
+  }, [fen, moved, you]);
 
   // Legal moves by starting square, for the side to move, and its king's square when that is in check.
   const { legal, checked } = useMemo(() => {

@@ -87,6 +87,7 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
           {strip(flipped ? "w" : "b")}
           <div className="board-wrap">
             <Board
+              you={setup.side}
               fen={shown?.fen ?? setup.fen}
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}

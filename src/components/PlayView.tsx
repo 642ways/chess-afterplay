@@ -259,6 +259,7 @@ export function PlayView({ game, onGame, onAgain, onSetup }: Props) {
           {strip(flipped ? "w" : "b")}
           <div className="board-wrap">
             <Board
+              you={you}
               fen={shownFen}
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}

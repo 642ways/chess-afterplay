@@ -228,6 +228,7 @@ export function EndgameView({ ending, known, onResult, onNext, onList }: Props) 
           {strip(flipped ? "w" : "b")}
           <div className="board-wrap">
             <Board
+              you={me}
               fen={shown.fen}
               flipped={flipped}
               lastMove={shown.last}

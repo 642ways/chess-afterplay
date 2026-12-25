@@ -139,6 +139,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
           {strip(flipped ? "w" : "b")}
           <div className="board-wrap">
             <Board
+              you={line.side}
               fen={last?.fen ?? START_FEN}
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}

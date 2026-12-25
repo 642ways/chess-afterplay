@@ -9,6 +9,13 @@ describe("soundFor", () => {
     expect(soundFor(START, E4)).toBe("move");
     expect(soundFor("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", "4k3/8/8/3P4/8/8/8/4K3 b - - 0 1")).toBe("capture");
   });
+  it("tells the other side's moves from yours, when it knows who you are", () => {
+    const start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    const e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+    expect(soundFor(start, e4, "w")).toBe("move");
+    expect(soundFor(start, e4, "b")).toBe("opponent");
+    expect(soundFor(start, e4)).toBe("move");
+  });
   it("has its own sound for castling and for a pawn that promotes", () => {
     expect(soundFor("4k3/8/8/8/8/8/8/4K2R w K - 0 1", "4k3/8/8/8/8/8/8/5RK1 b - - 1 1")).toBe("castle");
     expect(soundFor("r3k3/8/8/8/8/8/8/4K3 b q - 0 1", "2kr4/8/8/8/8/8/8/4K3 w - - 1 2")).toBe("castle");
