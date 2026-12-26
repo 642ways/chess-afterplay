@@ -12,6 +12,7 @@ import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { YOU } from "@/lib/me";
 import { openReview } from "@/lib/open-review";
 import { uciToSan } from "@/lib/pgn";
+import { isPlanLine } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName, other } from "@/lib/score";
 import { playSound } from "@/lib/sound";
@@ -257,7 +258,9 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
           : mine && game.from?.count === sans.length
             ? game.from.line === SPOT_ID
               ? "This is where your game went wrong. Find something better."
-              : "The opening is on the board. Go on from here."
+              : isPlanLine(game.from.line)
+                ? "The position is on the board. Play your plan, and go on from there."
+                : "The opening is on the board. Go on from here."
             : reply
               ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}`
               : mine
@@ -430,7 +433,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
 
             {!over && game.from?.plan && (
               <section className="trainer-plan">
-                <h2 className="line-title">Your plan from the opening</h2>
+                <h2 className="line-title">{isPlanLine(game.from.line) ? "Your plan" : "Your plan from the opening"}</h2>
                 <p>
                   <BoardText text={game.from.plan} fens={[shownFen]} />
                 </p>

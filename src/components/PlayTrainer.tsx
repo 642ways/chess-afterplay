@@ -19,6 +19,7 @@ import {
 } from "@/lib/bot-game";
 import { addGame, readRecord, RECORD_KEY, type PastGame } from "@/lib/bot-record";
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
+import { isPlanLine, planLine } from "@/lib/plans";
 import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
 import { SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
@@ -47,7 +48,8 @@ const store = (key: string, value: BotGame | PlaySettings | PastGame[]) => write
  * A practice game against a bot. The address says what's open, so Back works:
  *   /play        choosing the bot
  *   /play#game   the game, which is kept until you start another one
- *   /play#line=<id>  comes from the opening trainer, or from a review (spot.ts): choosing the bot, with that line chosen
+ *   /play#line=<id>  comes from the opening trainer, the middlegame trainer (planLine), or a review (spot.ts):
+ *                    choosing the bot, with that line chosen
  */
 export function PlayTrainer() {
   const [game, setGame] = useState<BotGame | null>(null);
@@ -72,11 +74,23 @@ export function PlayTrainer() {
 
       const choice = readPlaySettings(readStored(PLAY_SETTINGS_KEY));
       const asked = /^#line=(.+)$/.exec(location.hash)?.[1];
-      const line = all.find((l) => l.id === (asked ?? choice.line))?.id ?? null; // a line of your own can be gone
+      const wanted = asked ?? choice.line;
+      const line = all.find((l) => l.id === wanted)?.id ?? null; // a line of your own can be gone
       setSettings({ ...choice, line });
+      if (wanted && isPlanLine(wanted)) void addMiddlegame(wanted);
       if (asked || (location.hash === GAME_HASH && !saved)) history.replaceState(null, "", PATH);
       setOpen(location.hash === GAME_HASH);
     };
+    // The middlegame positions are only loaded for a game that starts from one.
+    const addMiddlegame = async (id: string) => {
+      const data = await import("@/data/plans").catch(() => null);
+      const plan = data?.PLANS.find((p) => id.endsWith(`:${p.id}`));
+      const line = plan && planLine(plan, data!.THEMES);
+      if (!line || gone) return;
+      setLines((l) => ({ ...l, all: [line, ...l.all.filter((x) => x.id !== id)] }));
+      setSettings((s) => (s.line === null ? { ...s, line: id } : s)); // unless you chose something else meanwhile
+    };
+    let gone = false;
     load();
     // The game itself is still here on Back and Forward, also when storage is blocked.
     const route = () => {
@@ -99,6 +113,7 @@ export function PlayTrainer() {
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
     return () => {
+      gone = true;
       window.removeEventListener("popstate", route);
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
@@ -265,7 +280,7 @@ function Setup({
 
         <div>
           <p className="field-label" id={ids.side}>
-            {line ? `Play as (${line.id === SPOT_ID ? "your side in that game" : `this line is for ${colorName(line.side)}`})` : "Play as"}
+            {line ? `Play as (${line.id === SPOT_ID ? "your side in that game" : `this ${isPlanLine(line.id) ? "position" : "line"} is for ${colorName(line.side)}`})` : "Play as"}
           </p>
           <div className="segmented" role="group" aria-labelledby={ids.side}>
             {SIDES.map((s) => (
@@ -348,7 +363,7 @@ function LineSelect({ id, lines, value, onChoose }: { id: string; lines: Lines; 
         <optgroup key={name} label={name}>
           {all.map((l) => (
             <option key={l.id} value={l.id}>
-              {l.name}
+              {isPlanLine(l.id) ? `${l.opening}: ${l.name}` : l.name}
             </option>
           ))}
         </optgroup>

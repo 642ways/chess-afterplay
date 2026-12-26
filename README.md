@@ -187,6 +187,8 @@ every move, so you can leave and go on later.
 - **What's my plan?** and **What's the threat?** answer on your turn, as in a review (`T` and `P`). They close when you move.
 - **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
   line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.
+- **Start from a middlegame**: once you've found the plan in the middlegame trainer, **Play it against a bot** starts a game
+  from that position, with the plan next to the board. It is there for every position whose moves are known.
 - **Start from your own mistake** (`src/lib/spot.ts`): the takeaway in a review has a button to play on from just before your
   most costly mistake. The game up to there works like an opening line, and the browser keeps the last one.
 - **Clock** (`src/lib/bot-clock.ts`): none, 5 min, 10 min or 15 | 10. The bot answers at once, so it is given a thinking time

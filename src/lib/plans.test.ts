@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PLANS, THEMES } from "@/data/plans";
 import { LINES } from "@/data/training-lines";
-import { choices, mixed, nextUp, planAfterLine, planSteps, readSolved, setupOf, type Plan } from "./plans";
+import { canTakeBack, readGame, startGame, yourTurn } from "./bot-game";
+import { choices, isPlanLine, mixed, nextUp, planAfterLine, planLine, planSteps, readSolved, setupOf, type Plan } from "./plans";
 
 const plan: Plan = {
   id: "t",
@@ -83,6 +84,37 @@ describe("planAfterLine", () => {
     const line = LINES.find((l) => l.id === "benko")!;
     expect(planAfterLine(line, PLANS)?.id).toBe("benko-files");
     expect(planAfterLine({ ...line, side: "w" }, PLANS)).toBeUndefined();
+  });
+});
+
+describe("planLine", () => {
+  it("is the position as a line, with the plan to remember", () => {
+    expect(planLine(plan, THEMES)).toEqual({
+      id: "middle:t",
+      opening: "Middlegame",
+      name: "Attack the king",
+      side: "b",
+      sans: ["e4", "e5", "Nf3"],
+      notes: {},
+      plan: "Defend. Defend.",
+    });
+  });
+  it("isn't there for a position without the moves that led to it", () => {
+    expect(planLine({ ...plan, start: "5rk1/pp3ppp/4pn2/8/8/4PN2/PP3PPP/2R3K1 w - - 0 1" }, THEMES)).toBeNull();
+  });
+  it("has an id that no opening line has", () => {
+    expect(isPlanLine("middle:t")).toBe(true);
+    expect(LINES.some((l) => isPlanLine(l.id))).toBe(false);
+  });
+  it("starts a game against a bot at every position, on your turn", () => {
+    const lines = PLANS.flatMap((p) => planLine(p, THEMES) ?? []);
+    expect(lines.length).toBeGreaterThanOrEqual(60);
+    for (const line of lines) {
+      const g = startGame({ elo: 800, you: line.side === "w" ? "b" : "w", line }, 1);
+      expect(yourTurn(g)).toBe(true);
+      expect(canTakeBack(g)).toBe(false);
+      expect(readGame(JSON.stringify(g))).toEqual(g);
+    }
   });
 });
 

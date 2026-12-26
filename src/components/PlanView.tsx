@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { THEMES } from "@/data/plans";
-import { choices, planSteps, setupOf, type Choice, type Plan } from "@/lib/plans";
+import { choices, planLine, planSteps, setupOf, type Choice, type Plan } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
 import { boardUrl } from "./AnalysisBoard";
@@ -24,6 +24,7 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
   const options = useMemo(() => choices(plan), [plan]);
   const steps = useMemo(() => planSteps(plan), [plan]);
   const theme = THEMES.find((t) => t.id === plan.theme)!;
+  const line = useMemo(() => planLine(plan, THEMES), [plan]);
 
   const [tried, setTried] = useState<string[]>([]); // moves chosen, in order
   const [other, setOther] = useState(false); // a move on the board that isn't one of the plans
@@ -195,6 +196,11 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
                   <button type="button" className="btn btn-primary" onClick={onNext ?? onList}>
                     {onNext ? "Next position" : "All themes"}
                   </button>
+                  {line && (
+                    <a href={`/play#line=${line.id}`} className="btn btn-plain">
+                      Play it against a bot
+                    </a>
+                  )}
                   <a
                     href={setup.sans.length ? boardUrl(START_FEN, [...setup.sans, ...steps.map((m) => m.san)]) : boardUrl(setup.fen, steps.map((m) => m.san))}
                     className="btn btn-plain"
