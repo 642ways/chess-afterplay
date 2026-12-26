@@ -2,6 +2,7 @@ import { Chess, type Color as ChessColor, type Move, type PieceSymbol, type Squa
 import { PIECE_NAME, play, VALUE } from "./line";
 import { ideaOf, phrase } from "./reasons";
 import { colorName, other, winFor } from "./score";
+import { planIn, structureOf } from "./structures";
 import type { Threat } from "./threat";
 import type { EngineLine } from "./types";
 
@@ -50,6 +51,7 @@ export interface Advice {
   first?: string; // comes before any plan: a check, a threat, a mate
   ideas: PlanIdea[]; // at most two, the best first
   notes: string[]; // at most two things to know about the position
+  picture?: { name: string; text: string }; // the pawn structure, and what this side usually does in it
 }
 
 const NEAR = 4; // win chance, in points, that a suggestion may be below the best move
@@ -114,7 +116,9 @@ export function adviceFor(fen: string, lines: EngineLine[], threat: Threat | nul
   if (!ideas.length) {
     ideas.push({ kind: "only", ...from(m), title: "No clear plan", text: `Nothing stands out here. ${m.san} is a good move that keeps things together.` });
   }
-  return { side: me, first: danger?.text, ideas, notes: danger ? [] : notesOf(board, ideas, near) };
+  if (danger) return { side: me, first: danger.text, ideas, notes: [] };
+  const notes = notesOf(board, ideas, near);
+  return { side: me, ideas, notes, picture: pictureOf(board, ideas, notes, win(best)) };
 }
 
 /* ---------- The board ---------- */
@@ -542,4 +546,22 @@ function notesOf(v: View, ideas: PlanIdea[], near: Move[][]): string[] {
     }
   }
   return out.slice(0, NOTES);
+}
+
+/* ---------- The bigger picture ---------- */
+
+const DECIDED = 30; // win chance, in points from even: past this the game is about the material, not the structure
+
+/** What the pawn structure asks for, in a middlegame that is still a game. Leaves out what the ideas and notes say. */
+function pictureOf(v: View, ideas: PlanIdea[], notes: string[], win: number): Advice["picture"] {
+  const home = v.men.filter(isHome).length;
+  const opening = home > 3 && Number(v.c.fen().split(" ")[5]) < 9;
+  const endgame = v.pieces() < (v.queens() ? 6 : 8);
+  if (opening || endgame || Math.abs(win - 50) > DECIDED || ideas.some((i) => i.kind === "sacrifice")) return undefined;
+  const found = structureOf(v.c.fen(), { race: !ideas.some((i) => i.kind === "storm") });
+  if (!found) return undefined;
+  const gone = ideas.some((i) => i.kind === "trade" && /bishop/.test(i.title)) ? "bishops" : ""; // no praise for a bishop that is being traded
+  const said = [...ideas.map((i) => `${i.title} ${i.text}`), ...notes, gone].join(" ");
+  const text = planIn(found, v.me, said, notes.length === NOTES ? 2 : 3);
+  return text ? { name: found.name, text } : undefined;
 }

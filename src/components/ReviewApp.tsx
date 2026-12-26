@@ -668,6 +668,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
             view={view}
             nav={nav}
             help={retry ? undefined : help}
+            you={you}
             onMistake={retry ? undefined : toMistake}
             mistake={{ more: mistakeAt !== null, yours: !!you }}
             onMove={retry ? (retryPly && !retry.attempt && !retry.revealed ? onRetryMove : undefined) : onBoardMove}
@@ -827,6 +828,7 @@ function ReviewLayout({
   view,
   nav,
   help,
+  you,
   onMistake,
   mistake,
   onMove,
@@ -843,6 +845,7 @@ function ReviewLayout({
   view?: BoardView;
   nav: Nav;
   help?: BoardHelpState;
+  you: Color | null; // the side you played, when the page knows
   onMistake?: () => void; // goes to the next mistake; not while retrying
   mistake: { more: boolean; yours: boolean };
   onMove?: (from: string, to: string, promotion?: string) => void;
@@ -916,7 +919,7 @@ function ReviewLayout({
               </button>
             )}
           </nav>
-          {help && <BoardHelp state={help} />}
+          {help && <BoardHelp state={help} you={you} />}
           <p className="fineprint kbd-hint">Drag a piece to try your own move, or drag with the right mouse button to draw an arrow. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, T for the threat, P for a plan, D to draw, Esc to go back to the game.</p>
         </div>
         <aside className="panel panel-review" aria-label="Review">

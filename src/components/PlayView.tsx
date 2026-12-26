@@ -430,7 +430,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
 
             {!over && (
               <div ref={answer} className="play-help">
-                <BoardHelp state={{ ...ideas, toggle: ask }} />
+                <BoardHelp state={{ ...ideas, toggle: ask }} you={you} />
               </div>
             )}
 

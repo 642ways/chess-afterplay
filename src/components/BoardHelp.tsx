@@ -3,6 +3,7 @@ import { adviceFor, type Advice } from "@/lib/advice";
 import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { colorName } from "@/lib/score";
 import { passTurn, threatOf, type Threat } from "@/lib/threat";
+import type { Color } from "@/lib/types";
 
 import { BoardText, useNotes } from "./BoardNotes";
 
@@ -77,9 +78,10 @@ export const planArrow = (s: BoardHelpState | undefined) => (s?.open === "plan" 
 /** Which answer is on the board, for BoardNotes. */
 export const helpShown = (s: BoardHelpState | undefined) => (s?.open ? `${s.open} ${s.picked}` : "");
 
-/** The two buttons under the board, and the answer. */
-export function BoardHelp({ state }: { state: BoardHelpState }) {
+/** The two buttons under the board, and the answer. It is about the side to move, so with `you` the buttons say whose plan and threat it is. */
+export function BoardHelp({ state, you }: { state: BoardHelpState; you?: Color | null }) {
   const { open, toggle, threat, advice, over, failed } = state;
+  const yours = !you || !state.fen || state.fen.split(" ")[1] === you;
   const passed = state.fen && open === "threat" ? passTurn(state.fen) : null;
   const fens = [passed, state.fen].filter((f) => f !== null);
   const waiting = failed ? "The engine didn't start. Reload the page to try again." : null;
@@ -94,7 +96,7 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
           onClick={() => toggle("threat")}
           title="What the other side would do with a free move (T)"
         >
-          {open === "threat" ? "Hide the threat" : "What's the threat?"}
+          {open === "threat" ? "Hide the threat" : yours ? "What's the threat?" : "What do I threaten?"}
         </button>
         <button
           type="button"
@@ -104,7 +106,7 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
           onClick={() => toggle("plan")}
           title="What the side to move could aim for (P)"
         >
-          {open === "plan" ? "Hide the plan" : "What's my plan?"}
+          {open === "plan" ? "Hide the plan" : !you ? "What's the plan?" : yours ? "What's my plan?" : "What's their plan?"}
         </button>
       </div>
       <div className="help-answer" role="status">
@@ -117,7 +119,7 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
 }
 
 function PlanAnswer({ advice, fens, picked, pick }: { advice: Advice; fens: string[]; picked: number; pick: (i: number) => void }) {
-  const { side, first, ideas, notes } = advice;
+  const { side, first, ideas, notes, picture } = advice;
   const board = useNotes();
   return (
     <section className="plan" aria-label="Plan">
@@ -159,6 +161,14 @@ function PlanAnswer({ advice, fens, picked, pick }: { advice: Advice; fens: stri
               </li>
             ))}
           </ul>
+        </>
+      )}
+      {picture && (
+        <>
+          <h3 className="plan-notes-title">The bigger picture</h3>
+          <p className="plan-picture">
+            <strong>{picture.name}.</strong> <BoardText text={picture.text} fens={fens} />
+          </p>
         </>
       )}
     </section>

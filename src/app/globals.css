@@ -2909,6 +2909,30 @@ a.wordmark {
   outline-offset: -2px;
 }
 
+.plan-guide {
+  display: block;
+}
+
+.plan-guide summary {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.plan-guide ol {
+  margin: 12px 0 0;
+  padding-left: 22px;
+  display: grid;
+  gap: 10px;
+  line-height: 22px;
+  color: var(--label-2);
+}
+
+.plan-guide strong {
+  color: var(--label);
+}
+
 .plan-steps {
   display: none;
 }

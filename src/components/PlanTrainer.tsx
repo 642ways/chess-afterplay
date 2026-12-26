@@ -94,6 +94,15 @@ export function PlanTrainer() {
   );
 }
 
+/** To go through in this order, in any game. The later ones only matter once the earlier ones are answered. */
+const QUESTIONS = [
+  { ask: "What is attacked?", how: "Look at every check and capture, theirs first and then yours. If a piece can be taken, that comes first." },
+  { ask: "What do they want next?", how: "Look at their last move and ask why they played it. If it hurts, stop it." },
+  { ask: "Is my king safe?", how: "If not, castle or close the gap before you start anything else." },
+  { ask: "Which of my pieces does the least?", how: "Give it a better square. When nothing is attacked, this is often the best thing to do." },
+  { ask: "Which pawn can I push, and which of theirs is weak?", how: "A push in the center opens the game for your pieces. A pawn that no other pawn can protect is a target." },
+];
+
 function ThemeList({ solved, onOpen }: { solved: Solved; onOpen: (queue: Plan[]) => void }) {
   const found = PLANS.filter((p) => solved[p.id]).length;
   const tried = PLANS.filter((p) => solved[p.id] !== undefined).length;
@@ -116,6 +125,17 @@ function ThemeList({ solved, onOpen }: { solved: Solved; onOpen: (queue: Plan[])
           {tried === 0 ? "Start" : all ? "Go through them again" : "Continue"}
         </button>
       </div>
+
+      <details className="card plan-guide">
+        <summary>Stuck in a game? Ask these five</summary>
+        <ol>
+          {QUESTIONS.map((q) => (
+            <li key={q.ask}>
+              <strong>{q.ask}</strong> {q.how}
+            </li>
+          ))}
+        </ol>
+      </details>
 
       <section aria-label="Themes">
         <h2 className="trainer-section">Or practice one theme</h2>

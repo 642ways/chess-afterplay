@@ -177,3 +177,33 @@ describe("adviceFor: notes", () => {
     expect(adviceFor("r2q1rk1/p4p2/3p1n2/8/P1P5/5N2/5PPP/R1BQK2R w KQ - 0 18", lines("r2q1rk1/p4p2/3p1n2/8/P1P5/5N2/5PPP/R1BQK2R w KQ - 0 18", [1, "h3 Kh8"]), null)!.notes.length).toBeLessThanOrEqual(2);
   });
 });
+
+describe("adviceFor: the bigger picture", () => {
+  const qgd = after("d4 d5 c4 e6 Nc3 Nf6 cxd5 exd5 Bg5 c6 e3 Be7 Bd3 O-O Qc2 Nbd7 Nf3 Re8 O-O Nf8");
+  const picture = (fen: string, ...list: [number, string][]) => adviceFor(fen, lines(fen, ...list), null)!.picture;
+  it("says what the pawns ask for", () => {
+    const p = picture(qgd, [0.3, "Rab1 a5"])!;
+    expect(p.name).toBe("Carlsbad pawns");
+    expect(p.text).toContain("White often walks the b-pawn to b5.");
+  });
+  it("doesn't repeat what an idea says", () => {
+    const iqp = "r2q1rk1/pb2bppp/1pn1pn2/8/3P4/P1N2N2/1PB2PPP/R1BQR1K1 w - - 0 13";
+    expect(picture(iqp, [0.3, "Be3 h6"])!.text).toContain("d5");
+    const said = adviceFor(iqp, lines(iqp, [0.3, "d5 exd5 Nxd5"]), null)!;
+    expect(said.ideas[0].title + said.ideas[0].text).toContain("e6");
+    expect(said.picture!.text).not.toContain("push to d5");
+    expect(said.picture!.text).toContain("e5");
+  });
+  it("waits until the opening is over", () => {
+    const early = after("e4 e6 d4 d5 e5");
+    expect(picture(early, [0, "c5 c3 Nc6"])).toBeUndefined();
+    expect(picture(after("e4 e6 d4 d5 e5 c5 c3 Nc6 Nf3 Qb6 Be2 Nh6 Bxh6 gxh6 Qd2 Bg7 O-O O-O"), [0, "Na3 f6"])?.name).toBe("Pawn chain");
+  });
+  it("keeps quiet when something else comes first, in an endgame, and when the game is decided", () => {
+    const threat: Threat = { real: true, text: "x", move: { from: "d6", to: "h2" }, target: "h2" };
+    expect(adviceFor(qgd, lines(qgd, [0.3, "h3 a5"]), threat)!.picture).toBeUndefined();
+    expect(picture(qgd, [6, "Rab1 a5"])).toBeUndefined();
+    const ending = "3r2k1/pp3ppp/2p2n2/3p4/3P4/2N1P3/PP3PPP/3R2K1 w - - 0 25";
+    expect(picture(ending, [0.1, "Kf1 Kf8"])).toBeUndefined();
+  });
+});

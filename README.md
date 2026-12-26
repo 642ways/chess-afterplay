@@ -303,7 +303,10 @@ in `next.config.ts`.
 - **What's my plan?** (under the board, or `P`) names one or two ideas for the side to move, with the reason in plain words
   (`src/lib/advice.ts`). Only moves the engine finds as good as the best, or nearly, are suggested, and every reason is
   checked on the board: "no pawn can chase it away" is only said when it is true. Winning something, a check or a threat
-  comes before any plan. A move without a reason we can check isn't explained.
+  comes before any plan. A move without a reason we can check isn't explained. In a middlegame it ends with the
+  bigger picture: `src/lib/structures.ts` knows 26 common structures, such as an isolated d-pawn, a pawn chain or a closed
+  center, and says what the side to move usually wants there and what to watch out for. A structure is only named when the
+  pawns match exactly, and pushes and strong squares are only mentioned when the board allows them.
 - **What's the threat?** (under the board in reviews and on the analysis board, or `T`) lets the engine look at the
   position as if the side to move had passed; what the other side wins then is the threat (`src/lib/threat.ts`). It
   answers for one position at a time and is off while retrying a move.
