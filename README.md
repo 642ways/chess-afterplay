@@ -180,6 +180,7 @@ every move, so you can leave and go on later.
 - **Coach** (`src/lib/coach.ts`): before the bot answers, the engine compares the position before and after your move. When
   the review would call the move a blunder, the game stops and says why, in the review's words, and you can take the move
   back. If you only missed a chance, it says so without showing where. It can be switched off, also during a game.
+- **What's my plan?** and **What's the threat?** answer on your turn, as in a review (`T` and `P`). They close when you move.
 - **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
   line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.
 - **Start from your own mistake** (`src/lib/spot.ts`): the takeaway in a review has a button to play on from just before your

@@ -22,6 +22,7 @@ import { getSettings } from "@/lib/use-settings";
 import { lineMoves } from "@/lib/trainer";
 import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
+import { BoardHelp, helpShown, planArrow, useBoardHelp } from "./BoardHelp";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { CoachSwitch } from "./CoachSwitch";
 import { IconButton } from "./IconButton";
@@ -147,6 +148,12 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const helping = mine && help > 0;
   const { failed } = useLiveEval(helping ? fen : null, BEST);
   const best = helping ? finishedEval(fen, BEST)?.pv[0] : undefined;
+  // The threat and the plan, while it is your turn. One help at a time, so the board shows one answer.
+  const ideas = useBoardHelp(mine && look === null ? fen : null);
+  const ask: typeof ideas.toggle = (q) => {
+    setHelp(0);
+    ideas.toggle(q);
+  };
 
   const asked = useRef(0); // the coach's answer about an older move is ignored
   const change = (g: BotGame) => {
@@ -186,6 +193,10 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   useEffect(() => {
     count.current = sans.length;
   });
+  const askRef = useRef(ask);
+  useEffect(() => {
+    askRef.current = ask;
+  });
   const goTo = (i: number) => setLook(i >= sans.length ? null : Math.max(0, i));
   useEffect(() => {
     const step = (by: number) =>
@@ -198,6 +209,8 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
       if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
+      else if (e.key === "t" || e.key === "T") askRef.current("threat");
+      else if (e.key === "p" || e.key === "P") askRef.current("plan");
       else return;
       e.preventDefault();
     };
@@ -271,17 +284,24 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     </div>
   );
 
-  // On a phone the card is below the board, where a warning would go unseen. Afterwards the board comes back.
+  // On a phone the card is below the board, where a warning or a plan would go unseen. Afterwards the board comes back.
   const card = useRef<HTMLElement>(null);
+  const answer = useRef<HTMLDivElement>(null);
+  const boardAt = useRef<HTMLDivElement>(null);
+  const answered = !!(ideas.threat ?? ideas.advice);
   useEffect(() => {
-    if (!warning) return;
+    if (!warning && !answered) return;
     const at = window.scrollY;
-    const el = card.current;
+    const el = warning ? card.current : answer.current;
     el?.scrollIntoView({ block: "nearest" });
+    // A long answer may run on below the screen: half of the board stays in view, for its arrow.
+    const board = boardAt.current?.getBoundingClientRect();
+    const hidden = board ? 64 - (board.top + board.bottom) / 2 : 0;
+    if (hidden > 0) window.scrollBy(0, -hidden);
     return () => {
       if (el?.isConnected) window.scrollTo(0, at); // not when you left the game
     };
-  }, [warning]);
+  }, [warning, answered]);
 
   const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : undefined;
 
@@ -330,7 +350,10 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
         type="button"
         className="btn btn-plain btn-small"
         disabled={!mine || failed || help === 2}
-        onClick={() => setHelp(help === 0 ? 1 : 2)}
+        onClick={() => {
+          if (ideas.open) ideas.toggle(ideas.open);
+          setHelp(help === 0 ? 1 : 2);
+        }}
       >
         {help === 0 ? "Hint" : "Show the move"}
       </button>
@@ -344,18 +367,18 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   );
 
   return (
-    <BoardNotes fen={shownFen} about={`${help}`}>
+    <BoardNotes fen={shownFen} about={`${help} ${helpShown(ideas)}`}>
       <div className="review trainer">
         <div className="board-col">
           {strip(flipped ? "w" : "b")}
-          <div className="board-wrap">
+          <div ref={boardAt} className="board-wrap">
             <Board
               you={you}
               fen={shownFen}
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}
-              arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined}
-              threat={back ? undefined : warning?.reply}
+              arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : planArrow(ideas)}
+              threat={back ? undefined : (warning?.reply ?? ideas.threat?.move)}
               hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
               label={last ? `Your game, after ${last.san}` : "Your game, starting position"}
               onMove={mine && !back ? onMove : undefined}
@@ -368,7 +391,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
             <IconButton label="Next move" disabled={!back} onClick={() => goTo(shownAt + 1)} d="M9 6l7 6-7 6" stroke />
             <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
           </nav>
-          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, D to draw.</p>
+          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, T for the threat, P for a plan, D to draw.</p>
         </div>
 
         <aside className="panel" aria-label="Practice game">
@@ -398,6 +421,12 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
               </div>
               <div className="retry-actions">{actions}</div>
             </section>
+
+            {!over && (
+              <div ref={answer} className="play-help">
+                <BoardHelp state={{ ...ideas, toggle: ask }} />
+              </div>
+            )}
 
             {!over && game.from?.plan && (
               <section className="trainer-plan">

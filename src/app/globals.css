@@ -3711,6 +3711,7 @@ button.count:hover {
 
   .practicing .topbar-close {
     display: inline-flex;
+    white-space: nowrap;
     margin-left: auto;
   }
 
@@ -3732,8 +3733,18 @@ button.count:hover {
     white-space: nowrap;
   }
 
-  .practicing .play-card {
+  .practicing .play-card,
+  .practicing .play-help {
     scroll-margin-bottom: 12px;
+  }
+
+  .practicing .play-help .btn {
+    padding-inline: 8px;
+  }
+
+  /* An answer takes the place of the card, so the board and the answer fit together. */
+  .practicing .play-card:has(+ .play-help .help-answer:not(:empty)) {
+    display: none;
   }
 }
 
@@ -3867,7 +3878,18 @@ button.count:hover {
   color: var(--label);
 }
 
-.play-card {
+.play-help .help {
+  padding-left: 0; /* it is in the panel here, not under the board */
+}
+
+.play-help .plan {
+  width: 100%;
+  margin-top: 0;
+  background: var(--surface-2);
+}
+
+.play-card,
+.play-help {
   scroll-margin: 64px 0 76px; /* clear of the bars at the top and bottom of a phone */
 }
 

@@ -90,6 +90,7 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
           type="button"
           className="btn btn-plain btn-small"
           aria-expanded={open === "threat"}
+          disabled={!state.fen}
           onClick={() => toggle("threat")}
           title="What the other side would do with a free move (T)"
         >
@@ -99,6 +100,7 @@ export function BoardHelp({ state }: { state: BoardHelpState }) {
           type="button"
           className="btn btn-plain btn-small"
           aria-expanded={open === "plan"}
+          disabled={!state.fen}
           onClick={() => toggle("plan")}
           title="What the side to move could aim for (P)"
         >
