@@ -26,7 +26,8 @@ export const BLACK_PLANS: Record<string, string> = {
   "caro-advance": `Nbd2 c5 {The main break. It attacks the base of White's chain.} dxc5
     Nc6 {Attacks e5. The pawn on c5 can wait.} Nb3
     Be4 {Attacks the knight that protects e5.} Nfd4
-    Nxc5 {You have the pawn back and all your pieces are active.}`,
+    Nxd4 {Trade first. If the b3 knight takes back, the c5 pawn has no guard.} Nxd4
+    Bxc5 {You have the pawn back and a strong bishop on e4. Castle next.}`,
   "caro-classical": `Bd2 Ngf6 {Develops and attacks the h5 pawn.} O-O-O
     Be7 {Prepares to castle.} Kb1
     O-O {Your king is safe behind solid pawns.} Ne4
@@ -109,7 +110,7 @@ export const BLACK_PLANS: Record<string, string> = {
     axb4 {Opens the a-file for your rook.} axb4
     Ng6 {Joins the kingside. ...Bg4 or ...Nh4 brings more pieces at the king.}`,
   "vs-london": `Bd3 b6 {Prepares a home for the c8 bishop.} Ne5
-    Bb7 {Now it covers e4.} f4
+    Bb7 {Protects the c6 knight, which White's knight on e5 attacks.} f4
     Ne7 {Heads for f5 to challenge White's bishop.} Qf3
     Nf5 {Attacks the g3 bishop and stops White's attack.} Bf2
     Be7 {Clears d6 for the f5 knight. From there it covers e4.}`,
@@ -212,7 +213,7 @@ export const BLACK_PLANS: Record<string, string> = {
     Qe7 {Protects e5 and clears d8.} Re1
     Nd8 {The knight goes to e6 to chase the bishop.} d4
     Ne6 {Hits the bishop and d4.} Bc1
-    c5 {Attacks d4. White has to choose: push, trade or protect.}`,
+    Rd8 {Backs up d6. If the center opens, the rook looks down the d-file at White's queen.}`,
   "petroff": `c4 Nb4 {Attacks the d3 bishop.} Be2
     O-O {King safe before the center opens.} Nc3
     Bf5 {Supports your e4 knight.} a3
@@ -244,7 +245,7 @@ export const BLACK_PLANS: Record<string, string> = {
     c5 {Attacks the center and opens lines at White's king.} exd5
     exd5 {Keeps your center.} a3
     Bxc3 {Trade, so you don't lose time.} Nxc3
-    Bxf1 {Takes the bishop too. ...Nbc6 and ...c4 come next.}`,
+    Bxf1 {Takes the bishop too. ...Nbc6 comes next and attacks d4 again.}`,
   "french-winawer": `Qg4 Qc7 {Lets White take pawns while you open the center.} Qxg7
     Rg8 {Gains time on the queen.} Qxh7
     cxd4 {Now your queen looks at c3.} Ne2
@@ -268,7 +269,7 @@ export const BLACK_PLANS: Record<string, string> = {
     Bg4 {Goes after the knight that protects d4.} Be3
     Nc6 {Attacks d4 a second time.} d5
     Bxf3 {Take before you move the knight.} Bxf3
-    Ne5 {Attacks c4 and the f3 bishop. You'll win a pawn or the bishop.}`,
+    Ne5 {Attacks c4 and the f3 bishop. White can't keep both without trading a bishop for a knight.}`,
   "pirc-classical": `a4 Nbd7 {Supports ...e5.} h3
     e5 {Your share of the center.} dxe5
     dxe5 {Now d5 is covered by your c-pawn.} Be3
@@ -276,8 +277,9 @@ export const BLACK_PLANS: Record<string, string> = {
     Nh5 {Heads for f4, close to White's king.}`,
   "pirc-austrian": `d5 Rb8 {Prepares ...b5.} Kh1
     Nc7 {Supports ...b5 and hits d5.} a4
-    a6 {Gets ready for the push.} Qe1
-    b5 {Opens your side of the board. The b-file and the g7 bishop work together.}`,
+    a6 {Gets ready for the push.} a5
+    b5 {Push anyway. If White takes in passing, the b-file opens for you.} axb6
+    Rxb6 {The rook looks down the b-file at the b2 pawn. That's your side of the board.}`,
   "alekhine": `c4 Nb6 {The knight steps away and attacks c4.} Nc3
     O-O {Castle first, then hit the center.} Be3
     Nc6 {Attacks d4 and e5.} exd6
@@ -298,7 +300,7 @@ export const BLACK_PLANS: Record<string, string> = {
     Bd6 {Points at h2.} h3
     O-O {Brings the king to safety now that h3 is played.} Qc2
     dxc4 {Wait until the bishop has moved once, then take.} Bxc4
-    b5 {Hits the bishop and gains space. ...Bb7 is too late here, so aim for ...c5.}`,
+    b5 {Hits the bishop and gains space. Next, aim for ...c5.}`,
   "slav-exchange": `Nf3 e6 {Your bishop is already outside, so this is fine.} Bd3
     Bxd3 {A fair trade.} Qxd3
     Bd6 {Offers another one.} Bxd6
@@ -362,7 +364,7 @@ export const BLACK_PLANS: Record<string, string> = {
     Rxb6 {Your rook attacks b2. ...Bb7 and ...a5 are good next moves.}`,
   "benko": `g3 O-O {Castle first. The pressure won't run away.} Kg2
     Nbd7 {Leaves the back row clear for your rooks.} Re1
-    Qa5 {Looks at a2 and c3.} h3
+    Qb6 {Looks at b2 and leaves the a-file to your rook.} h3
     Rfb8 {Both rooks have open files now. That's what the pawn bought.} Re2
     Ne8 {Opens the g7 bishop's line to c3. The knight can go to c7 and b5.}`,
 
@@ -371,7 +373,7 @@ export const BLACK_PLANS: Record<string, string> = {
     Bd7 {Connects your pieces and supports ...c6.} b4
     c6 {Attacks d5 and opens lines for your pieces.} dxc6
     bxc6 {Now your pawns cover d5.} a3
-    Nc7 {Goes to e6. Your ...e5 or ...d5 push is next.}`,
+    Nc7 {Heads for e6, where it looks at c5 and d4. ...Rb8 is useful too.}`,
   "dutch-stonewall": `Ne5 O-O {King safe, rook behind the f-pawn.} Nd2
     b6 {Gives your problem bishop a way out.} Bb2
     Bb7 {Now it helps when you push ...c5.} Ndf3
@@ -394,7 +396,7 @@ export const BLACK_PLANS: Record<string, string> = {
     f6 {Holds e5 firmly.} d3
     a5 {Stops White's pawns from rolling.} b5
     Nd4 {Your knight jumps into the center. Trading it helps you too.}`,
-  "vs-reti": `h3 Bh5 {Keeps the pin.} e4
+  "vs-reti": `h3 Bh5 {Keeps the bishop, which still looks at the f3 knight.} e4
     dxe4 {Opens the d-file.} dxe4
     Bc5 {An active square, looking at f2.} Qe1
     O-O {Gets the king safe and frees the rook for e8.} Nc4
@@ -443,7 +445,7 @@ export const BLACK_PLANS: Record<string, string> = {
   "sicilian-najdorf-bc4": `f4 Bb7 {Develops with an attack on e4.} f5
     e5 {Closes the b3 bishop's hopes on e6 and chases the knight.} Nde2
     Nbd7 {Protects e5 and f6.} Ng3
-    h5 {Threatens ...h4. The rook helps from h8.} Bg5
+    h5 {Threatens ...h4. The rook helps from h8.} Qf3
     h4 {Chases the knight. ...Rc8 and pressure on e4 follow.}`,
 
   // ---------- Caro-Kann and French, side lines ----------
@@ -550,7 +552,7 @@ export const BLACK_PLANS: Record<string, string> = {
     c5 {Attacks d4 and gives the b4 bishop support.} O-O
     cxd4 {Opens lines for your bishops.} exd4
     Nc6 {Attacks the lone pawn on d4.} Ne4
-    Qd8 {Steps back, still looking at d4. ...b6 and ...Bb7 finish your setup.}`,
+    Qd8 {Steps back, still looking at d4. If a3 hits your bishop, move it first. Then play ...b6 and ...Bb7.}`,
   "qgd-cambridge": `Qc2 O-O {Castle, then open the center.} Be2
     e5 {Opens the center while White's king is there.} O-O
     exd4 {Attacks the c3 knight.} Nb3
@@ -567,7 +569,7 @@ export const BLACK_PLANS: Record<string, string> = {
     Bxf3 {Trade: your pawns stand on the light squares anyway.} Bxf3
     Nbd7 {Develops and supports f6.} O-O
     Bd6 {Controls e5.} Bb2
-    O-O {King safe. Next, ...e5 or ...b4 makes something happen.}`,
+    O-O {King safe. Next, ...Re8 gets ready for ...e5.}`,
   "semi-slav-moscow": `O-O Bg7 {The bishop gets the long diagonal.} Rc1
     O-O {Castles before you open the game.} Re1
     Qe7 {Clears the diagonal, so the bishop sees d4.} Qe2

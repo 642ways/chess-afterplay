@@ -26,7 +26,7 @@ export const WHITE_LINES = [
     `e4 e5
      Nf3 Nc6
      Bc4 Nf6
-     Ng5 {Two pieces now attack f7, and Black can't defend it with a piece.} d5
+     Ng5 {Two pieces now attack f7, and no black piece can protect it well.} d5
      exd5 {Opens the bishop's path again.} Na5
      Bb5+ {A check, so Black has no time to take the bishop.} c6
      dxc6 bxc6
@@ -137,7 +137,7 @@ export const WHITE_LINES = [
      Bb5 a6
      Bxc6 {Doubles Black's pawns.} dxc6
      O-O {Now Nxe5 is a real threat. Before castling, ...Qd4 would win the pawn back.} f6
-     d4 {Opens the center, where Black's extra pawn is missing.} exd4
+     d4 {Opens the center, where Black no longer has a d-pawn.} exd4
      Nxd4`,
     "Your pawns are healthier, so trades help you: most endgames are in your favor. Black has two bishops, so keep the position under control and look for f4 to use your extra kingside pawn."),
   line("w", "Scotch Game", "scotch-mieses", "Main line (4...Nf6)",
@@ -250,7 +250,7 @@ export const WHITE_LINES = [
      d4 cxd4
      Nxd4 Nf6
      Nc3 g6
-     Be3 {Lines up with the queen on d2.} Bg7
+     Be3 {The queen will join it on this diagonal from d2.} Bg7
      f3 {Protects e4 and keeps a knight out of g4.} O-O
      Qd2 {Prepares Bh6 to trade the strong bishop.} Nc6
      Bc4 {Stops ...d5 and points at f7.}`,
@@ -352,7 +352,7 @@ export const WHITE_LINES = [
      Nxe5 {Takes the pawn. Black gets it back in a moment.} d6
      Nf3 Nxe4
      Nc3 {Offers a trade that speeds up your development.} Nxc3
-     dxc3 {Opens lines for both bishops and the queen.} Be7
+     dxc3 {Opens lines for the c1 bishop and the queen.} Be7
      Be3 O-O
      Qd2 {Prepares to castle long.} Nd7
      O-O-O`,
@@ -701,7 +701,7 @@ export const WHITE_LINES = [
      Nxb5 d5
      exd5 a6
      Nc3 {Goes back and protects d5.}`,
-    "Black gets the d5 pawn back with ...Nf6 and ...Nxd5. Use your lead in development: play d4 to open the center, Re1 on the open file, and a knight to e5."),
+    "Black gets the d5 pawn back with ...Nf6 and ...Nxd5. Use your lead in development: play d4 to open the center, Re1 on the e-file, and a knight to e5."),
   line("w", "Against the Sicilian", "w-sic-sveshnikov", "Open Sicilian, Sveshnikov (7.Nd5)",
     `e4 c5
      Nf3 Nc6

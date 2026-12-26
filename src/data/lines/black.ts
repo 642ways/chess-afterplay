@@ -369,9 +369,9 @@ export const BLACK_LINES = [
   line("b", "Caro-Kann Defense", "caro-two-knights", "Two Knights (2.Nc3 and 3.Nf3)",
     `e4 c6
      Nc3 d5
-     Nf3 Bg4 {Pins the knight. Here ...Bf5 runs into trouble with a quick Ne5.}
+     Nf3 Bg4 {Pins the knight. Taking on e4 and then playing ...Bf5 runs into trouble with a quick Ne5.}
      h3 Bxf3 {Gives up the bishop to keep a solid structure.}
-     Qxf3 e6 {All your pawns stand on light squares, so your dark bishop is good.}`,
+     Qxf3 e6 {Your center pawns stand on light squares, so your dark bishop is good.}`,
     "Play ...Nf6, ...Nbd7 and ...Be7, then castle. White has two bishops, so keep the position closed. Taking on e4 and playing ...Bb4 are useful ideas."),
   line("b", "Caro-Kann Defense", "caro-fantasy", "Fantasy (3.f3)",
     `e4 c6
@@ -619,7 +619,7 @@ export const BLACK_LINES = [
     "Develop with ...Bd6 or ...Bc5 and castle. When White plays e4, trade or keep the tension, and use your space. Trading on f3 is fine if h3 comes."),
   line("b", "Against Bird's Opening", "vs-bird", "Fianchetto setup",
     `f4 d5 {Controls e4.}
-     Nf3 g6 {Your bishop takes the diagonal that f4 weakened.}
+     Nf3 g6 {Your bishop will take the long diagonal from g7.}
      e3 Bg7
      Be2 Nf6
      O-O O-O {King safe and no targets.}`,
