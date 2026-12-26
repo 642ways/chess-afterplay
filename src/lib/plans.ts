@@ -5,7 +5,7 @@ import type { Color } from "./types";
 
 /*
  * Middlegame trainer: a position, a few plans, and why one of them is best.
- * The positions are in src/data/plans.ts; the screen is PlanTrainer.tsx.
+ * The positions are in src/data/plans/; the screen is PlanTrainer.tsx.
  */
 
 export interface Plan {

@@ -161,7 +161,7 @@ on the board, read why it works or doesn't, then step through the best plan. Pos
 king, break in the center, improve your pieces, weak pawns, trades, stop their plan) or come mixed, and the ones you
 miss come back. Some opening lines link to a middlegame that grows out of them.
 
-The positions are in `src/data/plans.ts` and the logic is in `src/lib/plans.ts`. Every plan was scored with Stockfish
+The positions are in `src/data/plans/` and the logic is in `src/lib/plans.ts`. Every plan was scored with Stockfish
 before it went in: the wrong ones are at least a third of a pawn worse. Results stay in the browser.
 
 ## Endgame trainer
