@@ -37,6 +37,10 @@ After a review, **Copy link** copies the page address. The game itself is in the
 That part never reaches the server, and nothing is stored anywhere. Whoever opens the link runs the same analysis in their own browser
 (or, if that browser already reviewed the game, sees it at once).
 
+Apps that show a preview of a link get the picture from `src/app/opengraph-image.tsx`, made once at build time from the
+site's own board and pieces. It is the same for every page: what comes after `#` never reaches the server, so a preview
+can't show the game itself.
+
 ## Run it locally
 
 ```bash

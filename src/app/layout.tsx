@@ -3,8 +3,11 @@ import { LOOK_SCRIPT } from "@/lib/settings";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://chessafterplay.vercel.app"), // link previews need full addresses
   title: "Afterplay: chess game review",
-  description: "Paste a PGN or import a chess.com or Lichess game. Stockfish grades every move and scores each player's accuracy, right in your browser.",
+  description: "Review your chess.com and Lichess games for free, with no account: Stockfish grades every move. Then practice openings, middlegames and endgames, or play a bot.",
+  openGraph: { type: "website", siteName: "Afterplay" },
+  twitter: { card: "summary_large_image" }, // the picture is opengraph-image.tsx
 };
 
 export const viewport: Viewport = {

@@ -50,7 +50,7 @@ const Question = ({ x = 10 }: { x?: number }) => (
 const small = (k: number) => `translate(10 10) scale(${k}) translate(-10 -10)`;
 const check = <path d="M5.8 10.4 8.7 13.1 14.2 6.9" />;
 
-const SYMBOL: Record<Classification, React.ReactNode> = {
+export const SYMBOL: Record<Classification, React.ReactNode> = {
   brilliant: (
     <>
       <Exclamation x={7.9} />
