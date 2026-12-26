@@ -158,7 +158,7 @@ its own storage, so the progress saved in Safari would seem to be gone.
 
 ## Middlegame trainer
 
-`/middlegame` shows 61 middlegame positions, some from famous games, each with three or four plans. Pick one from the list or play its move
+`/middlegame` shows 92 middlegame positions, some from famous games, each with three or four plans. Pick one from the list or play its move
 on the board, read why it works or doesn't, then step through the best plan. Positions are grouped by theme (attack the
 king, break in the center, improve your pieces, weak pawns, trades, stop their plan) or come mixed, and the ones you
 miss come back. Some opening lines link to a middlegame that grows out of them.

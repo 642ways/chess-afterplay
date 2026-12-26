@@ -8,7 +8,7 @@ import { TRADES } from "./trades";
 
 /*
  * The middlegame trainer's positions, one file for each theme. The first plan in each is the best one.
- * Every plan was scored with Stockfish (depth 16 and 17): the best is the engine's first choice,
+ * Every plan was scored with Stockfish (depth 16 to 18): the best is the engine's first choice,
  * close to it, or wins just as surely, and each of the others came out at least a third of a pawn worse.
  * Ids are the keys of saved results: don't change them.
  */
