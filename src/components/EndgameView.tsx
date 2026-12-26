@@ -2,10 +2,11 @@
 
 import { Chess } from "chess.js";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { boardUrl } from "@/lib/board-url";
 import { place, searchFen, sideOf, verdict, type Ending, type Over } from "@/lib/endings";
 import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { colorName, other } from "@/lib/score";
-import { boardUrl } from "./AnalysisBoard";
+import { focusTitle } from "@/lib/show";
 import { Board } from "./Board";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
@@ -256,7 +257,7 @@ export function EndgameView({ ending, known, onResult, onNext, onList }: Props) 
                 All endgames
               </button>
             </div>
-            <h1 className="panel-title">{ending.name}</h1>
+            <h1 className="panel-title" ref={focusTitle} tabIndex={-1}>{ending.name}</h1>
           </div>
 
           <div className="panel-scroll">

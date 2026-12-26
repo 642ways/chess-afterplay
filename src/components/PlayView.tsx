@@ -15,12 +15,13 @@ import { uciToSan } from "@/lib/pgn";
 import { isPlanLine } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName, other } from "@/lib/score";
+import { focusTitle } from "@/lib/show";
 import { playSound } from "@/lib/sound";
-import { SPOT_ID } from "@/lib/spot";
+import { BOARD_ID, SPOT_ID } from "@/lib/spot";
 import type { PositionEval } from "@/lib/types";
 import { useClock } from "@/lib/use-clock";
 import { getSettings } from "@/lib/use-settings";
-import { lineMoves } from "@/lib/trainer";
+import { fenAt, lineMoves, moveLabel } from "@/lib/trainer";
 import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
 import { BoardHelp, helpShown, planArrow, useBoardHelp } from "./BoardHelp";
@@ -54,7 +55,7 @@ interface Props {
 
 /** One game against the bot. */
 export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
-  const { elo, you } = game;
+  const { elo, you, startFen = START_FEN } = game;
   const [trial, setTrial] = useState<Trial | null>(null);
   const { sans } = trial?.next ?? game; // the board shows the move while the coach looks
   const coachId = useId();
@@ -64,10 +65,10 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const [resigning, setResigning] = useState(false); // asked once, waiting for the second press
   const [stuck, setStuck] = useState(false); // the bot's engine didn't load
 
-  const steps = useMemo(() => lineMoves(sans), [sans]);
+  const steps = useMemo(() => lineMoves(sans, startFen), [sans, startFen]);
   const result = useMemo(() => resultOf(game), [game]);
   const over = !!result;
-  const fen = steps.at(-1)?.fen ?? START_FEN;
+  const fen = steps.at(-1)?.fen ?? startFen;
   const mine = !over && !trial && yourTurn(game);
   const thinking = !over && !yourTurn(game);
   const { gone, used } = useClock(game, mine, thinking && !stuck, onClock);
@@ -177,10 +178,10 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     const id = ++asked.current;
     setTrial({ next, spent, warning: null });
     setLook(null);
-    Promise.all([was.eval, study(e, lineMoves(next.sans).at(-1)!.fen)]).then(
+    Promise.all([was.eval, study(e, fenAt(next.sans, next.sans.length, startFen))]).then(
       ([a, b]) => {
         if (id !== asked.current) return;
-        const warning = warnAbout(next.sans, a, b);
+        const warning = warnAbout(next.sans, a, b, startFen);
         if (warning) setTrial({ next, spent, warning });
         else change(next);
       },
@@ -223,10 +224,10 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const shownAt = look !== null && look < sans.length ? look : sans.length;
   const back = shownAt < sans.length;
   const last = steps[shownAt - 1];
-  const shownFen = last?.fen ?? START_FEN;
+  const shownFen = last?.fen ?? startFen;
 
   const reply = mine ? steps.at(-1) : undefined; // the bot's last move, while it's your turn
-  const replyFrom = steps.at(-2)?.fen ?? START_FEN; // the position it was played in
+  const replyFrom = steps.at(-2)?.fen ?? startFen; // the position it was played in
   const warning = trial?.warning;
   const status = result
     ? TITLES[result.outcome]
@@ -258,9 +259,11 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
           : mine && game.from?.count === sans.length
             ? game.from.line === SPOT_ID
               ? "This is where your game went wrong. Find something better."
-              : isPlanLine(game.from.line)
-                ? "The position is on the board. Play your plan, and go on from there."
-                : "The opening is on the board. Go on from here."
+              : game.from.line === BOARD_ID
+                ? "Your position is on the board. Go on from here."
+                : isPlanLine(game.from.line)
+                  ? "The position is on the board. Play your plan, and go on from there."
+                  : "The opening is on the board. Go on from here."
             : reply
               ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}`
               : mine
@@ -281,7 +284,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
           {clockText(timeLeft(color))}
         </span>
       )}
-      <TakenPieces path={[START_FEN, ...steps.slice(0, shownAt).map((m) => m.fen)]} color={color} />
+      <TakenPieces path={[startFen, ...steps.slice(0, shownAt).map((m) => m.fen)]} color={color} />
       {!game.clock && (color === you ? mine && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>)}
       {tools && <DrawTools />}
     </div>
@@ -397,17 +400,17 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
           <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, T for the threat, P for a plan, D to draw.</p>
         </div>
 
-        <aside className="panel" aria-label="Practice game">
+        <aside className="panel" aria-label="Game against a bot">
           <div className="panel-head">
             <div className="panel-top">
               <p className="muted panel-opening">You play {colorName(you)}</p>
               {!over && (
-                <button type="button" className="btn btn-quiet btn-small" title="Your game is kept" onClick={onSetup}>
-                  Leave the game
+                <button type="button" className="btn btn-quiet btn-small" onClick={onSetup}>
+                  Save and leave
                 </button>
               )}
             </div>
-            <h1 className="panel-title">Your game against the {elo} bot</h1>
+            <h1 className="panel-title" ref={focusTitle} tabIndex={-1}>Your game against the {elo} bot</h1>
             {game.from && <p className="muted play-from">{game.from.name}</p>}
           </div>
 
@@ -452,7 +455,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
                 <ol className="line-moves" aria-label="Moves so far. Select one to look at it.">
                   {steps.map((m, i) => (
                     <li key={i}>
-                      {i % 2 === 0 && <span className="line-num">{i / 2 + 1}.</span>}
+                      {moveLabel(i, startFen) && <span className="line-num">{moveLabel(i, startFen)}</span>}
                       <button type="button" className="line-move" aria-current={shownAt === i + 1 ? "true" : undefined} onClick={() => goTo(i + 1)}>
                         {m.san}
                       </button>

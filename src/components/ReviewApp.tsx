@@ -3,6 +3,7 @@
 import { Chess } from "chess.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { analyzeGame, DEPTHS, engineCount, type DepthPreset } from "@/lib/analyze";
+import { BOARD_PATH, boardUrl } from "@/lib/board-url";
 import { baseClass, reviewGame, reviewSoFar } from "@/lib/classify";
 import { Engine } from "@/lib/engine";
 import { knownEval, useLiveEval } from "@/lib/live-eval";
@@ -12,13 +13,14 @@ import { winFor } from "@/lib/score";
 import { myNames, yourColor } from "@/lib/me";
 import { judgeAttempt, nextMistake, retryPlies, type Outcome } from "@/lib/retry";
 import { addReview, findReview, loadReviews, storeReviews } from "@/lib/saved-reviews";
-import { colorName } from "@/lib/score";
+import { accuracyText, colorName } from "@/lib/score";
 import { checkPosition, START_FEN } from "@/lib/position";
 import { decodeShare, encodeShare } from "@/lib/share";
 import { unpackGame } from "@/lib/share-codec";
+import { showBoard } from "@/lib/show";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { isTyping } from "@/lib/typing";
-import { AnalysisBoard, BOARD_PATH, boardUrl, type BoardStart } from "./AnalysisBoard";
+import { AnalysisBoard, type BoardStart } from "./AnalysisBoard";
 import { Board } from "./Board";
 import { BoardNotes, DrawTools } from "./BoardNotes";
 import { bestLineFor, CoachCard } from "./CoachCard";
@@ -56,12 +58,6 @@ function readSaved(): GameReview[] {
   } catch {
     return []; // storage blocked
   }
-}
-
-/** On a phone the list of moves is below the board: after choosing one there, bring the board back into view. */
-function showBoard() {
-  const board = document.querySelector(".board-wrap")?.getBoundingClientRect();
-  if (board && board.top < -board.height / 4) window.scrollTo(0, 0);
 }
 
 /** What the board shows instead of the game position: the engine's line, or moves you are trying. */
@@ -164,11 +160,20 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   /** Re-grade a stored review: grading code or the opening book may have changed since it was saved. */
   const openSaved = useCallback(
     async (r: GameReview) => {
-      await loadOpenings();
+      stopEngine();
+      const abort = new AbortController();
+      abortRef.current = abort;
+      try {
+        await loadOpenings();
+      } catch (e) {
+        if (!abort.signal.aborted) setPhase({ kind: "import", error: (e as Error).message }); // offline
+        return;
+      }
+      if (abort.signal.aborted) return; // you opened something else meanwhile
       setFlipped(yourColor(r.game, myNames()) === "b");
       openReview(reviewGame(r.game, r.positions, r.depth));
     },
-    [openReview],
+    [openReview, stopEngine],
   );
 
   const start = useCallback(
@@ -277,6 +282,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         } else if (code) {
           try {
             const g = unpackGame(code);
+            if (g.startFen && !checkPosition(g.startFen).ok) throw new Error("The engine can't take this position.");
             openBoard({ fen: g.startFen ?? START_FEN, sans: g.sans, index: g.sans.length }, undefined, false);
           } catch {
             history.replaceState(null, "", "/");
@@ -972,7 +978,7 @@ function PlayerStrip({ game, color, path, review, children }: { game: ParsedGame
       {children}
       {review && (
         <span className="player-acc" title="Accuracy">
-          {review.accuracy[color].toFixed(1)}
+          {accuracyText(review, color)}
           <span className="sr-only"> accuracy</span>
         </span>
       )}

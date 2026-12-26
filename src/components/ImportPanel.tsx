@@ -12,6 +12,7 @@ import { dayName, fromYourSide, ME_KEY, readMe } from "@/lib/me";
 import { SAMPLE_PGN } from "@/lib/pgn";
 import { readSolved, SOLVED_KEY } from "@/lib/plans";
 import { gameStamp } from "@/lib/saved-reviews";
+import { accuracyText } from "@/lib/score";
 import { today, type Today } from "@/lib/today";
 import { PROGRESS_KEY, readProgress } from "@/lib/trainer";
 import type { GameReview } from "@/lib/types";
@@ -43,7 +44,7 @@ interface GameList {
   at: number; // when this was asked, for "Today" and "Yesterday"
 }
 
-function fetchGames(source: string, user: string, before?: string): Promise<GameList> {
+function fetchGames(source: string, user: string, before?: string, tries = 3): Promise<GameList> {
   const url = `/api/games?source=${source}&user=${encodeURIComponent(user)}${before ? `&before=${encodeURIComponent(before)}` : ""}`;
   const known = asked.get(url);
   if (known && Date.now() - known.at < 60_000) return known.answer;
@@ -52,6 +53,8 @@ function fetchGames(source: string, user: string, before?: string): Promise<Game
     if (!res) throw new Error("The games didn't load. Check your connection.");
     const body = (await res.json().catch(() => null)) as { games?: GameSummary[]; next?: string | null; error?: string } | null;
     if (!res.ok || !body?.games) throw new Error(body?.error ?? "The site didn't return any games. Try again in a minute.");
+    // A month can have nothing but variants: look a little further back.
+    if (!body.games.length && body.next && tries > 0) return fetchGames(source, user, body.next, tries - 1);
     return { games: body.games, next: body.next ?? null, at: Date.now() };
   })();
   asked.set(url, { at: Date.now(), answer });
@@ -146,6 +149,7 @@ export function ImportPanel({ onAnalyze, onBoard, error, reviews, onOpen }: Prop
               value={pgn}
               onChange={(e) => setPgn(e.target.value)}
             />
+            <p className="fineprint">A PGN is a game written out as text. You can copy it from a finished game on chess.com or Lichess.</p>
             <DepthPicker id={ids.depth} preset={preset} setPreset={choosePreset} />
             {problem}
             <div className="actions">
@@ -187,7 +191,7 @@ export function ImportPanel({ onAnalyze, onBoard, error, reviews, onOpen }: Prop
                     </span>
                     <span className="gamelist-meta">
                       <span className="gamelist-result">
-                        {r.accuracy.w.toFixed(1)} · {r.accuracy.b.toFixed(1)}
+                        {accuracyText(r, "w")} · {accuracyText(r, "b")}
                       </span>
                       <span className="muted">accuracy</span>
                     </span>
@@ -228,7 +232,7 @@ export function ImportPanel({ onAnalyze, onBoard, error, reviews, onOpen }: Prop
           </li>
           <li>
             <Link href="/play" className="gamelist-item">
-              <Tool name="Practice game" text="Play a bot at the rating you choose, then review the game." />
+              <Tool name="Play a bot" text="Choose its rating, play, then review the game." />
             </Link>
           </li>
           <li>
@@ -325,7 +329,7 @@ function DepthPicker({ id, preset, setPreset }: { id: string; preset: DepthPrese
   return (
     <div className="depth">
       <span id={id} className="field-label">
-        Analysis
+        How deep to look
       </span>
       <div className="segmented segmented-small" role="group" aria-labelledby={id}>
         {(Object.keys(DEPTHS) as DepthPreset[]).map((p) => (

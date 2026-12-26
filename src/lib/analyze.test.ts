@@ -90,6 +90,44 @@ describe("sharing work between engines", () => {
   });
 });
 
+describe("engines that stop", () => {
+  class Breaks extends FakeEngine {
+    constructor(private after: number) {
+      super();
+    }
+    async analyze(fen: string, opts: { multiPv: number }) {
+      if (this.searched.length >= this.after) throw new Error("out of memory");
+      return super.analyze(fen, opts);
+    }
+  }
+
+  it("leaves the work to the others, with the same review", async () => {
+    const one = await analyzeGame(RUY, "fast", [new FakeEngine()], () => undefined, never);
+    for (const after of [0, 2, 5]) {
+      const seen: Progress[] = [];
+      expect(await analyzeGame(RUY, "fast", [new Breaks(after), new FakeEngine()], (p) => seen.push(p), never)).toEqual(one);
+      expect(seen.at(-1)).toMatchObject({ done: 17, total: 17 });
+    }
+  });
+
+  it("gives up when none is left", async () => {
+    await expect(analyzeGame(RUY, "fast", [new Breaks(0), new Breaks(2)], () => undefined, never)).rejects.toThrow("out of memory");
+  });
+});
+
+describe("a game drawn by its last move", () => {
+  const seesaw = "1. Nf3 Nf6 2. Ng1 Ng8 3. Nf3 Nf6 4. Ng1 Ng8";
+  it("counts a third repetition as a draw, whatever the engine thinks of the position", async () => {
+    const r = await analyzeGame(parsePgn(`[Result "1/2-1/2"]\n\n${seesaw} 1/2-1/2`), "fast", [new FakeEngine()], () => undefined, never);
+    expect(r.positions.at(-1)!.score).toEqual({ kind: "over", result: "1/2-1/2" });
+    expect(r.positions[4].score.kind).toBe("cp"); // only at the end
+  });
+  it("leaves the end alone when the game went on, or was given up", async () => {
+    const r = await analyzeGame(parsePgn(`${seesaw} *`), "fast", [new FakeEngine()], () => undefined, never);
+    expect(r.positions.at(-1)!.score.kind).toBe("cp");
+  });
+});
+
 describe("progress", () => {
   it("counts every position, over all the games", async () => {
     const seen: Progress[] = [];

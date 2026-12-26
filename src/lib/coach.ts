@@ -19,9 +19,9 @@ export interface Warning {
   reply?: { from: string; to: string }; // what the other side does about it, for the arrow
 }
 
-function gameMove(sans: string[], at: number): GameMove | undefined {
+function gameMove(sans: string[], at: number, startFen?: string): GameMove | undefined {
   if (at < 0) return undefined;
-  const fenBefore = fenAt(sans, at);
+  const fenBefore = fenAt(sans, at, startFen);
   const m = new Chess(fenBefore).move(sans[at]);
   return {
     ply: at + 1,
@@ -38,12 +38,12 @@ function gameMove(sans: string[], at: number): GameMove | undefined {
 }
 
 /** What to say about the last of these moves, or null when it is fine. before and after: the positions around it. */
-export function warnAbout(sans: string[], before: PositionEval, after: PositionEval): Warning | null {
-  const move = gameMove(sans, sans.length - 1)!;
+export function warnAbout(sans: string[], before: PositionEval, after: PositionEval, startFen?: string): Warning | null {
+  const move = gameMove(sans, sans.length - 1, startFen)!;
   const loss = winFor(before.score, move.color) - winFor(after.score, move.color);
   if (before.lines[0]?.pv[0] === move.uci || baseClass(loss, false) !== "blunder") return null;
 
-  const reason = moveReason(move, before, after, gameMove(sans, sans.length - 2));
+  const reason = moveReason(move, before, after, gameMove(sans, sans.length - 2, startFen));
   // Nothing is lost at once, but a chance is. Finding it is yours to do, so this doesn't say where it is.
   if (reason.why.startsWith("missed")) {
     return {

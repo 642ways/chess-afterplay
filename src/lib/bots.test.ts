@@ -84,6 +84,11 @@ describe("chooseMove", () => {
     expect(shares(lines, FREE_KNIGHT, 400).d1d5).toBeGreaterThan(0.6);
   });
 
+  it("walks the king in an endgame, also when a set-up position says it is move 1", () => {
+    const fen = "8/5k2/8/8/8/8/5PK1/R7 w - - 0 1";
+    const lines = [cp("g2f3", 500), cp("a1b1", 500)];
+    expect(shares(lines, fen, 800).g2f3).toBeGreaterThan(0.4);
+  });
   it("brings pieces out in the opening rather than walking the king", () => {
     const share = shares([cp("g1f3", 0), cp("a2a4", 0), cp("e2e4", 0)], START, 400);
     expect(share.g1f3).toBeGreaterThan(share.a2a4 * 2);

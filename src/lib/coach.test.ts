@@ -43,6 +43,16 @@ describe("the coach", () => {
     expect(w?.reply).toEqual({ from: "d8", to: "h4" });
   });
 
+  it("works in a game from another position, also for its first move", () => {
+    // Black moves first, and White's queen takes back.
+    const start = "3qk3/8/8/8/8/8/3P4/3QK3 b - - 0 12";
+    const before = { fen: start, score: cp(100), lines: [{ score: cp(100), pv: ["d8d5"], depth: 14 }] };
+    const after = { fen: "4k3/8/8/8/8/8/3q4/3QK3 w - - 0 13", score: cp(900), lines: [{ score: cp(900), pv: ["d1d2"], depth: 14 }] };
+    const w = warnAbout(["Qxd2+"], before, after, start);
+    expect(w?.title).toContain("Qxd2+");
+    expect(w?.reply).toEqual({ from: "d1", to: "d2" });
+  });
+
   it("works for Black", () => {
     // 1. e4 e5 2. Nf3 Qg5 leaves the queen to the knight.
     const w = warnAbout("e4 e5 Nf3 Qg5".split(" "), at("e4 e5 Nf3", cp(30), "b8c6"), at("e4 e5 Nf3 Qg5", cp(800), "f3g5", "d7d6"));

@@ -175,6 +175,67 @@ describe("a game from an opening line", () => {
   });
 });
 
+describe("a game from another position", () => {
+  // Black is to move, and it is move 12.
+  const startFen = "r3k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+  const line = { id: "x", name: "X", opening: "O", plan: "", side: "b" as Color, sans: [] as string[], notes: {}, startFen };
+  const start = () => startGame({ elo: 800, you: "w", line, time: { base: 1000, inc: 0 } }, 1);
+  const play = (g: BotGame, moves: string) => moves.split(" ").reduce((now, uci) => playMove(now, uci, 100)!, g);
+
+  it("starts there, on your turn, with your clock", () => {
+    const g = start();
+    expect(g).toMatchObject({ you: "b", startFen, sans: [] });
+    expect(yourTurn(g)).toBe(true);
+    const one = play(g, "a8a1");
+    expect(one.sans).toEqual(["Ra1+"]);
+    expect(yourTurn(one)).toBe(false);
+    expect(one.clock).toMatchObject({ b: 900, w: 1000 });
+  });
+
+  it("takes back to its start and no further", () => {
+    expect(canTakeBack(start())).toBe(false);
+    const one = play(start(), "a8a1");
+    expect(takeBack(one).sans).toEqual([]);
+    expect(takeBack(play(one, "e1d2")).sans).toEqual([]);
+    const later = startGame({ elo: 800, you: "w", line: { ...line, sans: ["Ra1+"], side: "w" } }, 1);
+    expect(canTakeBack(later)).toBe(false);
+    expect(takeBack(play(later, "e1d2 a1a8")).sans).toEqual(["Ra1+"]);
+  });
+
+  it("starts again from the same position", () => {
+    expect(again({ ...play(start(), "a8a1 e1d2"), resigned: true }, "w", 2)).toEqual({ ...start(), id: 2 });
+  });
+
+  it("knows how it ended", () => {
+    expect(resultOf(start())).toBeNull();
+    const mate = { ...start(), startFen: "r5k1/8/8/8/8/8/5PPP/6K1 b - - 0 30", sans: ["Ra1#"] };
+    expect(resultOf(mate)).toMatchObject({ outcome: "won", score: "0-1" });
+    // The start position counts as the first time.
+    const shuffle = "a8b8 e1d1 b8a8 d1e1";
+    expect(resultOf(play(start(), shuffle))).toBeNull();
+    expect(resultOf(play(start(), `${shuffle} ${shuffle}`))).toMatchObject({ outcome: "drew", text: expect.stringContaining("three times") });
+    // And the quiet moves before it count too.
+    const quiet = { ...start(), startFen: startFen.replace(" 0 12", " 99 80") };
+    expect(resultOf(play(quiet, "a8a7"))).toMatchObject({ outcome: "drew", text: expect.stringContaining("Fifty moves") });
+  });
+
+  it("opens its review from there, with the right move numbers", async () => {
+    const pgn = pgnOf(play(start(), "a8a1 e1d2 a1a8"));
+    expect(pgn).toContain("12... Ra1+ 13. Kd2 Ra8 *");
+    const shared = await decodeShare(`#${await encodeShare(parsePgn(pgn), "fast")}`);
+    const review = parsePgn(shared!.pgn);
+    expect(review).toMatchObject({ startFen, white: "Bot (800)", black: "You" });
+    expect(review.moves.map((m) => m.san)).toEqual(["Ra1+", "Kd2", "Ra8"]);
+  });
+
+  it("comes back after a reload, and is dropped when its position is damaged", () => {
+    const g = play(start(), "a8a1 e1d2");
+    expect(readGame(JSON.stringify(g))).toEqual(g);
+    const damaged = ["", "x", 5, null, {}, "8/8/8/8/8/8/8/8 w - - 0 1", "r3k3/8/8/8/8/8/4P3/4K3", startFen.replace(" b ", " w ")];
+    for (const bad of damaged) expect(readGame(JSON.stringify({ ...g, startFen: bad }))).toBeNull();
+  });
+});
+
 describe("a game with a clock", () => {
   const start = () => startGame({ elo: 800, you: "w", time: { base: 300_000, inc: 2000 } }, 1);
 

@@ -30,6 +30,16 @@ describe("keeping games", () => {
     expect(addGame([], game(1, { from }), 10)).toEqual([]);
   });
 
+  it("keeps a game from another position, and drops one whose position is damaged", () => {
+    const startFen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+    const from = { line: "x", name: "X", plan: "", count: 1 };
+    const kings = game(1, { startFen, from, sans: "Ke7 e4 Ke6 e5 Kxe5".split(" "), resigned: false });
+    const list = addGame([], kings, 10);
+    expect(list).toMatchObject([{ outcome: "drew" }]);
+    expect(readRecord(JSON.stringify(list))).toEqual(list);
+    expect(readRecord(JSON.stringify([{ ...list[0], game: { ...kings, startFen: "8/8 w" } }]))).toEqual([]);
+  });
+
   it("drops the oldest when there are too many", () => {
     let list: PastGame[] = [];
     for (let i = 1; i <= KEEP + 5; i++) list = addGame(list, game(i), i);

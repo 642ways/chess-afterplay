@@ -74,7 +74,7 @@ export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }
             "Try your own moves"
           )}
         </h2>
-        <span className="chip" title={live ? `Engine evaluation, depth ${live.depth}` : "Engine evaluation"}>
+        <span className="chip" aria-live="off" title={live ? `Engine evaluation, depth ${live.depth}` : "Engine evaluation"}>
           {live ? formatScore(live.score) : "…"}
         </span>
       </div>
@@ -83,7 +83,7 @@ export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }
       </p>
 
       {explore.moves.length > 0 && (
-        <div className="line">
+        <div className="line" aria-live="off">
           <div className="line-head">
             <span className="line-title">Your moves</span>
           </div>
@@ -108,7 +108,7 @@ export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }
       )}
 
       {line.length > 0 && (
-        <div className="line">
+        <div className="line" aria-live="off">
           <div className="line-head">
             <span className="line-title">Engine&apos;s line for {colorName(toMove)}</span>
             {live && <span className="line-score">depth {live.depth}{live.done ? "" : ", thinking"}</span>}

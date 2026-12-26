@@ -99,17 +99,17 @@ describe("planLine", () => {
       plan: "Defend. Defend.",
     });
   });
-  it("isn't there for a position without the moves that led to it", () => {
-    expect(planLine({ ...plan, start: "5rk1/pp3ppp/4pn2/8/8/4PN2/PP3PPP/2R3K1 w - - 0 1" }, THEMES)).toBeNull();
+  it("begins at the position itself when the moves that led to it aren't known", () => {
+    const fen = "5rk1/pp3ppp/4pn2/8/8/4PN2/PP3PPP/2R3K1 w - - 0 1";
+    expect(planLine({ ...plan, start: fen }, THEMES)).toMatchObject({ side: "w", sans: [], startFen: fen });
   });
   it("has an id that no opening line has", () => {
     expect(isPlanLine("middle:t")).toBe(true);
     expect(LINES.some((l) => isPlanLine(l.id))).toBe(false);
   });
   it("starts a game against a bot at every position, on your turn", () => {
-    const lines = PLANS.flatMap((p) => planLine(p, THEMES) ?? []);
-    expect(lines.length).toBeGreaterThanOrEqual(60);
-    for (const line of lines) {
+    for (const p of PLANS) {
+      const line = planLine(p, THEMES);
       const g = startGame({ elo: 800, you: line.side === "w" ? "b" : "w", line }, 1);
       expect(yourTurn(g)).toBe(true);
       expect(canTakeBack(g)).toBe(false);

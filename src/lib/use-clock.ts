@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clockText } from "./bot-clock";
 import { spend, type BotGame } from "./bot-game";
+import { other } from "./score";
 
 const TICK_MS = 100;
 
@@ -53,7 +55,11 @@ export function useClock(game: BotGame, yours: boolean, bots: boolean, onSpent: 
       if (yours && ms >= game.clock![game.you]) {
         since.current = null;
         latest.current.onSpent(spend(game, ms));
-      } else setGone({ game, ms });
+      } else {
+        // Only when the clock shows something else, or the whole page is drawn again ten times a second.
+        const left = game.clock![yours ? game.you : other(game.you)];
+        setGone((was) => (was?.game === game && clockText(left - was.ms) === clockText(left - ms) ? was : { game, ms }));
+      }
     }, TICK_MS);
     return () => clearInterval(t);
   }, [running, yours, game]);

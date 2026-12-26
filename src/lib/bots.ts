@@ -83,8 +83,8 @@ function worth(score: Score, white: boolean): number {
 }
 
 /** How natural a move looks in the opening: pieces out and castling, not king walks and edge pawns. */
-function habit(move: Move, moveNumber: number): number {
-  if (moveNumber > 10) return 1;
+function habit(move: Move, moveNumber: number, men: number): number {
+  if (moveNumber > 10 || men < 24) return 1; // a position someone set up can be an endgame at move 1
   if (move.isKingsideCastle() || move.isQueensideCastle()) return 3;
   if (move.piece === "k") return 0.3;
   const back = move.color === "w" ? "1" : "8";
@@ -106,6 +106,7 @@ export function chooseMove(lines: EngineLine[], fen: string, elo: number, random
   const legal = new Map(chess.moves({ verbose: true }).map((m) => [m.from + m.to + (m.promotion ?? ""), m]));
   if (legal.size === 0) throw new Error("The game is over.");
   const level = levelFor(clampElo(elo));
+  const men = fen.split(" ")[0].replace(/[^a-z]/gi, "").length;
   const white = chess.turn() === "w";
   const spread = level.spread * (random() < level.slip ? SLIP : 1);
 
@@ -124,7 +125,7 @@ export function chooseMove(lines: EngineLine[], fen: string, elo: number, random
 
   const weights = options.map(({ move, value }) => {
     const eager = move.captured || move.san.includes("+") ? level.pull : 0;
-    return Math.exp((value - best + eager) / spread) * habit(move, chess.moveNumber());
+    return Math.exp((value - best + eager) / spread) * habit(move, chess.moveNumber(), men);
   });
   let left = random() * weights.reduce((a, b) => a + b, 0);
   const at = weights.findIndex((w) => (left -= w) < 0);

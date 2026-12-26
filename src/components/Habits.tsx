@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { LINES } from "@/data/training-lines";
 import { analyzeGames, engineCount } from "@/lib/analyze";
+import { boardUrl } from "@/lib/board-url";
 import { clockFindings, moveTime } from "@/lib/clock";
 import { Engine } from "@/lib/engine";
 import {
@@ -40,7 +40,7 @@ import { progressPoints, stampChecked } from "@/lib/progress";
 import type { Why } from "@/lib/reasons";
 import { colorName } from "@/lib/score";
 import { readStored } from "@/lib/stored";
-import { boardUrl } from "./AnalysisBoard";
+import type { TrainLine } from "@/lib/trainer";
 import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
 import { StyleSection } from "./StyleSection";
@@ -777,7 +777,15 @@ const timeLeft = (ms: number) => (ms < 60_000 ? "less than a minute left" : `abo
 const record = (t: Tally) => `${t.wins}, ${t.draws}, ${t.losses}`;
 
 function FindingCard({ finding }: { finding: Finding }) {
-  const line = finding.row && !finding.good ? lineFor(finding.row.list, LINES) : undefined;
+  const list = finding.good ? undefined : finding.row?.list;
+  const [line, setLine] = useState<TrainLine>();
+  useEffect(() => {
+    let gone = false;
+    if (list) import("@/data/training-lines").then(({ LINES }) => !gone && setLine(lineFor(list, LINES)), () => undefined);
+    return () => {
+      gone = true;
+    };
+  }, [list]);
   const link = line ? { href: `/train#line=${line.id}`, label: `Train a line: ${line.name}` } : finding.link;
   return (
     <li className="coach" style={{ "--tone": finding.good ? "var(--c-best)" : "var(--c-mistake)" } as React.CSSProperties}>

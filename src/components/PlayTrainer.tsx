@@ -22,7 +22,7 @@ import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
 import { isPlanLine, planLine } from "@/lib/plans";
 import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
-import { SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
+import { BOARD_ID, BOARD_KEY, SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
 import { latest, readStored, writeStored } from "@/lib/stored";
 import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
 import { getSettings } from "@/lib/use-settings";
@@ -48,8 +48,8 @@ const store = (key: string, value: BotGame | PlaySettings | PastGame[]) => write
  * A practice game against a bot. The address says what's open, so Back works:
  *   /play        choosing the bot
  *   /play#game   the game, which is kept until you start another one
- *   /play#line=<id>  comes from the opening trainer, the middlegame trainer (planLine), or a review (spot.ts):
- *                    choosing the bot, with that line chosen
+ *   /play#line=<id>  comes from the opening trainer, the middlegame trainer (planLine), a review or the
+ *                    analysis board (both spot.ts): choosing the bot, with that line chosen
  */
 export function PlayTrainer() {
   const [game, setGame] = useState<BotGame | null>(null);
@@ -68,7 +68,7 @@ export function PlayTrainer() {
       const saved = readGame(known.current);
       setGame(saved);
       setGames(readRecord(readStored(RECORD_KEY)));
-      const all = [...LINES, ...readSpot(readStored(SPOT_KEY)), ...readOwnLines(readStored(OWN_KEY))];
+      const all = [...LINES, ...readSpot(readStored(SPOT_KEY)), ...readSpot(readStored(BOARD_KEY), BOARD_ID), ...readOwnLines(readStored(OWN_KEY))];
       const progress = readProgress(readStored(PROGRESS_KEY));
       setLines({ all, known: all.filter((l) => l.own || Object.hasOwn(progress, l.id)) });
 
@@ -85,8 +85,8 @@ export function PlayTrainer() {
     const addMiddlegame = async (id: string) => {
       const data = await import("@/data/plans").catch(() => null);
       const plan = data?.PLANS.find((p) => id.endsWith(`:${p.id}`));
-      const line = plan && planLine(plan, data!.THEMES);
-      if (!line || gone) return;
+      if (!plan || gone) return;
+      const line = planLine(plan, data!.THEMES);
       setLines((l) => ({ ...l, all: [line, ...l.all.filter((x) => x.id !== id)] }));
       setSettings((s) => (s.line === null ? { ...s, line: id } : s)); // unless you chose something else meanwhile
     };
@@ -156,7 +156,7 @@ export function PlayTrainer() {
 
   return (
     <div className={`app ${open && game ? "practicing" : ""}`}>
-      <Topbar current="practice" onCurrent={() => show("setup")} onClose={open && game ? () => show("setup") : undefined} closeLabel="Leave the game" />
+      <Topbar current="practice" onCurrent={() => show("setup")} onClose={open && game ? () => show("setup") : undefined} closeLabel={game && resultOf(game) ? "Choose a bot" : "Save and leave"} />
 
       <main className="main">
         {open && game ? (
@@ -275,12 +275,12 @@ function Setup({
             Start from
           </label>
           <LineSelect id={ids.line} lines={lines} value={line?.id ?? ""} onChoose={(id) => onChoose({ ...settings, line: id })} />
-          {line && <p className="fineprint play-line">{movesText(line.sans)}</p>}
+          {!!line?.sans.length && <p className="fineprint play-line">{movesText(line.sans, Infinity, line.startFen)}</p>}
         </div>
 
         <div>
           <p className="field-label" id={ids.side}>
-            {line ? `Play as (${line.id === SPOT_ID ? "your side in that game" : `this ${isPlanLine(line.id) ? "position" : "line"} is for ${colorName(line.side)}`})` : "Play as"}
+            {line ? `Play as (${line.id === SPOT_ID ? "your side in that game" : `this ${line.id === BOARD_ID || isPlanLine(line.id) ? "position" : "line"} is for ${colorName(line.side)}`})` : "Play as"}
           </p>
           <div className="segmented" role="group" aria-labelledby={ids.side}>
             {SIDES.map((s) => (

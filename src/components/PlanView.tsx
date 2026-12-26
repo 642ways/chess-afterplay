@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { THEMES } from "@/data/plans";
+import { boardUrl } from "@/lib/board-url";
 import { choices, planLine, planSteps, setupOf, type Choice, type Plan } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
-import { boardUrl } from "./AnalysisBoard";
+import { focusTitle, showBoard } from "@/lib/show";
 import { Board } from "./Board";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { IconButton } from "./IconButton";
@@ -29,6 +30,8 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
   const [tried, setTried] = useState<string[]>([]); // moves chosen, in order
   const [other, setOther] = useState(false); // a move on the board that isn't one of the plans
   const [pointed, setPointed] = useState<Choice | null>(null); // the plan under the mouse or keyboard focus
+  const touch = useRef(false); // the last press was a finger: it can't point first and choose after
+  const [seen, setSeen] = useState<string | null>(null); // the plan a finger has pointed at
   const [step, setStep] = useState(0); // moves of the best plan shown on the board
   const [flipped, setFlipped] = useState(setup.side === "b");
 
@@ -117,10 +120,21 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
                 All themes
               </button>
             </div>
-            <h1 className="panel-title">You play {colorName(setup.side)}</h1>
+            <h1 className="panel-title" ref={focusTitle} tabIndex={-1}>You play {colorName(setup.side)}</h1>
           </div>
 
           <div className="panel-scroll">
+            {/* On a phone the buttons under the board aren't there: see .plan-steps. */}
+            {solved && (
+              <div className="retry-actions plan-steps">
+                <button type="button" className="btn btn-plain btn-small" disabled={step === 0} onClick={() => setStep(step - 1)}>
+                  Back
+                </button>
+                <button type="button" className="btn btn-primary btn-small" disabled={step === steps.length} onClick={() => setStep(step + 1)}>
+                  Next move
+                </button>
+              </div>
+            )}
             <p className="plan-ask">
               <BoardText text={plan.ask} {...about} />
             </p>
@@ -135,7 +149,16 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
                       type="button"
                       className={`plan-option ${state}`}
                       aria-disabled={chosen || solved}
-                      onClick={() => choose(o)}
+                      onPointerDown={(e) => {
+                        touch.current = e.pointerType !== "mouse";
+                      }}
+                      onClick={(e) => {
+                        // The first tap shows the arrow, like a mouse does before the click. A key press has no detail.
+                        if (e.detail && touch.current && !solved && !chosen && seen !== o.uci) {
+                          setSeen(o.uci);
+                          setPointed(o);
+                        } else choose(o);
+                      }}
                       onMouseEnter={() => setPointed(o)}
                       onMouseLeave={() => setPointed(null)}
                       onFocus={() => setPointed(o)}
@@ -143,6 +166,7 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
                     >
                       <span className="plan-option-text">{o.text}</span>
                       <span className="plan-option-san">{o.san}</span>
+                      {seen === o.uci && !chosen && !solved && <span className="plan-option-mark">Tap again to choose this plan</span>}
                       {chosen && <span className="plan-option-mark">{o.best ? "Best plan" : "Not this one"}</span>}
                     </button>
                   </li>
@@ -177,7 +201,7 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
                     {steps.map((m, i) => (
                       <li key={i}>
                         {m.label && <span className="line-num">{m.label}</span>}
-                        <button type="button" className="line-move" aria-current={step === i + 1 ? "true" : undefined} onClick={() => setStep(i + 1)}>
+                        <button type="button" className="line-move" aria-current={step === i + 1 ? "true" : undefined} onClick={() => { setStep(i + 1); showBoard(); }}>
                           {m.san}
                         </button>
                       </li>
@@ -196,11 +220,9 @@ export function PlanView({ plan, position, onResult, onNext, onList }: Props) {
                   <button type="button" className="btn btn-primary" onClick={onNext ?? onList}>
                     {onNext ? "Next position" : "All themes"}
                   </button>
-                  {line && (
-                    <a href={`/play#line=${line.id}`} className="btn btn-plain">
-                      Play it against a bot
-                    </a>
-                  )}
+                  <a href={`/play#line=${line.id}`} className="btn btn-plain">
+                    Play it against a bot
+                  </a>
                   <a
                     href={setup.sans.length ? boardUrl(START_FEN, [...setup.sans, ...steps.map((m) => m.san)]) : boardUrl(setup.fen, steps.map((m) => m.san))}
                     className="btn btn-plain"

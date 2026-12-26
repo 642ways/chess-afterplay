@@ -1,5 +1,5 @@
 import { Chess } from "chess.js";
-import { START_FEN } from "./position";
+import { checkPosition, START_FEN } from "./position";
 import type { Color } from "./types";
 
 /*
@@ -17,6 +17,7 @@ export interface TrainLine {
   notes: Record<number, string>; // why you play a move, by its index in sans
   plan: string; // what to do once the line ends
   own?: boolean; // added by you
+  startFen?: string; // where the moves begin, when that isn't the usual start: only for a bot game (spot.ts)
 }
 
 export interface LineStep {
@@ -40,8 +41,8 @@ export function movesAndNotes(text: string): { sans: string[]; notes: Record<num
 }
 
 /** A line's moves with the position after each; stops at the first move that can't be played. */
-export function lineMoves(sans: string[]): LineStep[] {
-  const c = new Chess();
+export function lineMoves(sans: string[], startFen?: string): LineStep[] {
+  const c = new Chess(startFen);
   const out: LineStep[] = [];
   for (const san of sans) {
     try {
@@ -54,9 +55,17 @@ export function lineMoves(sans: string[]): LineStep[] {
   return out;
 }
 
+/** What goes before move `i` of a list: "12." for White, "12..." when Black moves first, else nothing. */
+export function moveLabel(i: number, startFen = START_FEN): string {
+  const [, turn, , , , num] = startFen.split(" ");
+  const ply = turn === "b" ? i + 1 : i;
+  if (ply % 2 === 0) return `${Number(num) + ply / 2}.`;
+  return i === 0 ? `${num}...` : "";
+}
+
 /** "1. e4 e5 2. Nf3", cut after `max` moves of either side. */
-export function movesText(sans: string[], max = Infinity): string {
-  const text = sans.slice(0, max).map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(" ");
+export function movesText(sans: string[], max = Infinity, startFen?: string): string {
+  const text = sans.slice(0, max).map((san, i) => `${moveLabel(i, startFen)} ${san}`.trim()).join(" ");
   return sans.length > max ? `${text}…` : text;
 }
 
@@ -80,8 +89,8 @@ export function matches(line: TrainLine, query: string): boolean {
 }
 
 /** The position before move `at` (0 = the starting position). */
-export function fenAt(sans: string[], at: number): string {
-  return lineMoves(sans.slice(0, at)).at(-1)?.fen ?? START_FEN;
+export function fenAt(sans: string[], at: number, startFen = START_FEN): string {
+  return lineMoves(sans.slice(0, at), startFen).at(-1)?.fen ?? startFen;
 }
 
 // ---------- One run through a line ----------
@@ -224,13 +233,22 @@ export function readProgress(raw: string | null): Progress {
   return out;
 }
 
+/** Whether a saved start position is whole and possible, as this site writes them. */
+export function isStartFen(v: unknown): v is string {
+  const r = typeof v === "string" && checkPosition(v);
+  return r && r.ok && r.fen === v;
+}
+
 /** Lines you added, dropping any that can't be played. */
 export function readOwnLines(raw: string | null): TrainLine[] {
   const v = parseJson(raw);
   if (!Array.isArray(v)) return [];
   return (v as Partial<TrainLine>[]).flatMap((l) => {
-    if (typeof l?.id !== "string" || typeof l.name !== "string" || (l.side !== "w" && l.side !== "b") || !Array.isArray(l.sans) || !l.sans.length) return [];
-    if (lineMoves(l.sans).length !== l.sans.length) return [];
-    return [{ id: l.id, opening: typeof l.opening === "string" ? l.opening : "Your lines", name: l.name, side: l.side, sans: l.sans, notes: {}, plan: "", own: true }];
+    if (typeof l?.id !== "string" || typeof l.name !== "string" || (l.side !== "w" && l.side !== "b") || !Array.isArray(l.sans)) return [];
+    const { startFen } = l;
+    if (startFen === undefined ? !l.sans.length : !isStartFen(startFen)) return [];
+    if (lineMoves(l.sans, startFen).length !== l.sans.length) return [];
+    const line = { id: l.id, opening: typeof l.opening === "string" ? l.opening : "Your lines", name: l.name, side: l.side, sans: l.sans, notes: {}, plan: "", own: true };
+    return [startFen === undefined ? line : { ...line, startFen }];
   });
 }

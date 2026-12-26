@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { START_FEN } from "@/lib/position";
 import { colorName } from "@/lib/score";
+import { focusTitle } from "@/lib/show";
 import {
   answer,
   askHelp,
@@ -182,7 +183,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
                 All lines
               </button>
             </div>
-            <h1 className="panel-title">{line.name}</h1>
+            <h1 className="panel-title" ref={focusTitle} tabIndex={-1}>{line.name}</h1>
           </div>
 
           <div className="segmented" role="group" aria-label="How to train">

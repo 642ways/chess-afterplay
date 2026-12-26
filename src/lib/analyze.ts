@@ -2,6 +2,7 @@ import { Chess } from "chess.js";
 import { reviewSoFar } from "./classify";
 import type { Engine } from "./engine";
 import { loadOpenings } from "./openings";
+import { positionKey } from "./position-hash.mjs";
 import type { GameReview, ParsedGame, PositionEval, Score } from "./types";
 
 export type DepthPreset = "fast" | "standard" | "deep";
@@ -91,25 +92,45 @@ export async function analyzeGames(
 
   await loadOpenings(); // the engines start up in the meantime
 
+  let able = engines; // a phone can run out of memory for one of them
+  const block = async (engine: GameEngine, { index, start }: (typeof queue)[number]) => {
+    const job = jobs[index];
+    await engine.newGame();
+    for (let i = start; i < Math.min(start + BLOCK, job.fens.length); i++) {
+      if (job.results[i]) continue; // done before another engine stopped
+      if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
+      const drawn = i === job.fens.length - 1 && drawnAtEnd(job.game, job.fens);
+      job.results[i] = drawn ? { fen: job.fens[i], lines: [], score: { kind: "over", result: "1/2-1/2" } } : await evaluate(job.fens[i], engine, depth, maxMs, lines);
+      if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
+      const review = reviewSoFar(job.game, job.results, depth, reviews[index]);
+      reviews[index] = review;
+      done++;
+      job.left--;
+      on.onProgress?.({ done, total, game: index, review });
+      if (job.left === 0) on.onGame?.(index, review);
+    }
+  };
   const run = async (engine: GameEngine) => {
     while (next < queue.length) {
-      const { index, start } = queue[next++];
-      const job = jobs[index];
-      await engine.newGame();
-      for (let i = start; i < Math.min(start + BLOCK, job.fens.length); i++) {
-        if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
-        job.results[i] = await evaluate(job.fens[i], engine, depth, maxMs, lines);
-        if (signal.aborted) throw new DOMException("Analysis cancelled", "AbortError");
-        const review = reviewSoFar(job.game, job.results, depth, reviews[index]);
-        reviews[index] = review;
-        done++;
-        job.left--;
-        on.onProgress?.({ done, total, game: index, review });
-        if (job.left === 0) on.onGame?.(index, review);
+      const work = queue[next++];
+      try {
+        await block(engine, work);
+      } catch (e) {
+        able = able.filter((x) => x !== engine);
+        if (signal.aborted || able.length === 0) throw e;
+        queue.push(work); // the ones that are left do it
+        return;
       }
     }
   };
-  await Promise.all(engines.map(run));
+  while (next < queue.length) await Promise.all(able.map(run));
+}
+
+/** A third repetition or fifty quiet moves: the engine looks at one position at a time and can't know. */
+function drawnAtEnd(game: ParsedGame, fens: string[]): boolean {
+  if (game.result !== "1/2-1/2") return false;
+  const last = fens[fens.length - 1];
+  return Number(last.split(" ")[4]) >= 100 || fens.filter((f) => positionKey(f) === positionKey(last)).length >= 3;
 }
 
 /** One position: the engine's lines, or the result when the game is over there. */

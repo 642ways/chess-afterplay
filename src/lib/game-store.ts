@@ -28,6 +28,10 @@ function open(): Promise<IDBDatabase> {
         req.result.close(); // a newer version of the page in another tab needs it
         opening = null;
       };
+      // Safari can end the connection while the page is in the background: the next save opens a new one.
+      req.result.onclose = () => {
+        opening = null;
+      };
       resolve(req.result);
     };
     req.onerror = () => reject(req.error);

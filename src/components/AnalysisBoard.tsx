@@ -3,12 +3,14 @@
 import { Chess } from "chess.js";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { BOARD_PATH, boardUrl } from "@/lib/board-url";
 import { useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { loadOpenings, openingName } from "@/lib/openings";
 import { pvToLine } from "@/lib/pgn";
 import { checkPosition, linePgn, setupFromFen, setupToFen, START_FEN } from "@/lib/position";
 import { formatScore } from "@/lib/score";
-import { packGame } from "@/lib/share-codec";
+import { showBoard } from "@/lib/show";
+import { BOARD_ID, BOARD_KEY, boardLine } from "@/lib/spot";
 import { readStored, writeStored } from "@/lib/stored";
 import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
@@ -40,22 +42,6 @@ const TARGET_DEPTH = 24;
 const DEEP = (multiPv: number): LiveOptions => ({ multiPv, depth: TARGET_DEPTH, maxMs: 30000 });
 const LINES_KEY = "afterplay:board-lines";
 const EXPLORER_KEY = "afterplay:explorer";
-
-export const BOARD_PATH = "/analysis";
-
-/**
- * The board's address: /analysis, plus the position and moves packed after the # when
- * there is anything to keep (the same compact format as review links). The part after
- * the # never reaches the server, so no database is needed.
- */
-export function boardUrl(fen: string, sans: string[]): string {
-  if (fen === START_FEN && sans.length === 0) return BOARD_PATH;
-  try {
-    return `${BOARD_PATH}#${packGame({ level: 0, result: "*", startFen: fen === START_FEN ? undefined : fen, sans })}`;
-  } catch {
-    return BOARD_PATH; // too long to share; the board still works
-  }
-}
 
 function replay(fen: string, sans: string[]): TryMove[] {
   const c = new Chess(fen);
@@ -95,6 +81,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   const { result: live, failed } = useLiveEval(engineOn && !setup ? fen : null, DEEP(lineCount));
 
   const help = useBoardHelp(setup ? null : fen);
+  const forBot = useMemo(() => boardLine(line.startFen, line.moves.slice(0, line.index).map((m) => m.san)), [line]);
 
   useEffect(() => {
     const saved = Number(readStored(LINES_KEY));
@@ -285,7 +272,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                         return (
                           <li key={i}>
                             {num && <span className="line-num">{num}</span>}
-                            <button type="button" className="line-move" aria-current={line.index === i + 1 ? "true" : undefined} onClick={() => go(i + 1)}>
+                            <button type="button" className="line-move" aria-current={line.index === i + 1 ? "true" : undefined} onClick={() => { go(i + 1); showBoard(); }}>
                               {m.san}
                             </button>
                           </li>
@@ -297,12 +284,32 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                   )}
                 </div>
 
-                <FenBox fen={fen} onLoad={loadFen} />
+                <FenBox
+                  fen={fen}
+                  onLoad={(f) => {
+                    loadFen(f);
+                    showBoard();
+                  }}
+                />
 
                 <div className="retry-actions">
-                  <button type="button" className="btn btn-plain btn-small" onClick={() => setSetup({ setup: setupFromFen(fen), tool: "wK" })}>
+                  <button type="button" className="btn btn-plain btn-small" onClick={() => {
+                      setSetup({ setup: setupFromFen(fen), tool: "wK" });
+                      showBoard();
+                    }}
+                  >
                     Set up a position
                   </button>
+                  {forBot && (
+                    <a
+                      href={`/play#line=${BOARD_ID}`}
+                      className="btn btn-plain btn-small"
+                      title="You play the side to move"
+                      onClick={() => writeStored(BOARD_KEY, JSON.stringify(forBot))}
+                    >
+                      Play it against a bot
+                    </a>
+                  )}
                   {line.moves.length > 0 && (
                     <>
                       <button type="button" className="btn btn-plain btn-small" onClick={() => loadFen(line.startFen)}>
@@ -496,7 +503,7 @@ function FenBox({ fen, onLoad }: { fen: string; onLoad: (fen: string) => void })
           {mine.error}
         </p>
       ) : (
-        <p className="fineprint">Paste a FEN from chess.com or Lichess and press Load to analyze that position.</p>
+        <p className="fineprint">A FEN is one line of text that describes a position. Paste one from chess.com or Lichess and press Load.</p>
       )}
     </form>
   );

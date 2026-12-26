@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "vitest";
 import { LINES } from "@/data/training-lines";
 import { loadOpenings, openingName } from "./openings";
 import {
-  answer, askHelp, dueLines, isMyTurn, lineMoves, matches, movesText, otherLine, playReply, readOwnLines, readProgress, readUserLine, record, sectionOf, startDrill, statusText,
+  answer, askHelp, dueLines, fenAt, isMyTurn, lineMoves, matches, moveLabel, movesText, otherLine, playReply, readOwnLines, readProgress, readUserLine, record, sectionOf, startDrill, statusText,
   type Drill, type Progress, type TrainLine,
 } from "./trainer";
 
@@ -74,6 +74,24 @@ describe("movesText", () => {
   test("numbers the moves, and marks where it was cut", () => {
     expect(movesText(["e4", "e5", "Nf3"])).toBe("1. e4 e5 2. Nf3");
     expect(movesText(["e4", "e5", "Nf3"], 2)).toBe("1. e4 e5…");
+  });
+});
+
+describe("moves from another position", () => {
+  // White has just played, so Black moves first, and it is move 12.
+  const start = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+
+  test("are played from there", () => {
+    expect(lineMoves(["Ke7", "e4"], start).map((m) => m.color)).toEqual(["b", "w"]);
+    expect(lineMoves(["Ke7", "e4"])).toEqual([]);
+    expect(fenAt(["Ke7", "e4"], 0, start)).toBe(start);
+    expect(fenAt(["Ke7", "e4"], 1, start)).toBe("8/4k3/8/8/8/8/4P3/4K3 w - - 1 13");
+  });
+
+  test("keep their numbers, also when Black moves first", () => {
+    expect(movesText(["Ke7", "e4", "Kd6"], 9, start)).toBe("12... Ke7 13. e4 Kd6");
+    expect(movesText(["e4", "Ke7"], 9, start.replace("b - - 0 12", "w - - 0 30"))).toBe("30. e4 Ke7");
+    expect([0, 1, 2].map((i) => moveLabel(i))).toEqual(["1.", "", "2."]);
   });
 });
 
@@ -200,6 +218,13 @@ describe("saved data", () => {
     expect(readProgress('{"w":{"level":2,"due":5},"b":null}')).toEqual({ w: { level: 2, due: 5 } });
     const own = { ...white, own: true };
     expect(readOwnLines(JSON.stringify([own, { ...own, id: "bad", sans: ["e4", "Ke3"] }]))).toEqual([own]);
+  });
+
+  test("a line can begin from another position, if that one is possible", () => {
+    const own = { ...white, own: true, sans: [], startFen: "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1" };
+    expect(readOwnLines(JSON.stringify([own]))).toEqual([own]);
+    for (const startFen of ["", "x", 5, null, "8/8/8/8/8/8/8/8 w - - 0 1", "4k3/8/8/8/8/8/4P3/4K3"]) expect(readOwnLines(JSON.stringify([{ ...own, startFen }]))).toEqual([]);
+    expect(readOwnLines(JSON.stringify([{ ...own, startFen: undefined }]))).toEqual([]);
   });
 });
 

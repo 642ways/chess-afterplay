@@ -58,6 +58,8 @@ and a progress bar; it says **Done** when the search ends. The engine switch tur
 - **Paste a FEN** in the box under the moves and press Load. Missing trailing parts are filled in.
 - **Set up a position** with the piece editor: choose a piece, select squares, set the side to move and castling.
 - **Review these moves** sends the line to a full review, graded like a game.
+- **Play it against a bot** starts a practice game from the position on the board, and you play the side to move. It is
+  there once the board has moves or another position, unless the game is over in that position.
 - The address bar holds the board: `/analysis` alone is the starting position; with moves or a set-up position
   they are packed after the `#` (the same compact format as review links), so **Copy link** shares the board as
   it is. The part after `#` never reaches the server, so nothing is stored anywhere.
@@ -188,9 +190,11 @@ every move, so you can leave and go on later.
 - **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
   line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.
 - **Start from a middlegame**: once you've found the plan in the middlegame trainer, **Play it against a bot** starts a game
-  from that position, with the plan next to the board. It is there for every position whose moves are known.
+  from that position, with the plan next to the board.
 - **Start from your own mistake** (`src/lib/spot.ts`): the takeaway in a review has a button to play on from just before your
   most costly mistake. The game up to there works like an opening line, and the browser keeps the last one.
+- **Start from any position**: **Play it against a bot** on the analysis board, also for a pasted FEN or a position you set up.
+  It works the same way (`boardLine` in `spot.ts`). A game that doesn't begin from the usual start keeps its FEN in `startFen`.
 - **Clock** (`src/lib/bot-clock.ts`): none, 5 min, 10 min or 15 | 10. The bot answers at once, so it is given a thinking time
   like a person's: short in the opening, for a recapture or an only move, longer when there is a lot going on, and less as
   its time runs out. Your clock stands still while the coach looks or speaks, and while the page isn't in front.

@@ -1,4 +1,4 @@
-import type { Color, Score } from "./types";
+import type { Color, GameReview, Score } from "./types";
 
 /**
  * White's chance of winning (0..100) from a centipawn score.
@@ -57,6 +57,9 @@ export function describeScore(score: Score, color: Color): string {
   if (a < 2.5) return `clearly better for ${side}`;
   return `winning for ${side}`;
 }
+
+/** A player's accuracy as shown, or a dash without a single move. */
+export const accuracyText = ({ accuracy, game }: GameReview, color: Color) => (game.moves.some((m) => m.color === color) ? accuracy[color].toFixed(1) : "–");
 
 export const colorName = (c: Color) => (c === "w" ? "White" : "Black");
 export const other = (c: Color): Color => (c === "w" ? "b" : "w");

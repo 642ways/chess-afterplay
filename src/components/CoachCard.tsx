@@ -55,6 +55,10 @@ export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry
           Step through the moves, or go straight to the next mistake. A green arrow shows what the engine would have
           played. To try your own idea, move a piece on the board.
         </p>
+        <p className="coach-text">
+          The number beside each move says who is better: + is White, − is Black. 1.0 is about one pawn, and M3 is
+          checkmate in 3 moves.
+        </p>
       </section>
     );
   }
@@ -95,7 +99,7 @@ export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry
       )}
 
       {line.length > 0 && (
-        <div className="line">
+        <div className="line" aria-live="off">
           <div className="line-head">
             <span className="line-title">Best line</span>
             {lineScore && <span className="line-score">{formatScore(lineScore)}</span>}

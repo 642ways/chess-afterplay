@@ -37,6 +37,8 @@ const finished = new Map<string, LiveEval>();
 // The deepest result of searches that were cut short (you played on before they finished).
 const partial = new Map<string, LiveEval>();
 
+const SHOW_MS = 100; // the engine reports many times a second: more than anyone can read, and each one redraws the page
+
 const keyOf = (fen: string, o: LiveOptions) => `${o.multiPv}/${o.depth}/${o.maxMs} ${fen}`;
 
 /** The best quick result for a position: finished, or a cut-short search that got deep enough to trust. */
@@ -86,15 +88,22 @@ export function useLiveEval(fen: string | null, opts: LiveOptions = QUICK): { re
           depth: ls[0].depth,
           done,
         });
+        let newest: LiveEval | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const show = () => {
+          timer = undefined;
+          if (wanted.current?.key === w.key) setStreamed({ key: w.key, r: newest! });
+        };
         const lines = await engine.current!.analyze(w.fen, {
           ...w.opts,
           onUpdate: (ls) => {
             if (!ls[0]) return;
-            const r = toLive(ls, false);
-            if ((partial.get(w.key)?.depth ?? -1) <= r.depth) partial.set(w.key, r);
-            if (wanted.current?.key === w.key) setStreamed({ key: w.key, r });
+            newest = toLive(ls, false);
+            if ((partial.get(w.key)?.depth ?? -1) <= newest.depth) partial.set(w.key, newest);
+            timer ??= setTimeout(show, SHOW_MS);
           },
         });
+        clearTimeout(timer);
         if (stops.current === before && lines[0]) {
           const r = toLive(lines, true);
           finished.set(w.key, r);

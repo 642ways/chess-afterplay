@@ -1,4 +1,5 @@
 import type { Classification, Color, GameReview } from "@/lib/types";
+import { accuracyText } from "@/lib/score";
 import { SPOT_ID, SPOT_KEY, spotLine } from "@/lib/spot";
 import { writeStored } from "@/lib/stored";
 import { takeawayOf } from "@/lib/takeaway";
@@ -6,7 +7,7 @@ import { CLASS_META, CLASS_ORDER, ClassIcon } from "./ClassIcon";
 
 /** Accuracy for each player and how many moves fell into each class. children: what goes in between. */
 export function Summary({ review, onJump, children }: { review: GameReview; onJump: (cls: Classification, color: "w" | "b") => void; children?: React.ReactNode }) {
-  const { game, moves, accuracy } = review;
+  const { game, moves } = review;
   const counts = (color: "w" | "b") => {
     const c: Partial<Record<Classification, number>> = {};
     moves.forEach((m, i) => {
@@ -22,12 +23,12 @@ export function Summary({ review, onJump, children }: { review: GameReview; onJu
       <div className="acc-row">
         <div className="acc acc-white">
           <span className="acc-name">{game.white}</span>
-          <span className="acc-value">{accuracy.w.toFixed(1)}</span>
+          <span className="acc-value">{accuracyText(review, "w")}</span>
           <span className="acc-label">Accuracy</span>
         </div>
         <div className="acc acc-black">
           <span className="acc-name">{game.black}</span>
-          <span className="acc-value">{accuracy.b.toFixed(1)}</span>
+          <span className="acc-value">{accuracyText(review, "b")}</span>
           <span className="acc-label">Accuracy</span>
         </div>
       </div>

@@ -1,23 +1,38 @@
+import { Chess } from "chess.js";
 import { START_FEN } from "./position";
-import { readOwnLines, type TrainLine } from "./trainer";
+import { isStartFen, readOwnLines, type TrainLine } from "./trainer";
 import type { ParsedGame } from "./types";
 
 /*
- * Playing on against a bot from a move in your own game that went wrong. It works like an opening
- * line: the moves before the mistake are played for you, and then it's your turn. The browser keeps
- * the last one you chose.
+ * Playing on against a bot from a move in your own game that went wrong, or from the position on
+ * the analysis board. It works like an opening line: the moves up to there are played for you, and
+ * then it's your turn. The browser keeps the last one you chose of each.
  */
 
 export const SPOT_KEY = "afterplay:play-spot";
 export const SPOT_ID = "your-game";
+export const BOARD_KEY = "afterplay:play-board";
+export const BOARD_ID = "your-board";
 
-/** The game up to just before this move, or null when there is nothing to play for you or it began from another position. */
-export function spotLine(game: ParsedGame, ply: number, label: string): TrainLine | null {
-  const move = game.moves[ply - 1];
-  if (!move || ply < 2 || game.startFen !== START_FEN) return null;
-  const sans = game.moves.slice(0, ply - 1).map((m) => m.san);
-  return { id: SPOT_ID, opening: "Your games", name: `Your game, before ${label}`, side: move.color, sans, notes: {}, plan: "", own: true };
+/** The moves up to a position, where you play the side to move. Null for the usual start, and when the game is over there. */
+function lineTo(startFen: string, sans: string[], id: string, opening: string, name: string): TrainLine | null {
+  const usual = startFen === START_FEN;
+  if (usual && !sans.length) return null;
+  if (!isStartFen(startFen)) return null; // a PGN can begin from an impossible position
+  const c = new Chess(startFen);
+  for (const san of sans) c.move(san);
+  if (c.isGameOver()) return null;
+  return { id, opening, name, side: c.turn(), sans, notes: {}, plan: "", own: true, ...(!usual && { startFen }) };
 }
 
+/** The game up to just before this move, or null when there is nothing to play on from. */
+export function spotLine(game: ParsedGame, ply: number, label: string): TrainLine | null {
+  if (!game.moves[ply - 1]) return null;
+  return lineTo(game.startFen, game.moves.slice(0, ply - 1).map((m) => m.san), SPOT_ID, "Your games", `Your game, before ${label}`);
+}
+
+/** The position on the analysis board, or null when there is nothing to play on from. */
+export const boardLine = (startFen: string, sans: string[]) => lineTo(startFen, sans, BOARD_ID, "Analysis board", "Your position from the analysis board");
+
 /** The saved one, as a list of at most one line. */
-export const readSpot = (raw: string | null): TrainLine[] => readOwnLines(raw === null ? null : `[${raw}]`).map((l) => ({ ...l, id: SPOT_ID }));
+export const readSpot = (raw: string | null, id = SPOT_ID): TrainLine[] => readOwnLines(raw === null ? null : `[${raw}]`).map((l) => ({ ...l, id }));

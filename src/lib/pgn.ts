@@ -1,17 +1,31 @@
 import { Chess } from "chess.js";
+import { checkPosition } from "./position";
 import type { GameMove, ParsedGame } from "./types";
 
 export const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 export class PgnError extends Error {}
 
+/**
+ * What chess.js can't read, but sites and people write: comments in a row, a variation that
+ * begins with a comment, ½-½, the hard spaces of a web page, and more games after the first.
+ */
+const tidy = (pgn: string) =>
+  pgn
+    .replace(/\u00a0/g, " ")
+    .replace(/½-½/g, "1/2-1/2")
+    .replace(/\}\s*\{/g, " ")
+    .replace(/\(\s*\{[^}]*\}/g, "(")
+    .replace(/((?:1-0|0-1|1\/2-1\/2|\*)\s*\n)\s*\[\w+\s+"[\s\S]*$/, "$1");
+
 export function parsePgn(text: string): ParsedGame {
   const trimmed = text.trim();
   if (!trimmed) throw new PgnError("Paste a PGN first.");
   const chess = new Chess();
   try {
-    chess.loadPgn(trimmed);
+    chess.loadPgn(tidy(trimmed));
   } catch (e) {
+    if (/\[Variant "(?:Chess ?960|Fischer)/i.test(trimmed)) throw new PgnError("This is a Chess960 game. Only games of standard chess can be reviewed here.");
     const move = /Invalid move in PGN: (\S+)/.exec(e instanceof Error ? e.message : "")?.[1];
     throw new PgnError(
       move
@@ -22,6 +36,8 @@ export function parsePgn(text: string): ParsedGame {
   const headers = chess.getHeaders();
   const verbose = chess.history({ verbose: true });
   if (verbose.length === 0) throw new PgnError("This PGN has no moves to review.");
+  const start = checkPosition(verbose[0].before);
+  if (!start.ok) throw new PgnError(`This game can't be reviewed: ${start.error}`);
 
   const clocks = new Map<string, number>();
   for (const { fen, comment } of chess.getComments()) {

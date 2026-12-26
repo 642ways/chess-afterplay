@@ -113,12 +113,11 @@ const PLAN_LINE = "middle:";
 /** Whether a line's id is a middlegame position's: see planLine. */
 export const isPlanLine = (id: string) => id.startsWith(PLAN_LINE);
 
-/** The position as a line to start a bot game from, with its best plan to remember, or null when the moves before it aren't known. */
-export function planLine(p: Plan, themes: Theme[]): TrainLine | null {
-  const { sans, side } = setupOf(p);
-  if (sans.length === 0) return null;
+/** The position as a line to start a bot game from, with its best plan to remember. */
+export function planLine(p: Plan, themes: Theme[]): TrainLine {
+  const { fen, sans, side } = setupOf(p);
   const theme = themes.find((t) => t.id === p.theme)!;
-  return { id: PLAN_LINE + p.id, opening: "Middlegame", name: theme.name, side, sans, notes: {}, plan: `${p.plans[0].text}. ${p.lesson}` };
+  return { id: PLAN_LINE + p.id, opening: "Middlegame", name: theme.name, side, sans, notes: {}, plan: `${p.plans[0].text}. ${p.lesson}`, ...(!sans.length && { startFen: fen }) };
 }
 
 /** A position that comes after an opening line you trained, on the same side. */

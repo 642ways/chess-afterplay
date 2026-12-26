@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { canTakeBack, readGame, startGame, yourTurn } from "./bot-game";
 import { parsePgn } from "./pgn";
-import { readSpot, SPOT_ID, spotLine } from "./spot";
+import { START_FEN } from "./position";
+import { BOARD_ID, boardLine, readSpot, SPOT_ID, spotLine } from "./spot";
 
 const game = parsePgn("1. e4 e5 2. Nf3 Nc6 3. Nd4 Nxd4 4. c3 Nc6");
 
@@ -21,15 +22,56 @@ describe("spotLine", () => {
     expect(canTakeBack(g)).toBe(false);
   });
 
-  it("isn't there for the first move, a move that doesn't exist, or a game from another position", () => {
+  it("isn't there for the first move, or a move that doesn't exist", () => {
     expect(spotLine(game, 1, "1. e4")).toBeNull();
     expect(spotLine(game, 99, "")).toBeNull();
-    const other = parsePgn('[SetUp "1"]\n[FEN "4k3/8/8/8/8/8/4P3/4K3 w - - 0 1"]\n\n1. e4 Ke7 2. e5 *');
-    expect(spotLine(other, 3, "2. e5")).toBeNull();
+  });
+
+  it("works for a game from another position, also from its first move", () => {
+    const startFen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+    const other = parsePgn(`[SetUp "1"]\n[FEN "${startFen}"]\n\n12... Ke7 13. e4 Kd6 *`);
+    expect(spotLine(other, 2, "13. e4")).toMatchObject({ side: "w", sans: ["Ke7"], startFen });
+    expect(spotLine(other, 1, "12... Ke7")).toMatchObject({ side: "b", sans: [], startFen });
+    expect(spotLine(game, 5, "3. Nd4")).not.toHaveProperty("startFen");
+  });
+});
+
+describe("boardLine", () => {
+  const ENDING = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 12";
+
+  it("is the position on the board, with the side to move for you", () => {
+    expect(boardLine(ENDING, [])).toMatchObject({ id: BOARD_ID, side: "b", sans: [], startFen: ENDING });
+    expect(boardLine(ENDING, ["Ke7"])).toMatchObject({ side: "w", sans: ["Ke7"], startFen: ENDING });
+    const usual = boardLine(START_FEN, ["e4"])!;
+    expect(usual).toMatchObject({ side: "b", sans: ["e4"] });
+    expect(usual).not.toHaveProperty("startFen");
+  });
+
+  it("starts a game that can be saved, on your turn", () => {
+    for (const line of [boardLine(ENDING, []), boardLine(ENDING, ["Ke7"]), boardLine(START_FEN, ["e4"])]) {
+      const g = startGame({ elo: 800, you: "w", line: line! }, 1);
+      expect(yourTurn(g)).toBe(true);
+      expect(canTakeBack(g)).toBe(false);
+      expect(readGame(JSON.stringify(g))).toEqual(g);
+    }
+  });
+
+  it("isn't there for the usual start, a game that is over, or an impossible position", () => {
+    expect(boardLine(START_FEN, [])).toBeNull();
+    expect(boardLine(START_FEN, ["f3", "e5", "g4", "Qh4#"])).toBeNull();
+    expect(boardLine("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1", [])).toBeNull(); // stalemate
+    expect(boardLine("4k3/8/8/8/8/8/8/4K3 w - - 0 1", [])).toBeNull(); // only kings
+    expect(boardLine(ENDING.replace(" 0 12", " 100 80"), [])).toBeNull(); // fifty moves
+    expect(boardLine(START_FEN, "Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8".split(" "))).toBeNull(); // three times
+    expect(boardLine("8/8/8/8/8/8/8/8 w - - 0 1", [])).toBeNull();
   });
 });
 
 describe("readSpot", () => {
+  it("reads the board's position too", () => {
+    const line = boardLine("4k3/8/8/8/8/8/4P3/4K3 w - - 0 1", [])!;
+    expect(readSpot(JSON.stringify(line), BOARD_ID)).toEqual([line]);
+  });
   it("reads back what was saved", () => {
     const line = spotLine(game, 5, "3. Nd4")!;
     expect(readSpot(JSON.stringify(line))).toMatchObject([{ id: SPOT_ID, name: line.name, side: "w", sans: line.sans, own: true }]);

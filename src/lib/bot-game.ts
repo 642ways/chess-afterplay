@@ -4,7 +4,7 @@ import { ELO_STEP, MAX_ELO, MIN_ELO } from "./bots";
 import { YOU } from "./me";
 import { other } from "./score";
 import { MAX_PLIES } from "./share-codec";
-import { lineMoves, type TrainLine } from "./trainer";
+import { fenAt, isStartFen, lineMoves, movesText, type TrainLine } from "./trainer";
 import type { Color } from "./types";
 
 /*
@@ -16,6 +16,7 @@ export interface BotGame {
   id: number; // when it started, which tells it apart in your record
   elo: number;
   you: Color;
+  startFen?: string; // where sans begin, when that isn't the usual start
   sans: string[];
   resigned: boolean; // by you: the bot never resigns
   coach: boolean; // stops you before a big mistake
@@ -55,21 +56,25 @@ export interface Start {
 export function startGame({ elo, you, coach = false, line, time }: Start, id: number): BotGame {
   const g: BotGame = { id, elo, you: line?.side ?? you, sans: line ? [...line.sans] : [], resigned: false, coach };
   if (line) g.from = { line: line.id, name: line.own ? line.name : `${line.opening}: ${line.name}`, plan: line.plan, count: line.sans.length };
+  if (line?.startFen) g.startFen = line.startFen;
   if (time?.base) g.clock = { base: time.base, inc: time.inc, w: time.base, b: time.base };
   return g;
 }
 
-/** The same game again: rating, coach, clock and opening. */
+/** The same game again: rating, coach, clock and where it started. */
 export function again(g: BotGame, you: Color, id: number): BotGame {
   const next: BotGame = { ...g, id, you: g.from ? g.you : you, sans: g.sans.slice(0, g.from?.count ?? 0), resigned: false };
   if (g.clock) next.clock = { ...g.clock, w: g.clock.base, b: g.clock.base };
   return next;
 }
 
-/** Whether the side to move is yours. The game may be over: see resultOf. */
-export const yourTurn = (g: BotGame) => (g.sans.length % 2 === 0) === (g.you === "w");
+function mover(g: BotGame): Color {
+  const first = g.startFen?.split(" ")[1] === "b" ? "b" : "w";
+  return g.sans.length % 2 === 0 ? first : other(first);
+}
 
-const mover = (g: BotGame): Color => (g.sans.length % 2 === 0 ? "w" : "b");
+/** Whether the side to move is yours. The game may be over: see resultOf. */
+export const yourTurn = (g: BotGame) => mover(g) === g.you;
 
 /** The game with this much less time for the side to move. */
 export function spend(g: BotGame, ms: number): BotGame {
@@ -80,7 +85,7 @@ export function spend(g: BotGame, ms: number): BotGame {
 
 /** The game after a move (UCI) that took this long, or null when that move isn't legal. Out of time, the move doesn't count. */
 export function playMove(g: BotGame, uci: string, ms = 0): BotGame | null {
-  const c = new Chess(lineMoves(g.sans).at(-1)?.fen);
+  const c = new Chess(fenAt(g.sans, g.sans.length, g.startFen));
   try {
     const { san } = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
     const side = mover(g);
@@ -93,7 +98,7 @@ export function playMove(g: BotGame, uci: string, ms = 0): BotGame | null {
   }
 }
 
-/** Back to your turn before; not into the opening line, and Black's first turn comes after a move by the bot. */
+/** Back to your turn before; not into the moves played for you, and Black's first turn comes after a move by the bot. */
 export const canTakeBack = (g: BotGame) => g.sans.length - (yourTurn(g) ? 2 : 1) >= (g.from?.count ?? 0);
 
 /** Without your last move and the bot's reply, if it had replied: your turn again. The time stays spent. */
@@ -122,7 +127,7 @@ export function resultOf(g: BotGame): BotResult | null {
   });
   if (g.resigned) return wonBy(other(g.you), "You resigned.");
 
-  const c = new Chess();
+  const c = new Chess(g.startFen);
   for (const san of g.sans) c.move(san);
   if (c.isCheckmate()) {
     return c.turn() === g.you
@@ -163,8 +168,9 @@ function parse(raw: string | null): Record<string, unknown> {
 
 /** Whether this has the shape of a game. The moves aren't played out: see readGame. */
 export function isBotGame(v: unknown): v is BotGame {
-  const { elo, you, sans, from, clock } = fields(v);
+  const { elo, you, startFen, sans, from, clock } = fields(v);
   if (!isElo(elo) || (you !== "w" && you !== "b") || !Array.isArray(sans) || !sans.every((s) => typeof s === "string")) return false;
+  if (startFen !== undefined && !isStartFen(startFen)) return false;
   if (from !== undefined) {
     const { line, name, plan, count } = fields(from);
     if (![line, name, plan].every((s) => typeof s === "string") || !Number.isInteger(count) || Number(count) < 0 || Number(count) > sans.length) return false;
@@ -180,12 +186,13 @@ export function isBotGame(v: unknown): v is BotGame {
 export function readGame(raw: string | null): BotGame | null {
   const g = parse(raw);
   if (!isBotGame(g)) return null;
-  const moves = lineMoves(g.sans); // stops at a move that can't be played
+  const moves = lineMoves(g.sans, g.startFen); // stops at a move that can't be played
   if (moves.length !== g.sans.length) return null;
   return {
     id: Number.isFinite(g.id) ? g.id : 0,
     elo: g.elo,
     you: g.you,
+    ...(g.startFen && { startFen: g.startFen }),
     sans: moves.map((m) => m.san),
     resigned: g.resigned === true,
     coach: g.coach === true,
@@ -201,7 +208,7 @@ export interface PlaySettings {
   side: Side;
   coach: boolean;
   time: TimeId;
-  line: string | null; // the opening line to start from, by its id
+  line: string | null; // the line to start from, by its id
 }
 
 export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, side: "w", coach: true, time: "none", line: null };
@@ -227,12 +234,12 @@ export function pgnOf(g: BotGame): string {
   const result = resultOf(g)?.score ?? "*";
   const bot = botName(g.elo);
   const [white, black] = g.you === "w" ? [YOU, bot] : [bot, YOU];
-  const moves = g.sans.map((san, i) => (i % 2 === 0 ? `${i / 2 + 1}. ${san}` : san)).join(" ");
   return [
     `[White "${white}"]`,
     `[Black "${black}"]`,
     `[Result "${result}"]`,
+    ...(g.startFen ? [`[SetUp "1"]`, `[FEN "${g.startFen}"]`] : []),
     "",
-    `${moves} ${result}`,
+    `${movesText(g.sans, Infinity, g.startFen)} ${result}`,
   ].join("\n");
 }

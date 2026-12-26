@@ -337,6 +337,9 @@ label {
   top: calc(100% + 8px);
   right: 0;
   width: min(320px, calc(100vw - 24px));
+  max-height: calc(100vh - 80px); /* a phone held sideways */
+  max-height: calc(100dvh - 80px);
+  overflow-y: auto;
   padding: 16px;
   display: flex;
   flex-direction: column;
@@ -1381,6 +1384,12 @@ label {
   line-height: 20px;
 }
 
+.plan-picture {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+}
+
 /* ---------- Board ---------- */
 
 .board {
@@ -1431,7 +1440,7 @@ label {
 }
 
 .board-live .sq:focus-visible {
-  outline: 3px solid var(--focus, #6aa5ff);
+  outline: 3px solid #111; /* seen on the squares of every board */
   outline-offset: -3px;
   z-index: 4;
 }
@@ -1592,12 +1601,13 @@ label {
   font-size: 10px; /* clear of the wide pieces */
 }
 
+/* On a phone these are small, so darker or lighter than the squares themselves. */
 .sq-light .coord {
-  color: var(--board-dark);
+  color: color-mix(in srgb, var(--board-dark) 65%, #000);
 }
 
 .sq-dark .coord {
-  color: var(--board-light);
+  color: #fff;
 }
 
 /* Next to the board where there is room. On a phone they stay on the squares, so the board can be larger. */
@@ -1750,6 +1760,10 @@ label {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.panel-title:focus {
+  outline: none; /* takes the focus when a screen opens, but can't be pressed */
 }
 
 .panel-title {
@@ -2895,6 +2909,17 @@ a.wordmark {
   outline-offset: -2px;
 }
 
+.plan-steps {
+  display: none;
+}
+
+@media (max-width: 980px) {
+  .plan-steps {
+    display: flex;
+    margin: 0;
+  }
+}
+
 .plan-ask {
   margin: 0;
   font-size: 17px;
@@ -3759,6 +3784,7 @@ button.count:hover {
   .engine-count .segmented-item,
   .explorer-db .segmented-item,
   .btn-quiet,
+  .check,
   .btn-small {
     min-height: 40px;
   }
@@ -3926,7 +3952,7 @@ button.count:hover {
 }
 
 .play-clock-low {
-  background: var(--c-blunder);
+  background: #c93a2e;
   color: #fff;
 }
 

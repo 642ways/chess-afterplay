@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { LINES } from "@/data/training-lines";
 import type { HabitGame } from "@/lib/habits";
 import { playstyle, STYLE_FROM, styleFacts, type Axis, type Playstyle, type Split, type StyleFacts } from "@/lib/playstyle";
 
@@ -26,7 +25,8 @@ function useStyle(games: HabitGame[]): { style: Playstyle | null } | null {
         if (i % 200 === 199) await new Promise((r) => setTimeout(r));
         if (gone) return;
       }
-      setDone({ games, style: playstyle(games, facts, LINES) });
+      const lines = await import("@/data/training-lines").then((m) => m.LINES, () => []); // without them, only the openings to train are missing
+      if (!gone) setDone({ games, style: playstyle(games, facts, lines) });
     };
     void read();
     return () => {
