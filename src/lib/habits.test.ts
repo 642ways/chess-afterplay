@@ -241,7 +241,8 @@ describe("the reasons behind your mistakes", () => {
     expect(lacksReasons(checked("a", { slips: slips(1, undefined, "piece") }))).toBe(true);
     expect(lacksReasons(checked("a", { slips: slips(1, "quiet") }))).toBe(true); // the newer reasons may explain it
     expect(lacksReasons(checked("a", { slips: slips(1, "fork") }))).toBe(false);
-    expect(lacksReasons(checked("a", { slips: slips(1, "quiet"), v: 2 }))).toBe(false);
+    expect(lacksReasons(checked("a", { slips: slips(1, "quiet"), v: 2 }))).toBe(true); // checked before trades and development had a reason
+    expect(lacksReasons(checked("a", { slips: slips(1, "quiet"), v: 3 }))).toBe(false);
     expect(lacksReasons(checked("a"))).toBe(false);
   });
 });

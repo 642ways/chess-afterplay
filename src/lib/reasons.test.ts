@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ideaOf, moveReason, type Idea } from "./reasons";
+import { ideaOf, moveReason, phrase, type Idea } from "./reasons";
 import { cp, mate } from "./test-helpers";
 import type { GameMove, PositionEval, Score } from "./types";
 import { Chess } from "chess.js";
@@ -84,6 +84,24 @@ describe("ideaOf: what the engine's line wins, and how", () => {
   });
 });
 
+describe("phrase: what a longer line wins", () => {
+  it("names both sides of an uneven trade", () => {
+    const i = idea("r3k3/1b6/8/1N6/8/8/8/4K3 w - - 0 1", "e1f2 e8d7 b5c7 d7c6 c7a8 b7a8 f2e3")!;
+    expect(i).toMatchObject({ kind: "later", gain: 2 });
+    expect(phrase(i, false)).toBe("win a rook for a knight: Kf2 Kd7 Nc7 Kc6 Nxa8");
+  });
+  it("says material when more was traded than that", () => {
+    const i = idea("r3k3/1b5p/8/1N6/8/8/8/4K2R w - - 0 1", "e1f2 e8d7 b5c7 d7c6 c7a8 b7a8 h1h7")!;
+    expect(i.gain).toBe(3); // a rook and a pawn for a knight
+    expect(phrase(i, false)).toBe("win material: Kf2 Kd7 Nc7 Kc6 Nxa8");
+  });
+  it("counts what is left after the even trades", () => {
+    // From a game between two bots: bishop for knight, then the other knight for the rook in the corner.
+    const i = idea("r2qkb1r/pb3p1p/1p1ppnp1/1Np3B1/2PnP3/3P2PB/PP3P1P/R2Q1KNR w kq - 0 10", "g5f6 d8f6 b5c7 e8e7 c7a8 b7a8 h3g2 f8g7 h2h4 a8c6")!;
+    expect(phrase(i, true)).toBe("wins a rook for a bishop: Bxf6 Qxf6 Nc7+ Ke7 Nxa8");
+  });
+});
+
 describe("moveReason: why a move was bad, and what the better one does", () => {
   function setup(fen: string, uci: string, best: string, reply: string, scores: [Score, Score] = [cp(0), cp(0)]) {
     const m = new Chess(fen).move(uci);
@@ -118,6 +136,17 @@ describe("moveReason: why a move was bad, and what the better one does", () => {
     expect(setup(fen, "e1f2", "e1d2 e8e7", "c5c2 f2e3", [cp(0), cp(-150)])).toMatchObject({ why: "pawn" });
     expect(setup(fen, "e1f2", "e1d2 e8e7", "c5c2 f2e3", [cp(300), cp(-300)])).toMatchObject({ why: "quiet", reply: "Rxc2+" });
   });
+  it("says that a lost pawn is only part of a bigger loss", () => {
+    // From games between two bots.
+    const fen = "r1bqkbnr/pp2pppp/3p1n2/2p5/3PP1P1/N4N2/PPP2P1P/R1BQKB1R b KQkq - 2 5";
+    const r = setup(fen, "b7b5", "c8g4 h1g1 a7a6 d4c5 g4h5 c5d6 f6e4 d6d7 d8d7 d1d7 e8d7 a3c4", "f1b5 c8d7 d4c5 a8c8 c5d6 e7d6 d1e2 f6g4 c1d2 g8f6 e1c1 f8e7 b5d7 d8d7", [cp(-50), cp(310)]);
+    expect(r).toMatchObject({ why: "pawn", text: "It lets White take the pawn on b5 for free. That is only part of the damage." });
+    const small = "4k3/8/8/2r5/8/8/2P5/4K3 w - - 0 1";
+    expect(setup(small, "e1f2", "e1d2 e8e7", "c5c2 f2e3", [cp(100), cp(-250)]).text).toBe("It lets Black take the pawn on c2 for free. That is only part of the damage.");
+    expect(setup(small, "e1f2", "e1d1 c5c2", "c5c2 f2e3", [cp(100), cp(-250)]).text).toBeUndefined(); // lost anyway
+    expect(setup("4k3/8/8/2p5/8/8/8/2R1K3 w - - 0 1", "e1f2", "c1c5 e8d7", "c5c4 c1c4", [cp(400), cp(50)]).better).toBeUndefined(); // it can still be taken
+    expect(setup("4k3/8/8/2p5/8/8/8/2R1K3 w - - 0 1", "e1f2", "c1c5 e8d7", "e8d7 f2e3", [cp(400), cp(50)]).better).toBe("it takes the pawn on c5 for free, and that is only part of the difference");
+  });
   it("doesn't say 'for free' when you got something for it", () => {
     const r = setup("4k3/5p2/8/8/2B5/8/8/4K3 w - - 0 1", "c4f7", "c4d3 e8e7", "e8f7 e1e2", [cp(200), cp(0)]);
     expect(r.why).toBe("piece");
@@ -134,6 +163,46 @@ describe("moveReason: why a move was bad, and what the better one does", () => {
     const r = setup(fen, "f6e7", "c6e7 g1f1", "a1a5 g8g7", [cp(-700), cp(-500)]);
     expect(r).toMatchObject({ why: "quiet", reply: "Rxa5" });
     expect(r.better).toBeUndefined();
+  });
+  it("a fork that wins a piece explains a big loss, even when some of it comes back", () => {
+    // From a game between two bots: ...Qe7+ wins the knight on d6, and White gets a few pawns for it later.
+    const fen = "r1bq1k1r/pp1n1pp1/3N1b2/3p2Bp/3p3P/5NP1/PPB2P2/R2QK2R w KQ - 0 15";
+    const best = "d6c8 a8c8 e1g1 d7c5 c2b3 g7g6 a1c1";
+    const reply = "d8e7 g5e3 e7d6 e3d4 d7b6 e1g1 c8g4 d4b6 a7b6 d1d5 d6d5 b3d5";
+    expect(setup(fen, "c2b3", best, reply, [cp(580), cp(-20)])).toMatchObject({ why: "fork", text: "It lets Black fork the king and knight with Qe7+." });
+    // The better move allows the same fork.
+    expect(setup(fen, "c2b3", "d1e2 d8e7 g5e3 e7d6", reply, [cp(580), cp(-20)]).why).not.toBe("fork");
+  });
+  it("so does a pinned piece that falls", () => {
+    const fen = "rnb1k2r/1pqpbppp/2Pnp3/p7/2P2B2/1P4P1/P3PPBP/RN1QK1NR b KQkq - 0 9";
+    const r = setup(fen, "d7c6", "g7g5 c6d7 c8d7 f4e5 f7f6 e5b2 d7c6 g1f3 b8a6 e1g1", "c4c5 c7d8 f4d6 b8d7 b1d2 d7c5 d6e7 d8e7 a1c1 e6e5", [cp(50), cp(530)]);
+    expect(r).toMatchObject({ why: "line", text: "It lets White win the knight on d6 with c5, because it is pinned to the queen." });
+  });
+  it("but not a pinned rook that costs a bishop", () => {
+    const fen = "1r5k/2pr4/p7/1pP2p2/5b2/P1R3P1/5PBp/1Q5K w - - 6 48";
+    const r = setup(fen, "b1a1", "g3f4 b8f8 c3h3 h8g7 c5c6 d7d2 h3a3", "f4e5 a1e1 e5c3 e1c3 h8g8 h1h2 d7h7 g2h3 b8f8 h2g2", [cp(890), cp(630)]);
+    expect(r).toMatchObject({ why: "missed-piece", better: "it takes the bishop on f4 for free" });
+    expect(r.text).toBeUndefined();
+  });
+  it("a trapped piece that falls a few moves later", () => {
+    const fen = "1r2k2r/pppb1ppp/2np1q1b/4p3/B2PP1n1/1PP2N2/P2N1PPP/R1BQR1K1 w k - 1 13";
+    const best = "a4c6 d7c6 h2h3 h6d2 d1d2 h7h5 c1b2 f6g6";
+    const reply = "b7b5 d4e5 d6e5 h2h3 h6c1 d1c1 g4h6 a4b5 b8b5 f1e3";
+    expect(setup(fen, "d2f1", best, reply, [cp(240), cp(-260)])).toMatchObject({ why: "trap", text: "It lets Black trap the bishop on a4 with b5." });
+    // With b3 free, the bishop has a way out.
+    const out = setup(fen.replace("1PP2N2", "2P2N2").replace("P2N1PPP", "P1PN1PPP").replace("2P2N2/P1PN1PPP", "2P2N2/P2N1PPP"), "d2f1", best, "b7b5 d4e5 d6e5 h2h3 h6c1 d1c1 g4h6 a4b5 b8b5 f1e3", [cp(240), cp(-260)]);
+    expect(out.why).not.toBe("trap");
+  });
+  it("a trapped piece is the reason, not the even trade that comes in between", () => {
+    const fen = "1r2k2r/pppb1ppp/2np1q1b/4p3/B2PP1n1/1PP2N2/P2N1PPP/R1BQR1K1 w k - 1 13";
+    const reply = "b7b5 h2h3 h6c1 a4b5 b8b5 a1c1 g4h6 b3b4";
+    const best = "a4c6 d7c6 h2h3 h6d2 d1d2 h7h5 c3c4 b8a8";
+    expect(setup(fen, "d2f1", best, reply, [cp(260), cp(-220)])).toMatchObject({ why: "trap", text: "It lets Black trap the bishop on a4 with b5." });
+  });
+  it("a new queen is worth naming when mate is too far away to see", () => {
+    const fen = "4n1k1/2r5/2p1b3/p7/P7/4B3/3p2P1/6K1 b - - 1 48";
+    const r = setup(fen, "c7f7", "d2d1q g1f2 c7f7 e3f4 f7f4 f2g3 d1d2 g3h2", "e3d2 e8f6 g1f2 f6e4 f2e3 e4d2 e3d2", [mate(-6), cp(-730)]);
+    expect(r).toMatchObject({ why: "missed-tactic", better: "it gets a new queen" });
   });
   it("puts mate first, on either side", () => {
     const back = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1";

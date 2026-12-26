@@ -31,10 +31,12 @@ export interface Idea {
   kind: "mate" | "take" | "fork" | "skewer" | "discovered" | "pin" | "trap" | "promote" | "later";
   san: string; // the first move
   gain: number; // in pawns, when the line has settled
+  soon?: number; // in pawns, when the trade around the winning move is over; some of it can come back later
   targets: Target[];
   line: string[]; // the moves up to the one that wins it
   free?: boolean; // take: nothing could take back
   mateIn?: number;
+  swap?: [won: string, given: string]; // one piece for one smaller piece, once the even trades are left out
 }
 
 const worth = (m: Move) => (m.captured ? VALUE[m.captured] : 0) + (m.promotion ? VALUE[m.promotion] - 1 : 0);
@@ -58,6 +60,17 @@ const canTake = (fen: string, square: string) => new Chess(fen).moves({ verbose:
 /** Material the side to move ends up with from the line; negative when it loses some. */
 export function materialOf(fen: string, line: EngineLine | undefined): number {
   return balance(play(fen, line?.pv ?? [])).at(-1) ?? 0;
+}
+
+/** What the first moves of a line come down to when it is one piece for a smaller one. n: how many moves, one more when the last piece is taken back. */
+function swapOf(moves: Move[], n: number): Idea["swap"] {
+  if (moves.slice(0, n).some((m) => m.promotion)) return undefined;
+  const [won, given]: string[][] = [[], []];
+  moves.slice(0, n).forEach((m, i) => m.captured && (i % 2 ? given : won).push(m.captured));
+  if (n > moves.length) (moves.length % 2 ? given : won).push(moves.at(-1)!.piece);
+  for (const p of [...won]) if (given.includes(p)) [won, given].forEach((l) => l.splice(l.indexOf(p), 1));
+  const [a, b] = [won[0], given[0]];
+  return won.length === 1 && given.length === 1 && b !== "p" && VALUE[a] - VALUE[b] >= 2 ? [a, b] : undefined;
 }
 
 /** The squares strictly between two on the same rank, file or diagonal; empty when they aren't. */
@@ -102,7 +115,7 @@ export function ideaOf(fen: string, line: EngineLine | undefined, owed = 0): Ide
   const at = early ? 0 : moves.findIndex((m, i) => i % 2 === 0 && worth(m) > 0 && kept(i));
   if (at < 0) return null;
   const won = moves[at];
-  const base = { san: first.san, gain, line: moves.slice(0, at + 1).map((m) => m.san) };
+  const base = { san: first.san, gain, soon: sums.find((_, i) => i >= at && settled[i]), line: moves.slice(0, at + 1).map((m) => m.san) };
   if (won.promotion && VALUE[won.captured ?? "k"] < 3) return { ...base, kind: "promote", targets: [] };
   if (!won.captured) return null;
   const target = { piece: won.captured as string, square: won.to as string };
@@ -113,7 +126,9 @@ export function ideaOf(fen: string, line: EngineLine | undefined, owed = 0): Ide
     const how = tactic(moves, me, target);
     if (how) return { ...base, ...how };
   }
-  return { ...base, kind: "later", targets: [target] };
+  const caught = moves.map((m, i) => (i > 2 && i >= at && i % 2 === 0 && m.captured ? trapped(moves, i, me) : null)).find((t) => t);
+  if (caught) return { ...base, kind: "trap", targets: [caught] };
+  return { ...base, kind: "later", targets: [target], swap: owed ? undefined : swapOf(moves, sums.length) };
 }
 
 /** How the first move of three wins the piece that the third one takes. */
@@ -155,6 +170,20 @@ function tactic(moves: Move[], me: ChessColor, target: Target): Pick<Idea, "kind
     return { kind: "trap", targets: [at] };
   }
   return null;
+}
+
+/** The piece taken after some moves, when the first move attacked it and it had nowhere to go. */
+function trapped(moves: Move[], at: number, me: ChessColor): Target | null {
+  const [first] = moves;
+  const won = moves[at];
+  // Back from where it was taken to where it stood after the first move.
+  let square = won.to as Square;
+  for (let i = at - 1; i > 0; i -= 2) if (moves[i].to === square) square = moves[i].from;
+  const c = new Chess(first.after);
+  const p = c.get(square);
+  if (!p || p.type !== won.captured || p.color === me || VALUE[p.type] < 3 || VALUE[p.type] <= VALUE[first.piece]) return null;
+  if (!c.attackers(square, me).includes(first.to) || c.isCheck() || hasSafeSquare(c, square, me)) return null;
+  return { piece: p.type, square };
 }
 
 /** The king, or a more valuable piece, right behind this one on the line of an attacker. */
@@ -209,34 +238,61 @@ export function moveReason(move: GameMove, before: PositionEval, after: Position
   const played = taken - materialOf(after.fen, reply);
   const drop = pawns(before.score, move.color) - pawns(after.score, move.color);
   const differs = bestGain - played >= 1; // the better move ends with more material
+  const [next, answer] = [play(before.fen, best?.pv.slice(0, 2) ?? []), play(after.fen, reply?.pv.slice(0, 2) ?? [])];
+  const avoided = next[1]?.lan !== answer[0]?.lan; // the reply isn't there anyway after the better move
+  const gone = answer[1]?.lan !== next[0]?.lan; // the better move can't simply be played next
   // The reason has to be big enough for the damage: a lost pawn doesn't explain a lost game, a lost piece does.
   // A line that breaks off mid-fight can hide the difference in material; then the evaluation has to show it.
-  const explains = (i: Idea) => {
+  const explains = (i: Idea, only: boolean) => {
     const piece = i.kind === "take" && VALUE[i.targets[0].piece] >= 3; // a whole piece, even if a pawn came back for it
     if (i.kind === "later" && i.gain < 2 && !differs) return false;
-    return i.gain >= Math.min(piece ? 2 : 3, 0.4 * drop) && (differs || drop >= 0.75 * i.gain);
+    if (i.gain >= Math.min(piece ? 2 : 3, 0.4 * drop) && (differs || drop >= 0.75 * i.gain)) return true;
+    // A fork, a pin or a trap that wins a piece explains a big loss, even when some of it comes back later.
+    const soon = i.soon ?? 0;
+    const whole = i.kind === "pin" || i.kind === "trap" ? VALUE[i.targets[0].piece] - soon <= 1 : i.kind === "fork" || i.kind === "skewer";
+    return only && whole && soon >= 2 && drop >= 2;
   };
 
-  let allowed = ideaOf(after.fen, reply, taken);
-  if (allowed && allowed.kind !== "mate" && !explains(allowed)) allowed = null;
-  let missed = ideaOf(before.fen, best);
+  // A pawn that explains some of it, but not all.
+  const partly = (i: Idea | null) => !!i && differs && i.gain === 1 && drop <= 4 && ["take", "later"].includes(i.kind) && i.targets[0].piece === "p";
+
+  const theirs = ideaOf(after.fen, farMate(reply, other(move.color)), taken);
+  const mine = ideaOf(before.fen, farMate(best, move.color));
+  let allowed = theirs;
+  if (allowed && allowed.kind !== "mate" && !explains(allowed, avoided)) allowed = null;
+  let missed = mine;
+  // On the way to a mate, only what is won with the first moves is worth naming.
+  if (allowed?.kind === "later" && reply?.score.kind === "mate") allowed = null;
+  if (missed?.kind === "later" && best?.score.kind === "mate") missed = null;
   if (missed?.kind === "mate") {
     if (after.score.kind === "mate" && after.score.value > 0 === (move.color === "w")) missed = null; // still mating
-  } else if (missed && (!explains(missed) || (missed.kind === "take" && move.captured && missed.targets[0].square === move.to))) {
+  } else if (missed && (!explains(missed, gone) || (missed.kind === "take" && move.captured && missed.targets[0].square === move.to))) {
     missed = null; // too small, or you took the same piece another way
   }
 
-  const san = play(after.fen, reply?.pv.slice(0, 1) ?? [])[0]?.san;
+  const san = answer[0]?.san;
   const takesBack = prev?.captured && missed?.kind === "take" && missed.targets[0].square === prev.to;
   const why = whyOf(allowed, missed);
   const plan = why === "quiet" ? positionalReason(move, before, after, drop) : null;
   if (plan) return { ...plan, reply: san };
+  if (why === "quiet" && avoided && partly(theirs)) {
+    return { why: theirs!.kind === "take" ? "pawn" : "later", text: `It lets ${colorName(other(move.color))} ${phrase(theirs!, false)}. That is only part of the damage.`, reply: san };
+  }
+  if (why === "quiet" && gone && partly(mine) && mine!.targets[0].square !== move.to) {
+    return { why: mine!.kind === "take" ? "missed-piece" : "missed-tactic", better: `it ${phrase(mine!, true)}, and that is only part of the difference`, reply: san };
+  }
   return {
     why,
     text: allowed ? `It lets ${colorName(other(move.color))} ${phrase(allowed, false)}.` : undefined,
     better: missed ? (takesBack ? `it takes back on ${prev.to}` : `it ${phrase(missed, true)}`) : undefined,
     reply: san,
   };
+}
+
+/** A mate too far away to see is left out, so what the line wins on the way can be named. */
+function farMate(line: EngineLine | undefined, color: Color): EngineLine | undefined {
+  if (line?.score.kind !== "mate" || Math.abs(line.score.value) <= SEEN || line.score.value > 0 !== (color === "w")) return line;
+  return { ...line, score: { kind: "cp", value: color === "w" ? 1000 : -1000 } };
 }
 
 /** The evaluation in pawns for one side, a mate counting as ten. */
@@ -290,7 +346,7 @@ export function phrase(i: Idea, says: boolean): string {
     case "trap":
       return `trap${s} ${the(a)} on ${a.square}${by}`;
     case "promote":
-      return `get${s} a new queen${way(i, says)}`;
+      return `get${s} a new queen${says && i.line.length === 1 ? "" : way(i, says)}`;
     case "later":
       return `win${s} ${prize(i)}${way(i, says)}`;
   }
@@ -306,5 +362,6 @@ function prize(i: Idea): string {
   if (i.gain === 1) return "a pawn";
   if (t.piece === "p") return i.gain === 2 ? "two pawns" : "material";
   if (VALUE[t.piece] - i.gain <= 1) return `${the(t)} on ${t.square}`;
+  if (i.swap) return `a ${PIECE_NAME[i.swap[0]]} for a ${PIECE_NAME[i.swap[1]]}`;
   return "material";
 }

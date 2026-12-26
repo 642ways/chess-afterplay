@@ -168,8 +168,8 @@ before it went in: the wrong ones are at least a third of a pawn worse. Results 
 
 ## Endgame trainer
 
-`/endgame` has 19 endgames to play out against the engine: basic checkmates, king and pawn (winning, and saving the
-draw), and a few with a queen, rook or bishop. After each of your moves the engine checks whether the win or the draw is
+`/endgame` has 40 endgames to play out against the engine: basic checkmates, king and pawn (winning, and saving the
+draw), rook endings, and a few with a queen, bishop or knight. After each of your moves the engine checks whether the win or the draw is
 still there. If it isn't, the game stops and you can take the move back. An endgame is done when you finish it without a
 slip or a hint; the others come back under Today.
 
@@ -297,9 +297,12 @@ in `next.config.ts`.
   and loaded only when a review needs it. Run the script again to pick up new lines.
 - The reason for a mistake comes from the engine's own lines, never from the look of the position. It is given only when
   the opponent's best reply (or the better move) wins material or mates within five moves, the better move would have
-  avoided that, and it is big enough for the change in evaluation.
-- When nothing is won or lost, `src/lib/positional.ts` looks for a piece chased away, an unsafe king, the center or a
-  passed pawn, by the same rule: the engine's next moves have to show it. Otherwise the review shows the best reply.
+  avoided that, and it is big enough for the change in evaluation. A pawn that explains only some of a bigger loss is
+  named as "only part of the damage".
+- When that finds nothing, `src/lib/positional.ts` looks for a piece chased away, an unsafe king (also one that can't
+  castle anymore or loses the pawn next to it), the center, a passed pawn, an even trade for the side that is ahead, or
+  a knight or bishop still at home, by the same rule: the engine's next moves have to show it. Otherwise the review
+  shows the best reply.
 - **What's my plan?** (under the board, or `P`) names one or two ideas for the side to move, with the reason in plain words
   (`src/lib/advice.ts`). Only moves the engine finds as good as the best, or nearly, are suggested, and every reason is
   checked on the board: "no pawn can chase it away" is only said when it is true. Winning something, a check or a threat

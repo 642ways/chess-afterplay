@@ -396,6 +396,8 @@ const WHY: Record<Why, string> = {
   chased: "Let a piece be chased, or didn't chase one",
   space: "Lost out on the center",
   passer: "Let a passed pawn run, or didn't push yours",
+  trade: "Missed a good trade, or allowed one",
+  develop: "Left a knight or bishop at home",
   quiet: "Got a worse position, no single reason",
 };
 

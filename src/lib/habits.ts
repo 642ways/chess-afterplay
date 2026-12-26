@@ -166,7 +166,7 @@ export interface Checked {
   v?: number; // REASONS when it was checked
 }
 
-const REASONS = 2; // goes up when the reasons get better, so older checks can be offered again
+const REASONS = 3; // goes up when the reasons get better, so older checks can be offered again
 
 const SLIPS = ["mistake", "miss", "blunder"];
 const WINNING = 85; // win chance, about +4.7 pawns
@@ -226,7 +226,7 @@ export interface Finding {
   row?: OpeningRow; // for a link to a matching trainer line
 }
 
-type Pattern = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "chance" | "king" | "chased" | "space" | "passer";
+type Pattern = "mate" | "piece" | "pawn" | "fork" | "line" | "trap" | "later" | "chance" | "king" | "chased" | "space" | "passer" | "trade" | "develop";
 
 const PATTERNS: Record<Pattern, { title: string; tip: string }> = {
   mate: { title: "You walk into checkmates", tip: "Before each move, look at every check your opponent would have after it." },
@@ -241,6 +241,8 @@ const PATTERNS: Record<Pattern, { title: string; tip: string }> = {
   chased: { title: "Your pieces get chased around", tip: "Before you put a piece somewhere, check that a pawn or a smaller piece can't attack it there." },
   space: { title: "You give up the center", tip: "In the opening, look first at whether you or your opponent can push a pawn to d4, e4, d5 or e5." },
   passer: { title: "Passed pawns decide your games", tip: "In the endgame, push your own passed pawn, and stop your opponent's before it gets far." },
+  trade: { title: "Trades go the wrong way", tip: "When you have more material, look for even trades. When you have less, avoid them." },
+  develop: { title: "Your pieces stay at home too long", tip: "In the opening, bring out all your knights and bishops before you move the same piece twice." },
 };
 
 function patternOf({ why, kind }: Slip): Pattern | null {
