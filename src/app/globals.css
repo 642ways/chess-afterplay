@@ -2914,6 +2914,8 @@ a.wordmark {
 }
 
 .plan-guide summary {
+  margin: -10px 0;
+  padding: 10px 0; /* easy to hit with a thumb */
   font-size: 17px;
   line-height: 22px;
   font-weight: 600;
@@ -2921,7 +2923,7 @@ a.wordmark {
 }
 
 .plan-guide ol {
-  margin: 12px 0 0;
+  margin: 20px 0 0;
   padding-left: 22px;
   display: grid;
   gap: 10px;
