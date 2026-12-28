@@ -3,15 +3,23 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { BOARDS, THEMES } from "@/lib/settings";
 import { playSound, wakeSound } from "@/lib/sound";
+import { canSaveOnline, useAutoSync, useLink } from "@/lib/sync-link";
 import { saveSettings, useSettings } from "@/lib/use-settings";
 
-/** The button at the end of the header, with the theme, the board colors and the sounds. */
+/** The button at the end of the header, with the theme, the board colors, the sounds and saving online. */
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
   const { theme, board, sound } = useSettings();
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const link = useLink();
+  const [ready, setReady] = useState(false); // to save online; asked when the menu opens
+  useAutoSync(); // here because every page has this menu
+
+  useEffect(() => {
+    if (open && !link) void canSaveOnline().then(setReady);
+  }, [open, link]);
 
   useEffect(() => {
     if (!open) return;
@@ -104,6 +112,15 @@ export function SettingsMenu() {
               }}
             />
           </label>
+
+          {(link || ready) && (
+            <div className="settings-row">
+              <span className="settings-label">Your progress</span>
+              <a href="/sync" className="btn btn-plain btn-small">
+                {link ? "Saved online" : "Save it online"}
+              </a>
+            </div>
+          )}
         </section>
       )}
     </div>

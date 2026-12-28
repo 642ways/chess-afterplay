@@ -394,6 +394,8 @@ export function isChecked(v: unknown): v is Checked {
   return typeof c?.id === "string" && Array.isArray(c.slips) && !!c.phases && PHASES.every((p) => typeof c.phases?.[p]?.moves === "number");
 }
 
+export const QUICK_KEEP = 300; // checks in localStorage, for the home page; IndexedDB has them all
+
 /** Every check once; the first list wins. */
 export function mergeChecked(first: Checked[], rest: Checked[]): Checked[] {
   const ids = new Set(first.map((c) => c.id));

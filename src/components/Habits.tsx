@@ -17,6 +17,7 @@ import {
   newestChecked,
   openingRows,
   phaseRows,
+  QUICK_KEEP,
   readChecked,
   readGames,
   reasonRows,
@@ -39,14 +40,14 @@ import { START_FEN } from "@/lib/pgn";
 import { progressPoints, stampChecked } from "@/lib/progress";
 import type { Why } from "@/lib/reasons";
 import { colorName } from "@/lib/score";
-import { readStored } from "@/lib/stored";
+import { readStored, writeStored } from "@/lib/stored";
+import { useSynced } from "@/lib/sync-link";
 import type { TrainLine } from "@/lib/trainer";
 import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
 import { StyleSection } from "./StyleSection";
 import { Topbar } from "./Topbar";
 
-const QUICK_KEEP = 300; // checks in localStorage, for the home page; IndexedDB has them all
 const BATCH = 20; // games to check in one go
 const FEW = 8; // fewer games than this say nothing about habits
 
@@ -108,11 +109,7 @@ export function Habits() {
       setChecked((old) => {
         const next = update(old);
         if (next === old) return old;
-        try {
-          localStorage.setItem(CHECKED_KEY, JSON.stringify(newestChecked(next, QUICK_KEEP)));
-        } catch {
-          // Storage full or blocked; the results still show for this visit.
-        }
+        writeStored(CHECKED_KEY, JSON.stringify(newestChecked(next, QUICK_KEEP)));
         return next;
       }),
     [],
@@ -155,11 +152,7 @@ export function Habits() {
               if (!first) return;
               setAsking(games.length === 0);
               remember((old) => stampChecked(old, games, who));
-              try {
-                localStorage.setItem(USER_KEY, `${player.source}:${name}`);
-              } catch {
-                // Storage blocked; you type the name again next time.
-              }
+              writeStored(USER_KEY, `${player.source}:${name}`);
               resolve(games);
             },
           },
@@ -288,6 +281,9 @@ export function Habits() {
       gone = true;
     };
   }, [load, check]);
+
+  // Checks made on your other device.
+  useSynced(useCallback(() => void readChecks().then((more) => setChecked((old) => mergeChecked(old, more))), []));
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PLANS, THEMES } from "@/data/plans";
 import { mixed, nextUp, readSolved, SOLVED_KEY, type Plan, type Solved } from "@/lib/plans";
 import { latest, readStored, writeStored } from "@/lib/stored";
+import { useSynced } from "@/lib/sync-link";
 import { PlanView } from "./PlanView";
 import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
@@ -41,6 +42,8 @@ export function PlanTrainer() {
     window.addEventListener("popstate", route);
     return () => window.removeEventListener("popstate", route);
   }, []);
+
+  useSynced(useCallback(() => setSolved(readSolved(readStored(SOLVED_KEY))), []));
 
   const openList = () => {
     history.pushState(null, "", PATH);

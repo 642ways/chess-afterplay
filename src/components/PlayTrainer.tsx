@@ -24,6 +24,7 @@ import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
 import { BOARD_ID, BOARD_KEY, SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
 import { latest, readStored, writeStored } from "@/lib/stored";
+import { useSynced } from "@/lib/sync-link";
 import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
 import { getSettings } from "@/lib/use-settings";
 import { BotRecord } from "./BotRecord";
@@ -125,6 +126,8 @@ export function PlayTrainer() {
     window.scrollTo(0, 0);
     setOpen(what === "game");
   };
+
+  useSynced(useCallback(() => setGames(readRecord(readStored(RECORD_KEY))), []));
 
   // After every move, so closing the tab at any moment loses nothing.
   const onGame = useCallback((g: BotGame) => {

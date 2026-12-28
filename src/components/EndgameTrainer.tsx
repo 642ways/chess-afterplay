@@ -5,6 +5,7 @@ import { ENDINGS, GROUPS } from "@/data/endings";
 import { ENDINGS_KEY, type Ending } from "@/lib/endings";
 import { nextUp, readSolved, type Solved } from "@/lib/plans";
 import { latest, readStored, writeStored } from "@/lib/stored";
+import { useSynced } from "@/lib/sync-link";
 import { EndgameView } from "./EndgameView";
 import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
@@ -37,6 +38,8 @@ export function EndgameTrainer() {
     window.addEventListener("popstate", route);
     return () => window.removeEventListener("popstate", route);
   }, []);
+
+  useSynced(useCallback(() => setSolved(readSolved(readStored(ENDINGS_KEY))), []));
 
   const openList = () => {
     history.pushState(null, "", PATH);

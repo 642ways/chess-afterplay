@@ -11,9 +11,13 @@ export function readStored(key: string): string | null {
   }
 }
 
+/** The page saved something: a CustomEvent with the key. Saving online (sync-link.ts) listens. */
+export const SAVED = "afterplay:saved";
+
 export function writeStored(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
+    window.dispatchEvent(new CustomEvent(SAVED, { detail: key }));
   } catch {
     // Nothing to do: see above.
   }

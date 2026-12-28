@@ -21,6 +21,7 @@ import {
   type TrainLine,
 } from "@/lib/trainer";
 import { latest, readStored, writeStored } from "@/lib/stored";
+import { useSynced } from "@/lib/sync-link";
 import type { Color } from "@/lib/types";
 import { DrillView } from "./DrillView";
 import { PracticeTabs } from "./PracticeTabs";
@@ -98,6 +99,13 @@ export function Trainer() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
+
+  useSynced(
+    useCallback(() => {
+      setOwn(readOwnLines(readStored(OWN_KEY)));
+      setProgress(readProgress(readStored(PROGRESS_KEY)));
+    }, []),
+  );
 
   const openList = () => {
     history.pushState(null, "", TRAIN_PATH);

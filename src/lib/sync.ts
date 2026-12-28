@@ -1,0 +1,184 @@
+import { readRecord, RECORD_KEY } from "./bot-record";
+import { ENDINGS_KEY } from "./endings";
+import { readChecks, saveChecks } from "./game-store";
+import { mergeChecked, newestChecked, QUICK_KEEP, readChecked, type Checked } from "./habits";
+import { ME_KEY } from "./me";
+import { CHECKED_KEY, USER_KEY } from "./new-games";
+import { readSolved, SOLVED_KEY } from "./plans";
+import { readStored } from "./stored";
+import { keysOf, makeCode, seal, unseal, type CodeKeys } from "./sync-code";
+import { MAX_DATA } from "./sync-limits";
+import { readLink, setStatus, SYNC_DIRTY, SYNC_KEY, SYNCED, type Link } from "./sync-link";
+import { baseOf, byId, EMPTY, merge, readBundle, same, type Bundle } from "./sync-merge";
+import { OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress } from "./trainer";
+
+/*
+ * Brings this device and the online copy together: read the copy, merge (sync-merge.ts), keep the
+ * result here, and save it there when something is new. Loaded only once a code is used.
+ */
+
+const API = "/api/progress";
+
+/** Something to tell the person. `final`: trying again won't help. */
+export class SyncError extends Error {
+  constructor(message: string, readonly final = false) {
+    super(message);
+  }
+}
+
+class Conflict extends Error {}
+
+async function ask<T>(method: "POST" | "PUT" | "DELETE", body: object): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(API, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) });
+  } catch {
+    throw new SyncError("No connection. Your progress is safe on this device and is saved online later.");
+  }
+  if (res.status === 409) throw new Conflict();
+  const answer = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) throw new SyncError(answer.error ?? "Your progress couldn't be reached. Try again in a moment.");
+  return answer;
+}
+
+const put = (key: string, value: unknown) => localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
+
+/** What this device has. A list that isn't there at all was lost or never made, so it counts as unchanged. */
+function here(base: Bundle, checks: Checked[]): Bundle {
+  const read = <T>(key: string, to: (raw: string) => T, was: T): T => {
+    const raw = readStored(key);
+    return raw === null ? was : to(raw);
+  };
+  const [me, habits] = [readStored(ME_KEY), readStored(USER_KEY)];
+  return readBundle({
+    progress: read(PROGRESS_KEY, readProgress, base.progress),
+    own: read(OWN_KEY, (raw) => byId(readOwnLines(raw), (l) => l.id), base.own),
+    plans: read(SOLVED_KEY, readSolved, base.plans),
+    ends: read(ENDINGS_KEY, readSolved, base.ends),
+    bots: byId(readRecord(readStored(RECORD_KEY)), (p) => String(p.game.id)),
+    checks: byId(mergeChecked(checks, readChecked(readStored(CHECKED_KEY))), (c) => c.id),
+    names: { ...base.names, ...(me && { me }), ...(habits && { habits }) },
+  });
+}
+
+/** Keeps the merged progress on this device. Returns the checks that are new here, for the big store. */
+function keep(before: Bundle, now: Bundle): Checked[] {
+  const lists: [keyof Bundle, string, unknown][] = [
+    ["progress", PROGRESS_KEY, now.progress],
+    ["own", OWN_KEY, Object.values(now.own)],
+    ["plans", SOLVED_KEY, now.plans],
+    ["ends", ENDINGS_KEY, now.ends],
+    ["bots", RECORD_KEY, Object.values(now.bots)],
+    ["checks", CHECKED_KEY, newestChecked(Object.values(now.checks), QUICK_KEEP)],
+  ];
+  for (const [kind, key, value] of lists) if (!same(before, now, [kind]) || (readStored(key) === null && Object.keys(now[kind]).length)) put(key, value);
+  if (now.names.me && now.names.me !== before.names.me) put(ME_KEY, now.names.me);
+  if (now.names.habits && now.names.habits !== before.names.habits) put(USER_KEY, now.names.habits);
+  return Object.values(now.checks).filter((c) => JSON.stringify(before.checks[c.id]) !== JSON.stringify(c));
+}
+
+/** Locked and small enough: with too many checks, the oldest stay on the devices that made them. */
+async function pack(keys: CodeKeys, all: Bundle): Promise<{ bundle: Bundle; data: string }> {
+  let bundle = all;
+  for (;;) {
+    const data = await seal(keys.key, bundle);
+    if (data.length <= MAX_DATA) return { bundle, data };
+    const checks = Object.values(bundle.checks);
+    if (!checks.length) throw new SyncError("That's too much progress to save online.", true);
+    bundle = { ...bundle, checks: byId(newestChecked(checks, Math.floor(checks.length / 2)), (c) => c.id) };
+  }
+}
+
+/** One device or tab at a time; without locks the server still refuses to overwrite. */
+const alone = <T>(work: () => Promise<T>): Promise<T> => (navigator.locks ? (navigator.locks.request("afterplay-sync", work) as Promise<T>) : work());
+
+const remember = (link: Link) => put(SYNC_KEY, link);
+
+async function run(link: Link, isNew: boolean): Promise<void> {
+  const keys = await keysOf(link.code);
+  for (let tries = 0; tries < 5; tries++) {
+    const dirty = readStored(SYNC_DIRTY);
+    const got = await ask<{ version: number; data?: string | null }>("POST", { id: keys.id, ...(link.version && !dirty && { have: link.version }) });
+    if (got.version && got.version === link.version && !got.data) return remember({ ...link, at: Date.now() }); // nothing new on either side
+    if (!got.version && !isNew) {
+      if (!link.version) throw new SyncError("There's no saved progress with this code. Check it for typing mistakes.", true);
+      localStorage.removeItem(SYNC_KEY);
+      throw new SyncError("The online copy was deleted. Your progress is still on this device.", true);
+    }
+    let there = EMPTY;
+    if (got.data) {
+      try {
+        there = readBundle(await unseal(keys.key, got.data));
+      } catch {
+        throw new SyncError("The online copy can't be opened with this code.", true);
+      }
+    }
+    const checks = await readChecks();
+
+    // Nothing may wait between reading this device and writing to it: a move played meanwhile would be lost.
+    if (!isNew && link.version && readLink()?.code !== link.code) return; // disconnected in the meantime
+    localStorage.removeItem(SYNC_DIRTY);
+    const mine = here(link.base, checks);
+    const now = merge(link.base, mine, there);
+    const news = keep(mine, now);
+    link = { ...link, version: got.version, base: baseOf(there), at: Date.now() };
+    if (got.version) remember(link);
+
+    await saveChecks(news);
+    if (!same(mine, now)) window.dispatchEvent(new Event(SYNCED));
+    if (got.version && same(now, there)) return;
+    const { bundle, data } = await pack(keys, now);
+    if (got.version && same(bundle, there)) return;
+    try {
+      const { version } = await ask<{ version: number }>("PUT", { id: keys.id, base: got.version, data });
+      return remember({ ...link, version, base: baseOf(bundle), at: Date.now() });
+    } catch (e) {
+      put(SYNC_DIRTY, "1"); // not saved there yet
+      if (!(e instanceof Conflict)) throw e;
+    }
+  }
+  throw new SyncError("Another device is saving at the same time. Try again in a moment.");
+}
+
+/** Runs, and tells the page how it went. Doesn't throw. */
+async function tell(work: () => Promise<void>): Promise<boolean> {
+  setStatus({ busy: true });
+  try {
+    await alone(work);
+    setStatus({ busy: false, problem: undefined });
+    return true;
+  } catch (e) {
+    if (!(e instanceof SyncError)) console.error(e);
+    setStatus({ busy: false, problem: e instanceof SyncError ? e.message : "Something went wrong while saving. Try again in a moment." });
+    return false;
+  }
+}
+
+/** Saves now, if this device is connected. */
+export const syncNow = () =>
+  tell(async () => {
+    const link = readLink();
+    if (link) await run(link, false);
+  });
+
+/** Starts saving under a new code. */
+export const startSync = () => tell(() => run({ code: makeCode(), version: 0, base: EMPTY, at: 0 }, true));
+
+/** Connects this device to progress saved from another one. */
+export const joinSync = (code: string) => tell(() => run({ code, version: 0, base: EMPTY, at: 0 }, false));
+
+/** This device stops saving. The progress stays, here and online. */
+export function leaveSync() {
+  localStorage.removeItem(SYNC_KEY);
+  localStorage.removeItem(SYNC_DIRTY);
+  setStatus({ problem: undefined });
+}
+
+/** Deletes the online copy. Every device keeps its own progress. */
+export const deleteSync = () =>
+  tell(async () => {
+    const link = readLink();
+    if (!link) return;
+    await ask("DELETE", { id: (await keysOf(link.code)).id });
+    leaveSync();
+  });

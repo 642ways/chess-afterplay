@@ -105,7 +105,7 @@ first: a line should only give something away on purpose, as gambits do.
 
 The lines are in `src/data/lines/` (`white.ts` and `black.ts`: moves with a note in `{braces}` after a move, then
 the plan) and the logic is in `src/lib/trainer.ts`. The list groups them by first move and has a search box. You can add your own lines by typing or pasting moves, or with "Train these
-moves" on the analysis board. Progress and your own lines are stored in the browser only (`localStorage`).
+moves" on the analysis board. Progress and your own lines are stored in the browser (`localStorage`), and online if you turn that on.
 
 ## Home page and menu
 
@@ -155,6 +155,23 @@ browser (`src/lib/sound.ts`), so there are no audio files.
 
 There is an icon for the phone's home screen but on purpose no web app manifest: on an iPhone, an installed web app has
 its own storage, so the progress saved in Safari would seem to be gone.
+
+## Saving online
+
+`/sync` (in the settings menu) keeps your progress the same on every device, without an account. The first device makes a
+private code of 25 letters and numbers; the others scan it as a QR code or type it. What is saved: engine checks, opening
+progress and own lines, solved positions and endgames, finished bot games and the username.
+
+- **Locked in the browser.** The code makes two things (`src/lib/sync-code.ts`): the id the progress is filed under, and
+  the AES-GCM key that locks it. The server gets the id and locked data, never the code or the key.
+- **Merged, not replaced.** `src/lib/sync-merge.ts` compares both devices with the copy this device last saw, entry by
+  entry, so nothing done on either is lost and a removed line stays removed. The server refuses a save over a version the
+  device hasn't seen (`src/app/api/progress/route.ts`), and the device then merges again.
+- **By itself.** It saves shortly after a change and looks for news when a page opens (`src/lib/sync-link.ts`).
+
+It needs a small Redis database. In Vercel, open the project, choose Storage, add Upstash for Redis and connect it; that
+sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`. Then redeploy. Without a database the menu doesn't offer it. Copies
+that aren't saved to for about 13 months are deleted.
 
 ## Middlegame trainer
 

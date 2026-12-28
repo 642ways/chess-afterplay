@@ -175,6 +175,9 @@ export function record(p: Progress, id: string, clean: boolean, now: number): Pr
   return { ...p, [id]: { level, due: now + GAPS[Math.min(level, GAPS.length) - 1] * DAY } };
 }
 
+/** When an entry was made: its review date without the wait. Tells which of two devices played the line last. */
+export const recordedAt = (e: Entry) => e.due - (e.level ? GAPS[Math.min(e.level, GAPS.length) - 1] * DAY : 0);
+
 /** Whole days until a review. Rounded, so a line trained in the evening is due the next morning. */
 export const daysLeft = (e: Entry, now: number) => Math.round((e.due - now) / DAY);
 

@@ -1,0 +1,159 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { fakeRedis } from "@/app/api/progress/fake-redis";
+import * as route from "@/app/api/progress/route";
+import { RECORD_KEY } from "./bot-record";
+import { ENDINGS_KEY } from "./endings";
+import { ME_KEY } from "./me";
+import { CHECKED_KEY, USER_KEY } from "./new-games";
+import { SOLVED_KEY } from "./plans";
+import { deleteSync, joinSync, leaveSync, startSync, syncNow } from "./sync";
+import { readLink, SYNC_DIRTY, SYNCED_KEYS } from "./sync-link";
+import { OWN_KEY, PROGRESS_KEY } from "./trainer";
+
+/** Two browsers, one server: the real code on both ends, with only the database made up. */
+type Device = Map<string, string>;
+let db: ReturnType<typeof fakeRedis>;
+let device: Device;
+let calls: string[];
+let during: (() => Promise<void>) | undefined; // something that happens on the way to the next save
+let offline = false;
+
+const on = <T>(d: Device, work: () => T): T => {
+  device = d;
+  return work();
+};
+const has = (d: Device, key: string) => JSON.parse(d.get(key) ?? "null") as unknown;
+const solve = (d: Device, key: string, value: object) => {
+  d.set(key, JSON.stringify({ ...(has(d, key) as object), ...value }));
+  d.set(SYNC_DIRTY, "1");
+};
+
+beforeEach(() => {
+  db = fakeRedis();
+  calls = [];
+  during = undefined;
+  offline = false;
+  vi.stubEnv("KV_REST_API_URL", "https://db.test");
+  vi.stubEnv("KV_REST_API_TOKEN", "secret");
+  vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", {});
+  vi.stubGlobal("localStorage", { getItem: (k: string) => device.get(k) ?? null, setItem: (k: string, v: string) => void device.set(k, v), removeItem: (k: string) => void device.delete(k) });
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url === "https://db.test") return db.answer(init.body as string);
+    if (offline) throw new TypeError("Failed to fetch");
+    calls.push(init.method!);
+    if (init.method === "PUT" && during) {
+      const [first, me] = [during, device];
+      during = undefined;
+      await first();
+      device = me;
+    }
+    return route[init.method as "POST" | "PUT" | "DELETE"](new NextRequest(`http://localhost${url}`, { method: init.method, body: init.body as string }));
+  });
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+async function pair(phone: Device = new Map()): Promise<[Device, Device, string]> {
+  const desk: Device = new Map([[SOLVED_KEY, '{"a":true,"b":false}'], [ME_KEY, "chesscom:ann"]]);
+  expect(await on(desk, startSync)).toBe(true);
+  const { code } = on(desk, readLink)!;
+  expect(await on(phone, () => joinSync(code))).toBe(true);
+  return [desk, phone, code];
+}
+
+describe("saving online", () => {
+  test("the keys that start a save are the ones that are saved", () => {
+    expect([...SYNCED_KEYS].sort()).toEqual([PROGRESS_KEY, OWN_KEY, SOLVED_KEY, ENDINGS_KEY, RECORD_KEY, CHECKED_KEY, USER_KEY, ME_KEY].sort());
+  });
+
+  test("a second device gets the progress, and both add to it", async () => {
+    const [desk, phone] = await pair(new Map([[ENDINGS_KEY, '{"e":true}']]));
+    expect([has(phone, SOLVED_KEY), phone.get(ME_KEY)]).toEqual([{ a: true, b: false }, "chesscom:ann"]);
+    solve(phone, SOLVED_KEY, { b: true, c: false });
+    solve(desk, SOLVED_KEY, { d: true });
+    await on(phone, syncNow);
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    for (const d of [desk, phone]) expect([has(d, SOLVED_KEY), has(d, ENDINGS_KEY)]).toEqual([{ a: true, b: true, c: false, d: true }, { e: true }]);
+  });
+
+  test("both saving at the same moment loses nothing", async () => {
+    const [desk, phone] = await pair();
+    solve(desk, SOLVED_KEY, { desk: true });
+    solve(phone, SOLVED_KEY, { phone: true });
+    during = async () => void (await on(phone, syncNow));
+    expect(await on(desk, syncNow)).toBe(true);
+    await on(phone, syncNow);
+    for (const d of [desk, phone]) expect(has(d, SOLVED_KEY)).toMatchObject({ desk: true, phone: true });
+  });
+
+  test("a line removed on one device is removed on the other", async () => {
+    const line = { id: "own-1", opening: "Your lines", name: "Mine", side: "w", sans: ["e4"], notes: {}, plan: "", own: true };
+    const [desk, phone] = await pair(new Map([[OWN_KEY, JSON.stringify([line])]]));
+    await on(desk, syncNow);
+    expect(has(desk, OWN_KEY)).toHaveLength(1);
+    desk.set(OWN_KEY, "[]").set(SYNC_DIRTY, "1");
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect([has(desk, OWN_KEY), has(phone, OWN_KEY)]).toEqual([[], []]);
+  });
+
+  test("with nothing new it only asks, and doesn't save", async () => {
+    const [desk, phone] = await pair();
+    await on(desk, syncNow);
+    calls = [];
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(calls).toEqual(["POST", "POST"]);
+  });
+
+  test("without a connection it is saved the next time", async () => {
+    const [desk, phone] = await pair();
+    solve(desk, SOLVED_KEY, { later: true });
+    offline = true;
+    expect(await on(desk, syncNow)).toBe(false);
+    offline = false;
+    expect(desk.has(SYNC_DIRTY)).toBe(true);
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(has(phone, SOLVED_KEY)).toMatchObject({ later: true });
+  });
+
+  test("a wrong code connects nothing", async () => {
+    const [, phone] = await pair();
+    const other: Device = new Map([[SOLVED_KEY, '{"z":true}']]);
+    expect(await on(other, () => joinSync("Z".repeat(25)))).toBe(false);
+    expect([other.size, db.hashes.size]).toEqual([1, 1]);
+    expect(on(phone, readLink)).not.toBeNull();
+  });
+
+  test("the server never sees the code or what is in the progress", async () => {
+    const [, , code] = await pair();
+    const kept = JSON.stringify([...db.hashes]);
+    for (const secret of [code, "ann", "chesscom", "plans"]) expect(kept).not.toContain(`"${secret}`);
+    expect(Buffer.from([...db.hashes.values()][0].d, "base64").toString("latin1")).not.toContain("chesscom");
+  });
+
+  test("deleting the online copy disconnects every device and keeps their progress", async () => {
+    const [desk, phone] = await pair();
+    expect(await on(desk, deleteSync)).toBe(true);
+    expect(db.hashes.size).toBe(0);
+    solve(phone, SOLVED_KEY, { mine: true });
+    expect(await on(phone, syncNow)).toBe(false);
+    for (const d of [desk, phone]) expect([on(d, readLink), (has(d, SOLVED_KEY) as object)]).toMatchObject([null, { a: true }]);
+    expect(db.hashes.size).toBe(0);
+  });
+
+  test("leaving stops one device only", async () => {
+    const [desk, phone] = await pair();
+    on(phone, leaveSync);
+    solve(desk, SOLVED_KEY, { more: true });
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(has(phone, SOLVED_KEY)).toEqual({ a: true, b: false });
+  });
+});

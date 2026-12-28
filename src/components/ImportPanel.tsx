@@ -13,6 +13,8 @@ import { SAMPLE_PGN } from "@/lib/pgn";
 import { readSolved, SOLVED_KEY } from "@/lib/plans";
 import { gameStamp } from "@/lib/saved-reviews";
 import { accuracyText } from "@/lib/score";
+import { writeStored } from "@/lib/stored";
+import { SYNCED } from "@/lib/sync-link";
 import { today, type Today } from "@/lib/today";
 import { PROGRESS_KEY, readProgress } from "@/lib/trainer";
 import type { GameReview } from "@/lib/types";
@@ -297,9 +299,11 @@ function TodayCard() {
     void read();
     // Coming back to this tab after training in another one, or the next day.
     window.addEventListener("focus", read);
+    window.addEventListener(SYNCED, read); // or on another device
     return () => {
       gone = true;
       window.removeEventListener("focus", read);
+      window.removeEventListener(SYNCED, read);
     };
   }, []);
 
@@ -388,7 +392,7 @@ function SiteImport({
         const list = await fetchGames(source, name);
         setState((now) => (mine(now) ? { kind: "done", user: name, ...list } : now));
         // Next time, start with this player.
-        if (list.games.length) localStorage.setItem(ME_KEY, `${source}:${name}`);
+        if (list.games.length) writeStored(ME_KEY, `${source}:${name}`);
       } catch (err) {
         setState((now) => (mine(now) ? { kind: "error", message: err instanceof Error ? err.message : String(err) } : now));
       }
