@@ -664,4 +664,50 @@ export const BLACK_PLANS: Record<string, string> = {
     Nbc6 {Develops and protects e5.} Bg5
     h6 {Asks the bishop to decide.} Bh4
     Be6 {Protects d5 and attacks g4. ...f5 opens the kingside when you're ready.}`,
+
+  // ---------- Stafford Gambit ----------
+  "stafford-main": `b4 Kb8 {Steps away from the open side before White's pawns arrive. ...a5 at once only opens lines at your king.} a4
+    a6 {If a5 comes, your bishop has a7.} b5
+    cxb5 {Take, so White has to open the game with the a-pawn.} axb5
+    a5 {Keeps the a-file closed. The b6 bishop protects the pawn.}`,
+  "stafford-queen-declined": `Nc3 Qg5 {Away from the knight. The queen attacks g3 and e3.} Qf2
+    Be6 {Develops and gets ready to castle long.} d4
+    O-O-O {King safe, and the rook looks at d4.} Ne4
+    Qe7 {The knight attacked your queen. From e7 she guards c5. Now trade pieces.}`,
+  "stafford-knight-taken": `Re1 Qxh2 {Takes a pawn. The rook will chase you, but d6 is free.} Rh1
+    Qd6 {Back to the center, with your rook behind her.} Rh5
+    Qb4 {Leaves White's rooks alone and attacks b2.} Rah1
+    Qxb2+ {One more pawn, with check. ...h6 keeps the rooks out next.}`,
+  "stafford-bishop-declined": `Be2 hxg5 {Wins the bishop.} Rd1
+    Rfd8 {Takes the open file from White's rook.} Na3
+    Qxb2 {A pawn, and the queen attacks the a3 knight.} Rdb1
+    Qxc3 {One more pawn. White has nothing left to attack with.}`,
+  "stafford-knight-fork": `Rd2 c5 {Attacks the d4 pawn.} dxc5
+    Rad8 {Takes the open file. The c5 pawn can wait.} Bd3
+    Rd7 {Makes room to double your rooks.} Bc2
+    Rxd2 {Trade rooks first. If the king takes back, ...Rd8+ comes with check.}`,
+  "stafford-natural-trap": `Qd2 Rad8 {Opposite the queen, with only the d3 pawn in between.} b3
+    a5 {Next is ...a4, to break up White's pawns.} Rd1
+    Rd7 {Makes room for the other rook on the d-file.} Rf1
+    h6 {Covers g5 and gives your king some air. Then double rooks against d3.}`,
+  "stafford-best-defense": `hxg4 f6 {Attacks the e5 pawn and opens the f-file.} Re1
+    fxe5 {You have one pawn back.} Ne4
+    Be7 {The knight attacked your bishop. From e7 it covers g5.} f3
+    Rad8 {Takes the open file. Bring the h7 knight back with ...Nf6 next.}`,
+  "stafford-queen-trade": `Kf2 g6 {Protects f5 once more.} Nf3
+    c5 {Takes space and covers d4.} b3
+    b6 {Protects c5.} Rag1
+    h5 {Holds back g4. Your bishops wait for the game to open.}`,
+  "stafford-rook-trap": `Be2 h4 {Attacks g3 and opens the way for your rook.} Rg1
+    g6 {Makes room for ...Bh6, to trade White's good bishop.} Rf1
+    hxg3 {Opens the h-file.} hxg3
+    Rh3 {The rook comes in and attacks g3. ...Be7 and ...O-O-O are next.}`,
+  "stafford-qe2": `Qxh4 gxh4 {Your pawns look worse, but the g-file is open.} Be3
+    Rg8 {Attacks the g2 pawn.} Rg1
+    b5 {Chases the c4 bishop and takes space.} Be2
+    O-O-O {King safe, and the rook looks at d4. ...c5 hits the center next.}`,
+  "stafford-f3": `bxc3 c5 {Attacks the d4 pawn.} dxc5
+    Bxc5 {Your bishop looks at g1 again.} Qxd8
+    Rxd8 {Takes the open file.} a4
+    Be6 {Develops and attacks the c4 knight.}`,
 };

@@ -3,7 +3,7 @@ import { BLACK_PLANS } from "@/data/line-plans/black";
 import { WHITE_PLANS } from "@/data/line-plans/white";
 import { LINES } from "@/data/training-lines";
 import { ideaAt, loadPlan, planOf } from "./line-plan";
-import type { TrainLine } from "./trainer";
+import { endsInMate, lineMoves, type TrainLine } from "./trainer";
 
 const white: TrainLine = { id: "w", opening: "Test", name: "White line", side: "w", sans: ["e4", "e5", "Nf3"], notes: {}, plan: "" };
 const black: TrainLine = { ...white, id: "b", side: "b", sans: ["e4", "e5"] };
@@ -36,9 +36,14 @@ describe("a plan's moves", () => {
 describe("the written plans", () => {
   const plans = { ...WHITE_PLANS, ...BLACK_PLANS };
 
-  test("every built-in line has one, under its own side, and none is left over", () => {
+  test("a line that ends in checkmate is known as one, and others aren't", () => {
+    for (const l of LINES) expect(endsInMate(l), l.id).toBe(lineMoves(l.sans).at(-1)!.san.endsWith("#"));
+    expect(LINES.filter(endsInMate).map((l) => l.id)).toEqual(["stafford-queen-mate"]);
+  });
+
+  test("every other built-in line has one, under its own side, and none is left over", () => {
     for (const [side, own] of [["w", WHITE_PLANS], ["b", BLACK_PLANS]] as const) {
-      expect(Object.keys(own).sort()).toEqual(LINES.filter((l) => l.side === side).map((l) => l.id).sort());
+      expect(Object.keys(own).sort()).toEqual(LINES.filter((l) => l.side === side && !endsInMate(l)).map((l) => l.id).sort());
     }
   });
 
@@ -48,7 +53,7 @@ describe("the written plans", () => {
     expect(await loadPlan({ ...white, own: true })).toBeUndefined();
   });
 
-  test.each(LINES.map((l) => [l.id, l] as const))("%s: legal, ends on your move, every move of yours explained", (_, l) => {
+  test.each(LINES.filter((l) => !endsInMate(l)).map((l) => [l.id, l] as const))("%s: legal, ends on your move, every move of yours explained", (_, l) => {
     const text = plans[l.id] ?? "";
     const steps = planOf(l, text);
     expect(steps.length).toBe(text.replace(/\{[^}]*\}/g, " ").trim().split(/\s+/).length);

@@ -91,7 +91,7 @@ crash on impossible positions. Castling rights the pieces no longer allow are dr
 `/train` teaches opening lines. **Learn** shows each move with an arrow and the reason for it; **From memory**
 hides them, and the app plays the other side. Two wrong moves in a row show the answer, and a good move that
 belongs to another line you can train is pointed out, not counted as a mistake. Every built-in line ends with a
-plan for the middlegame and a button that opens the position on the analysis board.
+plan for the middlegame (or, after checkmate, why it's mate) and a button that opens the position on the analysis board.
 
 **The plan** goes on where the line stops: four or more moves of yours, each with its reason, and likely replies
 in between. You step through it on the board. The plans are in `src/data/line-plans/`, one per line id, in the same
@@ -100,7 +100,7 @@ in between. You step through it on the board. The plans are in `src/data/line-pl
 A run without help brings the line back after 1, 3, 7, 14, 30, then 60 days; a run with a miss keeps it in the
 review until it's played cleanly. Practising early doesn't move the date.
 
-There are 227 built-in lines: 112 for White and 115 for Black. When you add one, check its moves with an engine
+There are 239 built-in lines: 112 for White and 127 for Black. When you add one, check its moves with an engine
 first: a line should only give something away on purpose, as gambits do.
 
 The lines are in `src/data/lines/` (`white.ts` and `black.ts`: moves with a note in `{braces}` after a move, then

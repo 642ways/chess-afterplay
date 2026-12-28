@@ -69,6 +69,9 @@ export function movesText(sans: string[], max = Infinity, startFen?: string): st
   return sans.length > max ? `${text}…` : text;
 }
 
+/** A line that ends in checkmate: there is nothing to plan or play after it. */
+export const endsInMate = (line: TrainLine) => !!line.sans.at(-1)?.endsWith("#");
+
 /** The heading a line is listed under: its first move, from your side of the board. */
 export function sectionOf(line: TrainLine): string {
   if (line.own) return "Your lines";

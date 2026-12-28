@@ -7,6 +7,7 @@ import { focusTitle } from "@/lib/show";
 import {
   answer,
   askHelp,
+  endsInMate,
   isMyTurn,
   lineMoves,
   otherLine,
@@ -56,6 +57,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
 
   const [planOpen, setPlanOpen] = useState(false);
   const plan = useLinePlan(line);
+  const hasPlan = !line.own && !endsInMate(line);
 
   const mine = isMyTurn(line, drill);
   const shown = look ?? drill.at;
@@ -192,7 +194,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
                 {m.label}
               </button>
             ))}
-            {!line.own && (
+            {hasPlan && (
               <button type="button" aria-pressed={planOpen} className="segmented-item" onClick={showPlan}>
                 The plan
               </button>
@@ -214,7 +216,7 @@ export function DrillView({ line, all, entry, now, position, onResult, onNext, o
             {planOpen ? (
               <LinePlan line={line} plan={plan} startFen={moves.at(-1)?.fen ?? START_FEN} onNext={onNext} />
             ) : drill.done ? (
-              <Finished line={line} drill={drill} entry={entry} now={now} onRestart={restart} onPlan={line.own ? undefined : showPlan} onNext={onNext} onList={onList} />
+              <Finished line={line} drill={drill} entry={entry} now={now} onRestart={restart} onPlan={hasPlan ? showPlan : undefined} onNext={onNext} onList={onList} />
             ) : (
               <Prompt
                 line={line}
@@ -382,7 +384,7 @@ function Finished({
   entry?: Entry;
   now: number;
   onRestart: (mode: Drill["mode"]) => void;
-  onPlan?: () => void; // missing for your own lines: they have no written plan
+  onPlan?: () => void; // missing for your own lines and after checkmate: no written plan
   onNext?: () => void;
   onList: () => void;
 }) {
@@ -425,7 +427,7 @@ function Finished({
       <section className="trainer-plan">
         {line.plan && (
           <>
-            <h2 className="line-title">Your plan from here</h2>
+            <h2 className="line-title">{endsInMate(line) ? "How the mate works" : "Your plan from here"}</h2>
             <p>
               <BoardText text={line.plan} fens={[lineMoves(line.sans).at(-1)?.fen ?? START_FEN]} />
             </p>
@@ -436,7 +438,7 @@ function Finished({
             See the plan move by move
           </button>
         )}
-        <PlayOn line={line} />
+        {!endsInMate(line) && <PlayOn line={line} />}
       </section>
     </>
   );

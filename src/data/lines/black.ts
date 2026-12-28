@@ -1081,4 +1081,180 @@ export const BLACK_LINES = [
      d3 Bd6
      c4 Ne7 {Supports d5 and can go to g6, looking at f4 and h4.}`,
     "White's kingside is weak for the rest of the game. Castle, keep your center strong, and break with ...h5 or ...f5 to open lines there. There's no need to hurry."),
+  line("b", "Stafford Gambit", "stafford-main", "Main line (6.Be2 h5)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Be2 h5 {Backs up ...Ng4. If White takes there later, the h-file opens.}
+     c3 Bb6 {Steps back before d4 comes.}
+     Nd2 Be6 {Develops. ...Ng4 is the other way, and has its own line.}
+     O-O h4 {The h-pawn runs at White's king.}
+     d4 h3 {Asks the g2 pawn a question.}
+     g3 Qe7 {Clears the way to castle long.}
+     Re1 O-O-O {Your king is away from the attack, and a rook looks at d4.}`,
+    "With good play White is clearly better here, so you live from threats. Bring the f6 knight to g4, where it attacks f2 and h2, and keep the b6 bishop alive. White will push the queenside pawns at your king."),
+  line("b", "Stafford Gambit", "stafford-queen-mate", "Oh no, my queen (7.Bxd8)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Bg5 Nxe4 {Leaves your queen hanging on purpose.}
+     Bxd8 Bxf2+ {White took the queen. This check drives the king forward.}
+     Ke2 Bg4# {Checkmate, with three small pieces.}`,
+    "The knight on e4 protects the bishop on f2 and covers d2. The f2 bishop covers e1 and e3, and the g4 bishop gives the check. If White doesn't take the queen on move 7, look at the lines with 7.Be3 and 7.dxe4."),
+  line("b", "Stafford Gambit", "stafford-queen-declined", "Queen sacrifice declined (7.Be3)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Bg5 Nxe4 {Leaves your queen hanging on purpose.}
+     Be3 Bxe3 {Pulls the f-pawn away from the king.}
+     fxe3 Qh4+ {The check that f2 used to stop.}
+     g3 Nxg3 {If the h-pawn takes, the rook on h1 is yours.}
+     hxg3 Qxh1 {You have a rook for a knight.}
+     Qe2 Qd5 {Brings the queen back to the center, out of danger.}`,
+    "You have a rook for a knight and an extra pawn. Move the queen away when Nc3 attacks her, bring out the c8 bishop and castle long. Trading queens suits you."),
+  line("b", "Stafford Gambit", "stafford-knight-taken", "Oh no, my knight (7.dxe4, 8.Kxf2)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Bg5 Nxe4 {Leaves your queen hanging on purpose.}
+     dxe4 Bxf2+ {Pulls the king away from the queen it protects.}
+     Kxf2 Qxd1 {You win the queen.}
+     Be3 Be6 {Develops and takes c4 away from White's bishop.}
+     Rg1 Qxc2+ {A pawn, with check.}
+     Be2 Qxe4 {And another one.}
+     Rd1 Qe5 {Steps back and still attacks b2 and h2.}
+     Nc3 O-O {King safe.}
+     Bf3 Rad8 {Puts a rook on the open file.}`,
+    "You have a queen and extra pawns for two small pieces. Keep the queen moving, because White's rooks will chase her, and trade a pair of rooks on the d-file when you can."),
+  line("b", "Stafford Gambit", "stafford-bishop-declined", "Bishop sacrifice declined (7.dxe4, 8.Ke2)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Bg5 Nxe4 {Leaves your queen hanging on purpose.}
+     dxe4 Bxf2+ {Pulls the king away from the queen it protects.}
+     Ke2 Bg4+ {One more check, before you take the queen.}
+     Kxf2 Qxd1 {You win the queen.}
+     c3 O-O {King safe.}
+     a4 h6 {Asks the g5 bishop to leave.}
+     h3 Be6 {Your bishop was attacked. It steps back to a good square.}
+     Rg1 Qc2+ {First a check, and then you take on g5.}`,
+    "Take the bishop on g5 next. After that, put a rook on the d-file and pick up the pawns on b2 and c3. You're far ahead, so every trade helps you."),
+  line("b", "Stafford Gambit", "stafford-knight-fork", "Knight fork (9.Qd2)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Nc3 Ng4 {A second piece attacks f2.}
+     Be3 Bxe3 {Pulls the f-pawn away. ...Nxe3 fxe3 Bxe3 is a little stronger, but this way sets up a fork.}
+     fxe3 Nxe3 {The knight attacks the queen, c2 and g2.}
+     Qd2 Qd4 {Protects the knight.}
+     Qf2 O-O {The knight is safe, so your king can be too.}
+     Nd1 Qb4+ {A check before the trade.}
+     c3 Nxd1 {If White takes your queen, you take theirs on f2.}
+     Rxd1 Qa5 {Out of the c3 pawn's reach, and it attacks a2.}
+     a3 Be6 {Your last small piece joins.}
+     d4 Bb3 {Hits the rook on d1.}`,
+    "The game is about equal. Attack d4 with ...c5, put a rook on the d-file and double your rooks there. White's king is still in the middle, so keep lines open."),
+  line("b", "Stafford Gambit", "stafford-natural-trap", "Natural development trap (9.Qe2)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     Nc3 Bc5 {Points at f2, White's weakest square.}
+     d3 Ng4 {A second piece attacks f2.}
+     Be3 Bxe3 {Pulls the f-pawn away. ...Nxe3 fxe3 Bxe3 is a little stronger, but this way sets up a fork.}
+     fxe3 Nxe3 {The knight attacks the queen, c2 and g2.}
+     Qe2 Qg5 {Protects the knight and attacks g2.}
+     Nd1 Nxd1 {Trade the knight that asks yours to leave.}
+     Qxd1 Qb5 {Attacks b2.}
+     Qc1 Qb6 {From here the queen looks at g1, so White can't castle short.}
+     Be2 O-O {King safe.}
+     c3 f5 {Opens the game while White's king is in the middle.}
+     e5 Be6 {Develops and blocks the e-pawn.}`,
+    "You're a little better, because White's king has no safe place yet. Put a rook opposite the d3 pawn, push ...a5 and ...a4 against the queenside, and keep your queen on the b6 to g1 diagonal."),
+  line("b", "Stafford Gambit", "stafford-best-defense", "Against the best defense (8...Ng4)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Be2 h5 {Backs up ...Ng4. If White takes there later, the h-file opens.}
+     c3 Bb6 {Steps back before d4 comes.}
+     Nd2 Ng4 {Attacks f2 with two pieces.}
+     d4 c5 {Hits White's center.}
+     h3 Nf6 {Back, and it still attacks e4.}
+     e5 Nh7 {The pawn attacked the knight. It comes back later.}
+     dxc5 Bxc5 {Takes back and points at f2 again.}
+     O-O O-O
+     Bxh5 Qh4 {Attacks the bishop on h5.}
+     Bg4 Bxg4
+     Qxg4 Qxg4 {White's queen attacked yours, so trade.}`,
+    "White is better and two pawns up, so play for activity. Attack e5 with ...f6, put rooks on the open files and bring the h7 knight back. Your bishop is a strong piece here."),
+  line("b", "Stafford Gambit", "stafford-queen-trade", "Queen trade (6...Ng4)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     d3 Bc5 {Points at f2, White's weakest square.}
+     Be2 Ng4 {Attacks f2 with two pieces.}
+     Bxg4 Qh4 {Attacks the g4 bishop and f2 at once.}
+     g3 Qxg4 {You have the piece back.}
+     Qxg4 Bxg4
+     h3 Be6 {Steps back to a good diagonal.}
+     Be3 Be7 {Keeps both bishops. They're your trump here.}
+     f4 f5 {Stops White's f-pawn and attacks e4.}
+     Nd2 O-O-O {Your rook comes to the d-file at once.}`,
+    "White is a pawn up, and you have two bishops for a bishop and a knight. Keep them both, hold back White's kingside pawns with ...g6 and ...h5, and take space with ...c5."),
+  line("b", "Stafford Gambit", "stafford-rook-trap", "Rook trap (5.e5, 7.g3)",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     e5 Ne4 {Sets a trap. ...Nd5 is the quieter move.}
+     d4 Qh4 {Threatens mate on f2.}
+     g3 Nxg3 {The point: the pawn that stops you can be taken.}
+     fxg3 Qe4+ {Attacks the king and the rook on h1 at once.}
+     Be3 Qxh1 {You have a rook for a knight.}
+     Nd2 h5 {Gets the h-pawn ready to open lines.}
+     Qf3 Qxf3 {You're ahead, so trade queens.}
+     Nxf3 Bf5 {Develops with an eye on c2.}
+     O-O-O Bg4 {Pins the knight to the rook on d1.}`,
+    "You have a rook for a knight. Push ...h4 to attack g3 and open the h-file for your rook. Develop the f8 bishop, castle long and trade rooks when you can."),
+  line("b", "Stafford Gambit", "stafford-qe2", "Against 7.Qe2",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     e5 Ne4 {Sets a trap. ...Nd5 is the quieter move.}
+     d4 Qh4 {Threatens mate on f2.}
+     Qe2 Ng5 {White stopped the mate and attacked your knight.}
+     c3 Bg4 {Develops and attacks the queen.}
+     Qe3 Ne6 {The g5 knight was attacked. From e6 it looks at d4.}
+     Bc4 g5 {Protects your queen and takes f4 from White.}
+     Qg3 Bf5 {Saves the bishop. The g5 pawn covers your queen.}`,
+    "White found the right defense and is better. If queens come off on h4, you get an open g-file: put a rook on g8 and press on g2. Then castle long and bring out the f8 bishop."),
+  line("b", "Stafford Gambit", "stafford-f3", "Against 5.f3",
+    `e4 e5
+     Nf3 Nf6 {Attacks e4 instead of protecting e5.}
+     Nxe5 Nc6 {The Stafford Gambit. You give a pawn for quick development.}
+     Nxc6 dxc6 {Opens the way for your queen and the c8 bishop.}
+     f3 Bc5 {The f-pawn has moved, so this bishop looks all the way to g1.}
+     g3 O-O {King safe. White's isn't.}
+     d3 b5 {Takes space and prepares ...b4.}
+     c3 Re8 {A rook on the king's file.}
+     d4 Bb6 {Steps back and still points at d4.}
+     Nd2 b4 {Attacks the pawn that protects d4.}
+     Nc4 bxc3 {Opens lines while White's king is in the middle.}`,
+    "White is a pawn up, but the king has no safe place. Attack d4 with ...c5 and take back with the bishop. If queens come off on d8, take back with the rook and play ...Be6."),
 ];
