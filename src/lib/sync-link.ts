@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import { readStored, SAVED } from "./stored";
+import { readStored, SAVED, writeStored } from "./stored";
 import type { Bundle } from "./sync-merge";
 
 /*
@@ -74,6 +74,16 @@ export async function canSaveOnline(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+const OFFERED_KEY = "afterplay:can-sync";
+
+/** The same for the settings menu, which every page has: a yes is remembered, so its row is there when the menu opens. */
+export async function offersSaving(): Promise<boolean> {
+  if (readStored(OFFERED_KEY)) return true;
+  const yes = await canSaveOnline();
+  if (yes) writeStored(OFFERED_KEY, "1");
+  return yes;
 }
 
 /** Reads the page's saved data again when another device's progress arrives. `read` must not change between renders. */
