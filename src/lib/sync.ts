@@ -5,10 +5,11 @@ import { mergeChecked, newestChecked, QUICK_KEEP, readChecked, type Checked } fr
 import { ME_KEY } from "./me";
 import { CHECKED_KEY, USER_KEY } from "./new-games";
 import { readSolved, SOLVED_KEY } from "./plans";
+import { readSettings, SETTINGS_KEY } from "./settings";
 import { readStored } from "./stored";
 import { keysOf, makeCode, seal, unseal, type CodeKeys } from "./sync-code";
 import { MAX_DATA } from "./sync-limits";
-import { readLink, setStatus, SYNC_DIRTY, SYNC_KEY, SYNCED, type Link } from "./sync-link";
+import { readLink, sameLook, setStatus, SYNC_DIRTY, SYNC_KEY, SYNCED, type Link } from "./sync-link";
 import { baseOf, byId, EMPTY, merge, readBundle, same, type Bundle } from "./sync-merge";
 import { OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress } from "./trainer";
 
@@ -58,6 +59,7 @@ function here(base: Bundle, checks: Checked[]): Bundle {
     bots: byId(readRecord(readStored(RECORD_KEY)), (p) => String(p.game.id)),
     checks: byId(mergeChecked(checks, readChecked(readStored(CHECKED_KEY))), (c) => c.id),
     names: { ...base.names, ...(me && { me }), ...(habits && { habits }) },
+    look: sameLook() ? read(SETTINGS_KEY, (raw) => ({ look: readSettings(raw) }), base.look) : base.look,
   });
 }
 
@@ -74,6 +76,10 @@ function keep(before: Bundle, now: Bundle): Checked[] {
   for (const [kind, key, value] of lists) if (!same(before, now, [kind]) || (readStored(key) === null && Object.keys(now[kind]).length)) put(key, value);
   if (now.names.me && now.names.me !== before.names.me) put(ME_KEY, now.names.me);
   if (now.names.habits && now.names.habits !== before.names.habits) put(USER_KEY, now.names.habits);
+  if (sameLook() && now.look.look && !same(before, now, ["look"])) {
+    put(SETTINGS_KEY, now.look.look);
+    window.applyLook?.();
+  }
   return Object.values(now.checks).filter((c) => JSON.stringify(before.checks[c.id]) !== JSON.stringify(c));
 }
 
@@ -96,6 +102,7 @@ const remember = (link: Link) => put(SYNC_KEY, link);
 
 async function run(link: Link, isNew: boolean): Promise<void> {
   const keys = await keysOf(link.code);
+  link = { ...link, base: { ...EMPTY, ...link.base } }; // from before the newest kind of progress was saved
   for (let tries = 0; tries < 5; tries++) {
     const dirty = readStored(SYNC_DIRTY);
     const got = await ask<{ version: number; data?: string | null }>("POST", { id: keys.id, ...(link.version && !dirty && { have: link.version }) });

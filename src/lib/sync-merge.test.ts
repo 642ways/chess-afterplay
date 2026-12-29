@@ -49,6 +49,15 @@ describe("two devices", () => {
     expect(merge(EMPTY, b({ checks: { g: check("g") } }), there).checks.g.v).toBe(2);
   });
 
+  test("the look: your last choice counts, and an older device can't remove it", () => {
+    const look = (board: "blue" | "brown" | "gray", at?: number) => b({ look: { look: { theme: "dark", board, sound: true, ...(at && { at }) } } });
+    const board = (m: Bundle) => m.look.look.board;
+    expect(board(merge(look("blue", 1), look("brown", 5), look("gray", 3)))).toBe("brown");
+    expect(board(merge(look("blue", 1), look("brown", 3), look("gray", 5)))).toBe("gray");
+    expect(board(merge(EMPTY, look("brown"), look("gray")))).toBe("gray"); // chosen before choices had a time: the saved one
+    expect(board(merge(look("blue", 1), look("blue", 1), EMPTY))).toBe("blue");
+  });
+
   test("the newest 200 bot games stay", () => {
     const some = (from: number) => Object.fromEntries(Array.from({ length: 150 }, (_, i) => [`g${from + i}`, past(`g${from + i}`, from + i)]));
     const { bots } = merge(EMPTY, b({ bots: some(0) }), b({ bots: some(150) }));
@@ -72,12 +81,12 @@ describe("two devices", () => {
 
 describe("reading an online copy", () => {
   test("keeps what it understands", () => {
-    const good = b({ progress: { l: { level: 1, due: 5 } }, own: { x: own("x") }, plans: { a: true }, checks: { g: check("g", 3) }, names: { me: "chesscom:ann" } });
+    const good = b({ progress: { l: { level: 1, due: 5 } }, own: { x: own("x") }, plans: { a: true }, checks: { g: check("g", 3) }, names: { me: "chesscom:ann" }, look: { look: { theme: "light", board: "gray", sound: false, at: 7 } } });
     expect(readBundle(JSON.parse(JSON.stringify(good)))).toEqual(good);
   });
 
   test("and drops the rest", () => {
-    for (const bad of [null, 5, "x", [], { progress: [], own: 5, plans: null, bots: { a: 1 }, checks: "no", names: { me: 5, habits: "x", other: "chesscom:a" } }]) expect(readBundle(bad)).toEqual(EMPTY);
+    for (const bad of [null, 5, "x", [], { progress: [], own: 5, plans: null, bots: { a: 1 }, checks: "no", names: { me: 5, habits: "x", other: "chesscom:a" }, look: { look: 5, other: {} } }]) expect(readBundle(bad)).toEqual(EMPTY);
     expect(readBundle({ own: { x: { ...own("x"), sans: ["Ke4"] } }, more: 1 })).toEqual(EMPTY);
   });
 });

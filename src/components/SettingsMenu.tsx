@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { BOARDS, THEMES } from "@/lib/settings";
 import { playSound, wakeSound } from "@/lib/sound";
-import { offersSaving, useAutoSync, useLink } from "@/lib/sync-link";
+import { offersSaving, setSameLook, useAutoSync, useLink, useSameLook } from "@/lib/sync-link";
 import { saveSettings, useSettings } from "@/lib/use-settings";
 
 /** The button at the end of the header, with the theme, the board colors, the sounds and saving online. */
@@ -14,6 +14,7 @@ export function SettingsMenu() {
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
   const link = useLink();
+  const same = useSameLook();
   const [ready, setReady] = useState(false); // to save online
   useAutoSync(); // here because every page has this menu
 
@@ -112,6 +113,13 @@ export function SettingsMenu() {
               }}
             />
           </label>
+
+          {link && (
+            <label className="switch settings-row" htmlFor={`${id}d`}>
+              <span className="settings-label">Same look on all devices</span>
+              <input id={`${id}d`} type="checkbox" role="switch" checked={same} onChange={(e) => setSameLook(e.target.checked)} />
+            </label>
+          )}
 
           {(link || ready) && (
             <div className="settings-row">

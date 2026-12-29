@@ -1,5 +1,5 @@
 /*
- * How the site looks and sounds, chosen in the settings menu and kept in this browser.
+ * How the site looks and sounds, chosen in the settings menu and kept in this browser (and online, see sync-link.ts).
  * The theme and the board colors are attributes on <html>; globals.css does the rest.
  * The part that reads and saves them in the browser is use-settings.ts.
  */
@@ -11,6 +11,7 @@ export interface Settings {
   theme: Theme; // auto: whatever the device uses
   board: BoardColors;
   sound: boolean;
+  at?: number; // when you last changed something, so your devices know which choice is newer
 }
 
 export const DEFAULTS: Settings = { theme: "auto", board: "blue", sound: true };
@@ -38,6 +39,7 @@ export function readSettings(raw: string | null): Settings {
       theme: THEMES.find((t) => t.id === v?.theme)?.id ?? DEFAULTS.theme,
       board: BOARDS.find((b) => b.id === v?.board)?.id ?? DEFAULTS.board,
       sound: typeof v?.sound === "boolean" ? v.sound : DEFAULTS.sound,
+      ...(Number.isFinite(v?.at) && { at: v!.at as number }),
     };
   } catch {
     return DEFAULTS;

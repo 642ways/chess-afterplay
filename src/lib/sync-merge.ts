@@ -2,6 +2,7 @@ import { KEEP, readRecord, type PastGame } from "./bot-record";
 import { readChecked, type Checked } from "./habits";
 import { readPlayer } from "./new-games";
 import { readSolved, type Solved } from "./plans";
+import { readSettings, type Settings } from "./settings";
 import { readOwnLines, readProgress, recordedAt, type Progress, type TrainLine } from "./trainer";
 
 /*
@@ -19,13 +20,14 @@ export interface Bundle {
   bots: Record<string, PastGame>;
   checks: Record<string, Checked>;
   names: Record<string, string>; // "me" and "habits": "chesscom:ann"
+  look: Record<string, Settings>; // one entry, "look": theme, board and sound
 }
 
-export const EMPTY: Bundle = { progress: {}, own: {}, plans: {}, ends: {}, bots: {}, checks: {}, names: {} };
+export const EMPTY: Bundle = { progress: {}, own: {}, plans: {}, ends: {}, bots: {}, checks: {}, names: {}, look: {} };
 export const KINDS = Object.keys(EMPTY) as (keyof Bundle)[];
 
-/** Bot games and engine checks are never removed, so one that is missing was lost, not deleted. */
-const KEPT: (keyof Bundle)[] = ["bots", "checks"];
+/** These are never removed, so one that is missing was lost, not deleted. */
+const KEPT: (keyof Bundle)[] = ["bots", "checks", "look"];
 
 /** What to remember of the online copy: enough to tell an entry you removed from a new one. */
 export const baseOf = (b: Bundle): Bundle => ({ ...b, bots: {}, checks: {} });
@@ -38,6 +40,7 @@ export function readBundle(value: unknown): Bundle {
   const text = (kind: keyof Bundle) => JSON.stringify(v[kind] ?? {});
   const list = (kind: keyof Bundle) => JSON.stringify(Object.values(v[kind] ?? {}));
   const names = Object.entries(v.names ?? {}).filter((e): e is [string, string] => ["me", "habits"].includes(e[0]) && typeof e[1] === "string" && !!readPlayer(e[1]));
+  const look = (v.look as Record<string, unknown> | undefined)?.look;
   return {
     progress: readProgress(text("progress")),
     own: byId(readOwnLines(list("own")), (l) => l.id),
@@ -46,6 +49,7 @@ export function readBundle(value: unknown): Bundle {
     bots: byId(readRecord(list("bots")), (p) => String(p.game.id)),
     checks: byId(readChecked(list("checks")), (c) => c.id),
     names: Object.fromEntries(names),
+    look: look && typeof look === "object" ? { look: readSettings(JSON.stringify(look)) } : {},
   };
 }
 
@@ -58,6 +62,7 @@ const BOTH: { [K in keyof Bundle]: (here: Bundle[K][string], there: Bundle[K][st
   bots: (a) => a,
   checks: (a, b) => ((b.v ?? 0) > (a.v ?? 0) ? b : a), // the one with the better reasons
   names: (a) => a,
+  look: (a, b) => ((a.at ?? 0) > (b.at ?? 0) ? a : b), // your last choice
 };
 
 const text = (v: unknown) => JSON.stringify(v);

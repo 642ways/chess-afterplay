@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { SETTINGS_KEY } from "./settings";
 import { readStored, SAVED, writeStored } from "./stored";
 import type { Bundle } from "./sync-merge";
 
@@ -12,7 +13,7 @@ export const SYNC_DIRTY = "afterplay:sync-dirty"; // something here isn't saved 
 export const SYNCED = "afterplay:synced"; // another device's progress arrived
 
 /** What is saved online, as the browser's keys. Written out, so pages don't load the code behind each of them; tested against it. */
-export const SYNCED_KEYS = ["trainer-progress", "trainer-lines", "plans-solved", "endgames", "bot-record", "habits-checked", "habits-user", "me"].map((k) => `afterplay:${k}`);
+export const SYNCED_KEYS = ["trainer-progress", "trainer-lines", "plans-solved", "endgames", "bot-record", "habits-checked", "habits-user", "me", "settings"].map((k) => `afterplay:${k}`);
 
 export interface Link {
   code: string;
@@ -51,6 +52,28 @@ const subscribe = (l: () => void) => {
 
 export const useSyncStatus = () => useSyncExternalStore(subscribe, () => status, () => OFF);
 
+const OWN_LOOK_KEY = "afterplay:own-look"; // this device keeps its own theme, board and sound
+
+export const sameLook = () => !readStored(OWN_LOOK_KEY);
+
+/** Whether this device looks like your others. Turning it on takes the look they share. */
+export function setSameLook(on: boolean) {
+  try {
+    if (!on) localStorage.setItem(OWN_LOOK_KEY, "1");
+    else {
+      localStorage.removeItem(OWN_LOOK_KEY);
+      const shared = readLink()?.base.look?.look;
+      if (shared) localStorage.setItem(SETTINGS_KEY, JSON.stringify(shared));
+      window.applyLook?.();
+      window.dispatchEvent(new Event(SYNCED));
+      window.dispatchEvent(new CustomEvent(SAVED, { detail: SETTINGS_KEY }));
+    }
+  } catch {
+    // Storage blocked: there is no connection then either.
+  }
+  listeners.forEach((l) => l());
+}
+
 const watchLink = (l: () => void) => {
   const stop = subscribe(l);
   window.addEventListener("storage", l); // connected or left in another tab
@@ -65,6 +88,8 @@ export function useLink(): Link | null | undefined {
   const raw = useSyncExternalStore(watchLink, () => readStored(SYNC_KEY) ?? "", () => undefined);
   return useMemo(() => (raw === undefined ? undefined : raw ? readLink() : null), [raw]);
 }
+
+export const useSameLook = () => useSyncExternalStore(watchLink, sameLook, () => true);
 
 /** Whether this site has a database to save in. */
 export async function canSaveOnline(): Promise<boolean> {

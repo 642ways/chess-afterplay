@@ -148,7 +148,8 @@ are theirs.
 ## Settings
 
 The button at the end of the header opens the settings: the theme (Auto follows the device, or Light or Dark), four
-board colors and move sounds. They are kept in this browser (`src/lib/settings.ts`). A small
+board colors and move sounds. They are kept in this browser (`src/lib/settings.ts`), and are the
+same on all your devices once you save online, unless you turn that off on a device. A small
 script in the page's head sets the theme before anything is drawn, so a light page never flashes dark. Both themes are
 CSS variables in `globals.css`, and a test checks that text is readable on every background. The sounds are made in the
 browser (`src/lib/sound.ts`), so there are no audio files.
@@ -160,7 +161,8 @@ its own storage, so the progress saved in Safari would seem to be gone.
 
 `/sync` (in the settings menu) keeps your progress the same on every device, without an account. The first device makes a
 private code of 25 letters and numbers; the others scan it as a QR code or type it. What is saved: engine checks, opening
-progress and own lines, solved positions and endgames, finished bot games and the username.
+progress and own lines, solved positions and endgames, finished bot games, the username, and
+the theme, board and sound setting.
 
 - **Locked in the browser.** The code makes two things (`src/lib/sync-code.ts`): the id the progress is filed under, and
   the AES-GCM key that locks it. The server gets the id and locked data, never the code or the key.

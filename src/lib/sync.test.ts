@@ -7,8 +7,9 @@ import { ENDINGS_KEY } from "./endings";
 import { ME_KEY } from "./me";
 import { CHECKED_KEY, USER_KEY } from "./new-games";
 import { SOLVED_KEY } from "./plans";
+import { readSettings, SETTINGS_KEY } from "./settings";
 import { deleteSync, joinSync, leaveSync, startSync, syncNow } from "./sync";
-import { readLink, SYNC_DIRTY, SYNCED_KEYS } from "./sync-link";
+import { readLink, setSameLook, SYNC_DIRTY, SYNC_KEY, SYNCED_KEYS } from "./sync-link";
 import { OWN_KEY, PROGRESS_KEY } from "./trainer";
 
 /** Two browsers, one server: the real code on both ends, with only the database made up. */
@@ -67,7 +68,7 @@ async function pair(phone: Device = new Map()): Promise<[Device, Device, string]
 
 describe("saving online", () => {
   test("the keys that start a save are the ones that are saved", () => {
-    expect([...SYNCED_KEYS].sort()).toEqual([PROGRESS_KEY, OWN_KEY, SOLVED_KEY, ENDINGS_KEY, RECORD_KEY, CHECKED_KEY, USER_KEY, ME_KEY].sort());
+    expect([...SYNCED_KEYS].sort()).toEqual([PROGRESS_KEY, OWN_KEY, SOLVED_KEY, ENDINGS_KEY, RECORD_KEY, CHECKED_KEY, USER_KEY, ME_KEY, SETTINGS_KEY].sort());
   });
 
   test("a second device gets the progress, and both add to it", async () => {
@@ -146,6 +147,51 @@ describe("saving online", () => {
     expect(await on(phone, syncNow)).toBe(false);
     for (const d of [desk, phone]) expect([on(d, readLink), (has(d, SOLVED_KEY) as object)]).toMatchObject([null, { a: true }]);
     expect(db.hashes.size).toBe(0);
+  });
+
+  const paint = (d: Device, board: string, at: number) => d.set(SETTINGS_KEY, JSON.stringify({ theme: "dark", board, sound: true, at })).set(SYNC_DIRTY, "1");
+  const board = (d: Device) => readSettings(d.get(SETTINGS_KEY) ?? null).board;
+
+  test("the look follows you, and the last choice counts", async () => {
+    const [desk, phone] = await pair();
+    paint(desk, "brown", 1);
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(board(phone)).toBe("brown");
+    paint(phone, "gray", 2);
+    await on(phone, syncNow);
+    await on(desk, syncNow);
+    expect([board(desk), board(phone)]).toEqual(["gray", "gray"]);
+  });
+
+  test("a device can keep its own look, and take the shared one again", async () => {
+    const [desk, phone] = await pair();
+    paint(desk, "brown", 1);
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    on(phone, () => setSameLook(false));
+    paint(phone, "green", 5);
+    await on(phone, syncNow);
+    paint(desk, "gray", 3);
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    await on(desk, syncNow);
+    expect([board(desk), board(phone)]).toEqual(["gray", "green"]);
+    on(phone, () => setSameLook(true));
+    await on(phone, syncNow);
+    await on(desk, syncNow);
+    expect([board(desk), board(phone)]).toEqual(["gray", "gray"]);
+  });
+
+  test("a device connected before looks were saved keeps working", async () => {
+    const [desk, phone] = await pair();
+    const old = has(desk, SYNC_KEY) as { base: { look?: unknown } };
+    delete old.base.look;
+    desk.set(SYNC_KEY, JSON.stringify(old));
+    paint(desk, "brown", 1);
+    expect(await on(desk, syncNow)).toBe(true);
+    await on(phone, syncNow);
+    expect(board(phone)).toBe("brown");
   });
 
   test("leaving stops one device only", async () => {
