@@ -45,6 +45,7 @@ import { useSynced } from "@/lib/sync-link";
 import type { TrainLine } from "@/lib/trainer";
 import { ClockSection } from "./ClockSection";
 import { ProgressSection } from "./ProgressChart";
+import { RatingSection } from "./RatingChart";
 import { StyleSection } from "./StyleSection";
 import { Topbar } from "./Topbar";
 
@@ -604,11 +605,18 @@ function Report({
         ))}
       </div>
 
-      {tab === "progress" && <ProgressSection checked={checked} who={who} />}
+      {tab === "progress" && (
+        <>
+          <RatingSection everything={everything} games={games} now={now} site={SITE[readPlayer(who)?.source ?? "chesscom"]} />
+          <ProgressSection checked={checked} who={who} />
+        </>
+      )}
       {tab === "style" && <StyleSection games={games} />}
       {tab === "clock" && <ClockSection games={games} checked={mine} />}
       {(tab === "mistakes" ? !mine.length : tab === "progress" && !progressPoints(checked, who).length) && (
-        <p className="muted habits-empty">Check games with the engine first. This fills in as it goes.</p>
+        <p className="muted habits-empty">
+          {tab === "progress" ? "Check games with the engine to see your accuracy and mistakes over time here too." : "Check games with the engine first. This fills in as it goes."}
+        </p>
       )}
 
       {tab === "mistakes" && mine.length > 0 && (

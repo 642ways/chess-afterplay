@@ -253,6 +253,10 @@ strong player would look like an attacker. It also shows which kinds of game you
 trainer openings that fit. The limits were tuned on well-known players. `src/lib/replay.ts` replays the moves much faster than
 chess.js, and a test checks that both reach the same positions.
 
+**Your rating** draws the rating both sites put in every game, for the (up to) three speeds you play most, over the period picked
+at the top. It needs no engine. A rating stays what it was until the next game, and the highest one leaves out the first
+10 games at a speed. The rules are in `src/lib/ratings.ts`.
+
 **Your progress** charts accuracy and mistakes per game over every checked game, one time control at a time.
 From 20 games on it compares the newest games (up to 20) with as many before them, and only says better or worse when
 the gap is more than twice its standard error. The rules are in `src/lib/progress.ts`.

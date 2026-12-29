@@ -8,7 +8,7 @@ import type { History } from "./history";
  */
 
 const NAME = "afterplay";
-const VERSION = 2; // when HabitGame changes: raise it, and empty "games" and "players" below. Never empty "checks".
+const VERSION = 3; // when HabitGame changes: raise it, and empty "games" and "players" below. Never empty "checks".
 
 let opening: Promise<IDBDatabase> | null = null;
 
@@ -22,6 +22,10 @@ function open(): Promise<IDBDatabase> {
         db.createObjectStore("players"); // "chesscom:ann" -> { next }
       }
       if (e.oldVersion < 2) db.createObjectStore("checks"); // <game id> -> Checked, for every player
+      if (e.oldVersion > 0 && e.oldVersion < 3) {
+        // Saved without ratings: read again.
+        for (const name of ["games", "players"]) req.transaction!.objectStore(name).clear();
+      }
     };
     req.onsuccess = () => {
       req.result.onversionchange = () => {

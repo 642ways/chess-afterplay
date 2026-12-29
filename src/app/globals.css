@@ -76,6 +76,9 @@
   --t-blunder: #ef6a5e;
 
   --chart: #5f97d0; /* one-series charts; not a grade color */
+  --line-1: #338ced; /* several lines in one chart; checked for color blindness as a set */
+  --line-2: #e76624;
+  --line-3: #00a888;
 
   --radius-lg: 14px;
   --radius: 10px;
@@ -133,6 +136,9 @@
   --t-blunder: #b52a1e;
 
   --chart: #3f78b5;
+  --line-1: #3f78b5;
+  --line-2: #d9591a;
+  --line-3: #009a7a;
 }
 
 :root[data-board="brown"] {
@@ -3357,6 +3363,36 @@ a.wordmark {
   max-height: 260px;
   overflow-y: auto;
   padding-right: 12px;
+}
+
+.rating-table {
+  margin-bottom: 20px;
+}
+
+.rating-key {
+  display: inline-block;
+  width: 14px;
+  height: 3px;
+  margin-right: 8px;
+  border-radius: 2px;
+  background: var(--line);
+  vertical-align: middle;
+}
+
+.rating-chart .trend-body {
+  height: 180px;
+}
+
+.rating-line {
+  stroke: var(--line);
+}
+
+.rating-dot {
+  background: var(--line);
+}
+
+.rating-tip strong {
+  margin-left: 4px;
 }
 
 /* ---------- Eval graph ---------- */

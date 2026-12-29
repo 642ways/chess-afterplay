@@ -24,6 +24,7 @@ export interface HabitGame {
   result: "win" | "draw" | "loss"; // yours
   me: string;
   opponent: string;
+  rating?: number; // yours in this game
   timeClass: string;
   playedAt: number;
   opening: string; // the family, e.g. "Sicilian Defense"
@@ -49,6 +50,7 @@ export function readGames(list: GameSummary[], user: string): HabitGame[] {
     } catch {
       return []; // damaged
     }
+    const rating = color === "w" ? g.whiteRating : g.blackRating;
     const result = g.result === "1-0" || g.result === "0-1" ? ((g.result === "1-0") === (color === "w") ? "win" : "loss") : "draw";
     return [
       {
@@ -67,6 +69,7 @@ export function readGames(list: GameSummary[], user: string): HabitGame[] {
         clocks: clocks.some((c) => c !== null) ? clocks : [],
         timeControl: headers.TimeControl ?? "",
         ...(startFen && { startFen }),
+        ...(rating && { rating }),
       },
     ];
   });

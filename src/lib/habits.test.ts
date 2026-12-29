@@ -41,6 +41,14 @@ describe("readGames", () => {
   });
 });
 
+describe("readGames: ratings", () => {
+  it("keeps your own rating, when the game has one", () => {
+    const g = summary({ whiteRating: 812, blackRating: 790 });
+    expect([readGames([g], "Ann")[0].rating, readGames([g], "Bob")[0].rating]).toEqual([812, 790]);
+    expect(readGames([summary()], "Ann")[0]).not.toHaveProperty("rating");
+  });
+});
+
 describe("toParsed", () => {
   it("gives the engine the whole game back", () => {
     const pgn = "1. e4 {[%clk 0:03:00]} 1... c5 {[%clk 0:02:59.5]} 2. Nf3! $1 (2. c3 d5) d6 3. Bb5+ Bd7 1-0";
