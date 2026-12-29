@@ -4,7 +4,7 @@ export function CoachSwitch({ id, on, onChange }: { id: string; on: boolean; onC
     <label className="switch settings-row coach-switch" htmlFor={id}>
       <span>
         <span className="settings-label">Coach</span>
-        <span className="muted coach-about">Stops you before a big mistake and says why</span>
+        <span className="muted coach-about">Tells you when a move matters, and stops you before a big mistake</span>
       </span>
       <input id={id} type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
     </label>

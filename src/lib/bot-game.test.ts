@@ -20,7 +20,22 @@ import {
 } from "./bot-game";
 import { parsePgn } from "./pgn";
 import { decodeShare, encodeShare } from "./share";
+import { stamped } from "./bot-game";
 import type { Color } from "./types";
+
+describe("stamped", () => {
+  const g: BotGame = { id: 1, elo: 1200, you: "w", sans: ["e4", "e5"], resigned: false, coach: true, at: 100 };
+  it("has a new time after a move, a step back, resigning, or in another game", () => {
+    for (const next of [{ ...g, sans: ["e4", "e5", "Nf3"] }, { ...g, sans: [] }, { ...g, resigned: true }, { ...g, id: 2 }]) expect(stamped(next, g, 500).at).toBe(500);
+    expect(stamped(g, null, 500).at).toBe(500);
+  });
+  it("keeps its time when only the clock ran, or the coach was switched", () => {
+    expect(stamped({ ...g, coach: false, clock: { base: 1, inc: 0, w: 1, b: 1 }, at: undefined }, g, 500).at).toBe(100);
+  });
+  it("is read back with its time", () => {
+    expect(readGame(JSON.stringify(g))?.at).toBe(100);
+  });
+});
 
 const game = (you: Color, moves: string, resigned = false): BotGame => ({
   id: 1,

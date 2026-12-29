@@ -22,6 +22,7 @@ export interface BotGame {
   coach: boolean; // stops you before a big mistake
   from?: Opening; // the line it started from, whose moves are the first of sans
   clock?: BotClock; // without one, nobody can run out of time
+  at?: number; // when it last went on, so your devices know which one has the newest moves
 }
 
 export interface Opening {
@@ -198,7 +199,14 @@ export function readGame(raw: string | null): BotGame | null {
     coach: g.coach === true,
     ...(g.from && { from: g.from }),
     ...(g.clock && { clock: g.clock }),
+    ...(Number.isFinite(g.at) && { at: g.at }),
   };
+}
+
+/** The game as it is saved. Only a move, a step back or the end is news: time running off while a page is left open isn't. */
+export function stamped(g: BotGame, was: BotGame | null, now: number): BotGame {
+  const same = was?.id === g.id && was.resigned === g.resigned && was.sans.join(" ") === g.sans.join(" ");
+  return { ...g, at: same ? was.at : now };
 }
 
 export type Side = Color | "random";

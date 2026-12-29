@@ -13,7 +13,7 @@ export const SYNC_DIRTY = "afterplay:sync-dirty"; // something here isn't saved 
 export const SYNCED = "afterplay:synced"; // another device's progress arrived
 
 /** What is saved online, as the browser's keys. Written out, so pages don't load the code behind each of them; tested against it. */
-export const SYNCED_KEYS = ["trainer-progress", "trainer-lines", "plans-solved", "endgames", "bot-record", "habits-checked", "habits-user", "me", "settings"].map((k) => `afterplay:${k}`);
+export const SYNCED_KEYS = ["trainer-progress", "trainer-lines", "plans-solved", "endgames", "bot-record", "habits-checked", "habits-user", "me", "settings", "play-game", "reviews"].map((k) => `afterplay:${k}`);
 
 export interface Link {
   code: string;
@@ -121,12 +121,14 @@ export function useSynced(read: () => void) {
 
 const SOON = 4000; // ms after something was saved
 const APART = 30_000; // at least this long between two saves
+const MOVES = 20_000; // less while you play a bot: a page that is closed at once has no time to save its last moves
 const LOOK = 5000; // and between two looks for what another device saved
 
 /** Saves by itself: when the page opens or comes back, soon after a change, and when you leave with something unsaved. */
 export function useAutoSync() {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let due = 0;
     const go = () => {
       clearTimeout(timer);
       timer = undefined;
@@ -144,7 +146,12 @@ export function useAutoSync() {
       } catch {
         // Storage full: it still goes with the next save.
       }
-      timer ??= setTimeout(go, Math.max(SOON, link.at + APART - Date.now()));
+      const apart = (e as CustomEvent<string>).detail === "afterplay:play-game" ? MOVES : APART;
+      const at = Math.max(Date.now() + SOON, link.at + apart);
+      if (timer && due <= at) return;
+      clearTimeout(timer);
+      due = at;
+      timer = setTimeout(go, at - Date.now());
     };
     const seen = () => (document.visibilityState === "visible" ? open() : timer && go());
     open();

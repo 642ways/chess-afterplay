@@ -6,7 +6,7 @@ import { evaluate } from "@/lib/analyze";
 import { clockText, LOW_MS, thinkTime } from "@/lib/bot-clock";
 import { botName, canReview, canTakeBack, playMove, resultOf, spend, takeBack, yourTurn, type BotGame } from "@/lib/bot-game";
 import { botMove } from "@/lib/bots";
-import { COACH, warnAbout, type Warning } from "@/lib/coach";
+import { COACH, DANGER, isBig, tooQuick, warnAbout, type Warning } from "@/lib/coach";
 import { Engine } from "@/lib/engine";
 import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { YOU } from "@/lib/me";
@@ -16,6 +16,7 @@ import { isPlanLine } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
 import { colorName, other } from "@/lib/score";
 import { focusTitle } from "@/lib/show";
+import { passTurn } from "@/lib/threat";
 import { playSound } from "@/lib/sound";
 import { BOARD_ID, SPOT_ID } from "@/lib/spot";
 import type { PositionEval } from "@/lib/types";
@@ -133,9 +134,10 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
 
   // The coach needs to know how good the position was, so it looks while you think, on the bot's engine.
   const coaching = mine && game.coach;
-  const before = useRef<{ fen: string; eval: Promise<PositionEval> } | null>(null);
-  const study = (e: Engine, at: string) => {
-    const answer = queue.current.then(() => evaluate(at, e, COACH.depth, COACH.maxMs, COACH.multiPv));
+  const before = useRef<{ fen: string; eval: Promise<PositionEval>; big: Promise<boolean>; since: number } | null>(null);
+  const [bigAt, setBigAt] = useState<string | null>(null); // the position where something can be won or lost
+  const study = (e: Engine, at: string, { depth, maxMs, multiPv } = COACH) => {
+    const answer = queue.current.then(() => evaluate(at, e, depth, maxMs, multiPv));
     queue.current = answer.catch(() => undefined);
     return answer;
   };
@@ -143,9 +145,12 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     const e = engine.current;
     if (!coaching || !e || before.current?.fen === fen) return;
     const answer = study(e, fen);
-    answer.catch(() => undefined); // the coach stays silent then: see onMove
-    before.current = { fen, eval: answer };
-  }, [coaching, fen]);
+    const passed = passTurn(fen);
+    const threat = passed ? study(e, passed, DANGER) : null;
+    const big = Promise.all([answer, threat]).then(([a, t]) => isBig(game.sans, a, t, startFen));
+    big.then((yes) => yes && setBigAt(fen), () => undefined); // without the engine the coach stays silent: see onMove
+    before.current = { fen, eval: answer, big, since: performance.now() };
+  }, [coaching, fen, game.sans, startFen]);
 
   const helping = mine && help > 0;
   const { failed } = useLiveEval(helping ? fen : null, BEST);
@@ -178,10 +183,11 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     const id = ++asked.current;
     setTrial({ next, spent, warning: null });
     setLook(null);
-    Promise.all([was.eval, study(e, fenAt(next.sans, next.sans.length, startFen))]).then(
-      ([a, b]) => {
+    const took = performance.now() - was.since;
+    Promise.all([was.eval, study(e, fenAt(next.sans, next.sans.length, startFen)), was.big]).then(
+      ([a, b, big]) => {
         if (id !== asked.current) return;
-        const warning = warnAbout(next.sans, a, b, startFen);
+        const warning = warnAbout(next.sans, a, b, startFen) ?? (big ? tooQuick(next.sans, a, b, took, startFen) : null);
         if (warning) setTrial({ next, spent, warning });
         else change(next);
       },
@@ -229,6 +235,8 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const reply = mine ? steps.at(-1) : undefined; // the bot's last move, while it's your turn
   const replyFrom = steps.at(-2)?.fen ?? startFen; // the position it was played in
   const warning = trial?.warning;
+  // Said while you think, not after: that this move matters, but not why. A start from your own mistake says so itself.
+  const big = coaching && !helping && bigAt === fen && game.from?.count !== sans.length;
   const status = result
     ? TITLES[result.outcome]
     : stuck || failed
@@ -242,7 +250,9 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
             : thinking
               ? "The bot is thinking…"
               : !helping
-                ? "Your move"
+                ? big
+                  ? "Big moment: take your time"
+                  : "Your move"
                 : !best
                   ? "Looking for the best move…"
                   : help === 2
@@ -258,14 +268,16 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
           ? (warning?.text ?? "")
           : mine && game.from?.count === sans.length
             ? game.from.line === SPOT_ID
-              ? "This is where your game went wrong. Find something better."
+              ? game.from.plan
+                ? "This is where your middlegame began. Play the plan this time."
+                : "This is where your game went wrong. Find something better."
               : game.from.line === BOARD_ID
                 ? "Your position is on the board. Go on from here."
                 : isPlanLine(game.from.line)
                   ? "The position is on the board. Play your plan, and go on from there."
                   : "The opening is on the board. Go on from here."
             : reply
-              ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}`
+              ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}${big ? " Something can be won or lost here. Look at every check and capture first." : ""}`
               : mine
                 ? "You have White, so you start."
                 : back && thinking
@@ -285,7 +297,13 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
         </span>
       )}
       <TakenPieces path={[startFen, ...steps.slice(0, shownAt).map((m) => m.fen)]} color={color} />
-      {!game.clock && (color === you ? mine && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>)}
+      {/* On a phone the card is below the screen; the card says it to a screen reader. */}
+      {big && !back && color === you && (
+        <span className="play-big" aria-hidden="true">
+          Big moment
+        </span>
+      )}
+      {!game.clock && (color === you ? mine && !big && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>)}
       {tools && <DrawTools />}
     </div>
   );
@@ -309,7 +327,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     };
   }, [warning, answered]);
 
-  const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : undefined;
+  const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : big && !back ? "var(--c-great)" : undefined;
 
   // Each group has its key, so the buttons are new ones: a second Enter can't press the next group's button.
   const reviewable = canReview(game);
@@ -436,7 +454,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
 
             {!over && game.from?.plan && (
               <section className="trainer-plan">
-                <h2 className="line-title">{isPlanLine(game.from.line) ? "Your plan" : "Your plan from the opening"}</h2>
+                <h2 className="line-title">{isPlanLine(game.from.line) || game.from.line === SPOT_ID ? "Your plan" : "Your plan from the opening"}</h2>
                 <p>
                   <BoardText text={game.from.plan} fens={[shownFen]} />
                 </p>

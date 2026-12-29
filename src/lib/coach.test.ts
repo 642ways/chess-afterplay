@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { warnAbout } from "./coach";
+import { isBig, tooQuick, warnAbout } from "./coach";
 import { cp, mate } from "./test-helpers";
 import { lineMoves } from "./trainer";
 import type { PositionEval, Score } from "./types";
@@ -12,6 +12,72 @@ const at = (sans: string, score: Score, ...pv: string[]): PositionEval => {
 // 1. e4 e5 2. Nf3 Nc6 3. Nxe5 gives a knight for a pawn.
 const BEFORE = at("e4 e5 Nf3 Nc6", cp(30), "f1b5", "a7a6");
 const AFTER = at("e4 e5 Nf3 Nc6 Nxe5", cp(-330), "c6e5", "d2d4");
+
+const position = (sans: string) => lineMoves(sans.split(" ")).at(-1)!.fen;
+const passed = (sans: string, score: Score, ...pv: string[]): PositionEval => {
+  const [board, turn, castling, , , n] = position(sans).split(" ");
+  return { fen: [board, turn === "w" ? "b" : "w", castling, "-", 0, turn === "w" ? n : Number(n) + 1].join(" "), score, lines: [{ score, pv, depth: 12 }] };
+};
+
+describe("a big moment", () => {
+  const quiet = "e4 e5 Nf3 Nc6";
+  const calm = passed(quiet, cp(-10), "g8f6");
+  const big = (sans: string, before: PositionEval, threat: PositionEval | null) => isBig(sans.split(" "), before, threat);
+
+  it("is one where you can win a piece or mate", () => {
+    expect(big("e4 e5 Nf3 Qg5", at("e4 e5 Nf3 Qg5", cp(800), "f3g5", "d7d6"), null)).toBe(true);
+    expect(big("e4 e5 Qh5 Nc6 Bc4 Nf6", at("e4 e5 Qh5 Nc6 Bc4 Nf6", mate(1), "h5f7"), null)).toBe(true);
+  });
+  it("is one where the bot threatens that", () => {
+    const sans = "e4 e5 Bc4 Nc6 Qh5 Nd4 Qd1 Nf6"; // nothing yet
+    expect(big(sans, at(sans, cp(30), "g1f3"), passed(sans, cp(20), "d7d5"))).toBe(false);
+    const scholar = "e4 e5 Bc4 Nc6 Qh5"; // Black to move: Qxf7 is mate
+    expect(big(scholar, at(scholar, cp(0), "g7g6"), passed(scholar, mate(1), "h5f7"))).toBe(true);
+  });
+  it("isn't an ordinary move, or a loose pawn", () => {
+    expect(big(quiet, at(quiet, cp(30), "f1b5", "a7a6"), calm)).toBe(false);
+    const pawn = "e4 e5 Nf3 a6";
+    expect(big(pawn, at(pawn, cp(120), "f3e5"), null)).toBe(false);
+  });
+  it("isn't taking back, which everyone sees", () => {
+    const sans = "e4 e5 Nf3 Nc6 d4 exd4 Nxd4 Nxd4";
+    expect(big(sans, at(sans, cp(30), "d1d4", "d7d6"), null)).toBe(false);
+    // Also when the bot gave a knight for a pawn, or takes more if you don't.
+    const more = "e4 e5 Nf3 Nc6 Nxe5";
+    expect(big(more, at(more, cp(-300), "c6e5", "d2d4"), null)).toBe(false);
+    const hit = "e4 e5 Nf3 Nc6 Bb5 a6 Bxc6";
+    expect(big(hit, at(hit, cp(30), "d7c6", "f3e5"), passed(hit, cp(600), "c6b7", "c8b7"))).toBe(false);
+    expect(big(hit, at(hit, cp(30), "d7d6"), passed(hit, cp(600), "c6b7", "g8f6", "b7a8"))).toBe(true); // the same threat without a way to take back
+  });
+  it("isn't when the game is decided or there is only one move", () => {
+    const free = at("e4 e5 Nf3 Qg5", cp(1500), "f3g5", "d7d6");
+    expect(big("e4 e5 Nf3 Qg5", free, passed("e4 e5 Nf3 Qg5", cp(1200), "d7d6"))).toBe(false); // winning without it too
+    expect(big("e4 e5 Nf3 Qg5", { ...free, score: cp(-900) }, null)).toBe(false);
+    const check = "8/8/8/8/8/5k2/7q/5K2 w - - 0 1"; // Ke1 is the only move
+    expect(isBig([], { fen: check, score: cp(-100), lines: [{ score: cp(-100), pv: ["f1e1"], depth: 14 }] }, null, check)).toBe(false);
+  });
+});
+
+describe("a quick move in a big moment", () => {
+  const before = at("e4 e5 Nf3 Qg5", cp(300), "f3g5", "d7d6");
+  const played = (move: string, score: Score) => [`e4 e5 Nf3 Qg5 ${move}`.split(" "), at(`e4 e5 Nf3 Qg5 ${move}`, score, "d7d6")] as const;
+
+  it("is stopped when it isn't a good one, without saying what is", () => {
+    const [sans, after] = played("h3", cp(150));
+    const w = tooQuick(sans, before, after, 2100);
+    expect(w?.title).toBe("Wait: this is a big moment");
+    expect(w?.text).toContain("2 seconds");
+    expect(w?.text).not.toContain("Nxg5");
+    expect(w?.reply).toBeUndefined();
+    expect(tooQuick(sans, before, after, 400)?.text).toContain("1 second.");
+  });
+  it("is fine when it is good, or when you took your time", () => {
+    expect(tooQuick(...[played("Nxg5", cp(300))].map(([s, a]) => [s, before, a, 900] as const)[0])).toBeNull();
+    expect(tooQuick(...[played("d4", cp(290))].map(([s, a]) => [s, before, a, 900] as const)[0])).toBeNull();
+    const [sans, after] = played("h3", cp(150));
+    expect(tooQuick(sans, before, after, 9000)).toBeNull();
+  });
+});
 
 describe("the coach", () => {
   it("stops a move that loses a piece, and says how", () => {

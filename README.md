@@ -25,6 +25,10 @@ Several engines run side by side, one per spare CPU core (up to 6 on desktops, 3
 each block, so the grades don't depend on how many engines ran. Two devices agree as long as neither hits the per-position
 time cap (Standard 4 s); a much slower device can stop searching earlier and grade a few moves differently.
 
+**Your middlegame** (`src/lib/middlegame.ts`). The Summary shows where your opening ended, the plan you had there, what you
+played instead and where it went wrong. The plan is the one **What's my plan?** gives, from a live look by the engine. You can
+see it on the board, or play on from that position against a bot. A game that was decided in the opening doesn't get one.
+
 The review opens as soon as the engines start. Moves can be read, retried and tried differently once they have a grade;
 a grade never changes afterwards. The summary, accuracy and share link come when the whole game is done.
 
@@ -161,14 +165,16 @@ its own storage, so the progress saved in Safari would seem to be gone.
 
 `/sync` (in the settings menu) keeps your progress the same on every device, without an account. The first device makes a
 private code of 25 letters and numbers; the others scan it as a QR code or type it. What is saved: engine checks, opening
-progress and own lines, solved positions and endgames, finished bot games, the username, and
-the theme, board and sound setting.
+progress and own lines, solved positions and endgames, finished bot games and the one you are
+playing, the 12 newest reviews, the username, and the theme, board and sound setting.
 
 - **Locked in the browser.** The code makes two things (`src/lib/sync-code.ts`): the id the progress is filed under, and
   the AES-GCM key that locks it. The server gets the id and locked data, never the code or the key.
 - **Merged, not replaced.** `src/lib/sync-merge.ts` compares both devices with the copy this device last saw, entry by
   entry, so nothing done on either is lost and a removed line stays removed. The server refuses a save over a version the
   device hasn't seen (`src/app/api/progress/route.ts`), and the device then merges again.
+- **Reviews are sent small** (`src/lib/review-pack.ts`): only the moves and what the engine said. The other device works out
+  the grades from that, without running the engine again.
 - **By itself.** It saves shortly after a change and looks for news when a page opens (`src/lib/sync-link.ts`).
 
 It needs a small Redis database. In Vercel, open the project, choose Storage, add Upstash for Redis and connect it; that
@@ -204,7 +210,9 @@ every move, so you can leave and go on later.
 
 - **Coach** (`src/lib/coach.ts`): before the bot answers, the engine compares the position before and after your move. When
   the review would call the move a blunder, the game stops and says why, in the review's words, and you can take the move
-  back. If you only missed a chance, it says so without showing where. It can be switched off, also during a game.
+  back. If you only missed a chance, it says so without showing where. It also points out a **big moment** while you think: a
+  piece or more can be won or lost, by your best move or by what the bot threatens. It doesn't say which. A move played there
+  within 5 seconds is stopped when it isn't a good one. The coach can be switched off, also during a game.
 - **What's my plan?** and **What's the threat?** answer on your turn, as in a review (`T` and `P`). They close when you move.
 - **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
   line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.

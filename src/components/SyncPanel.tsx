@@ -247,12 +247,13 @@ function WhatIsSaved() {
         <li>Your habits: the engine checks of your games</li>
         <li>Opening lines you trained or added, with their review dates</li>
         <li>Middlegame positions and endgames you solved</li>
-        <li>Your finished games against the bots</li>
+        <li>Your games against the bots, also the one you&apos;re playing: go on with it on another device</li>
+        <li>Your recent game reviews</li>
         <li>Your chess.com or Lichess username</li>
         <li>Your theme, board color and sound setting (you can turn this off in Settings)</li>
       </ul>
       <p className="fineprint">
-        The bot game you&apos;re playing and your recent reviews stay on each device. Your progress is locked with your code before it leaves the browser, so this site can&apos;t read it. A copy that nothing is saved to
+        Your progress is locked with your code before it leaves the browser, so this site can&apos;t read it. A copy that nothing is saved to
         for a year is deleted.
       </p>
     </section>

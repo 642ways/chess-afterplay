@@ -35,4 +35,9 @@ export function spotLine(game: ParsedGame, ply: number, label: string): TrainLin
 export const boardLine = (startFen: string, sans: string[]) => lineTo(startFen, sans, BOARD_ID, "Analysis board", "Your position from the analysis board");
 
 /** The saved one, as a list of at most one line. */
-export const readSpot = (raw: string | null, id = SPOT_ID): TrainLine[] => readOwnLines(raw === null ? null : `[${raw}]`).map((l) => ({ ...l, id }));
+export function readSpot(raw: string | null, id = SPOT_ID): TrainLine[] {
+  return readOwnLines(raw === null ? null : `[${raw}]`).map((l) => {
+    const { plan } = JSON.parse(raw!) as { plan?: unknown }; // your middlegame's (middlegame.ts); your own lines have none
+    return { ...l, id, plan: typeof plan === "string" ? plan : "" };
+  });
+}

@@ -12,6 +12,7 @@ import {
   readGame,
   readPlaySettings,
   resultOf,
+  stamped,
   startGame,
   type BotGame,
   type PlaySettings,
@@ -24,7 +25,7 @@ import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
 import { BOARD_ID, BOARD_KEY, SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
 import { latest, readStored, writeStored } from "@/lib/stored";
-import { useSynced } from "@/lib/sync-link";
+import { SYNCED } from "@/lib/sync-link";
 import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
 import { getSettings } from "@/lib/use-settings";
 import { BotRecord } from "./BotRecord";
@@ -99,10 +100,10 @@ export function PlayTrainer() {
       window.scrollTo(0, 0);
       setOpen(location.hash === GAME_HASH);
     };
-    // Coming back to this tab after playing on in another one: go on from there, and don't save the old game over it.
-    const back = () => {
+    // The game went on in another tab or on another device: go on from there, and don't save the old one over it.
+    const newer = () => {
       const raw = readStored(GAME_KEY);
-      if (document.hidden || raw === known.current) return;
+      if (raw === known.current) return;
       const saved = readGame(raw);
       if (!saved) return;
       known.current = raw;
@@ -110,12 +111,19 @@ export function PlayTrainer() {
       setGames(readRecord(readStored(RECORD_KEY)));
       setRun(++playing.current);
     };
+    const back = () => document.hidden || newer(); // coming back to this tab
+    const synced = () => {
+      setGames(readRecord(readStored(RECORD_KEY)));
+      newer();
+    };
     window.addEventListener("popstate", route);
+    window.addEventListener(SYNCED, synced);
     window.addEventListener("focus", back);
     document.addEventListener("visibilitychange", back);
     return () => {
       gone = true;
       window.removeEventListener("popstate", route);
+      window.removeEventListener(SYNCED, synced);
       window.removeEventListener("focus", back);
       document.removeEventListener("visibilitychange", back);
     };
@@ -127,12 +135,10 @@ export function PlayTrainer() {
     setOpen(what === "game");
   };
 
-  useSynced(useCallback(() => setGames(readRecord(readStored(RECORD_KEY))), []));
-
   // After every move, so closing the tab at any moment loses nothing.
   const onGame = useCallback((g: BotGame) => {
     setGame(g);
-    store(GAME_KEY, g);
+    store(GAME_KEY, stamped(g, readGame(readStored(GAME_KEY)), Date.now()));
     known.current = readStored(GAME_KEY);
     if (!resultOf(g)) return;
     const now = Date.now();

@@ -2123,6 +2123,22 @@ label {
   text-align: center;
 }
 
+.middlegame summary {
+  padding: 4px 0;
+  color: var(--label-2);
+  cursor: pointer;
+}
+
+.middlegame-slip {
+  display: flex;
+  gap: 8px;
+}
+
+.middlegame-slip svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
 .retry-start-count {
   min-width: 22px;
   padding: 1px 7px;
@@ -4011,6 +4027,17 @@ button.count:hover {
   font-size: 16px;
   line-height: 24px;
   font-variant-numeric: tabular-nums;
+}
+
+.play-big {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: var(--c-great);
+  color: #14202e;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
 }
 
 .play-clock-low {

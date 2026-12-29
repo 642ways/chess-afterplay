@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
+import type { BotGame } from "./bot-game";
 import type { PastGame } from "./bot-record";
 import type { Checked } from "./habits";
+import type { PackedReview } from "./review-pack";
+import { KEEP } from "./saved-reviews";
 import { baseOf, EMPTY, merge, readBundle, same, type Bundle } from "./sync-merge";
 import { record, recordedAt, type TrainLine } from "./trainer";
 
@@ -56,6 +59,55 @@ describe("two devices", () => {
     expect(board(merge(look("blue", 1), look("brown", 3), look("gray", 5)))).toBe("gray");
     expect(board(merge(EMPTY, look("brown"), look("gray")))).toBe("gray"); // chosen before choices had a time: the saved one
     expect(board(merge(look("blue", 1), look("blue", 1), EMPTY))).toBe("blue");
+  });
+
+  describe("the bot game you are in", () => {
+    const play = (id: number, moves: number, at?: number, o: Partial<BotGame> = {}) =>
+      b({ game: { now: { id, elo: 1200, you: "w", sans: Array.from({ length: moves }, () => "x"), resigned: false, coach: true, ...(at && { at }), ...o } } });
+    const both = (was: Bundle, x: Bundle, y: Bundle) => {
+      const [one, two] = [merge(was, x, y).game.now, merge(was, y, x).game.now];
+      expect(two).toEqual(one); // whichever device asks
+      return one;
+    };
+    const was = play(1, 10, 100);
+
+    test("goes on where you played last, also when the other device's clock ran", () => {
+      expect(both(was, play(1, 10, 100, { clock: { base: 9, inc: 0, w: 5, b: 9 } }), play(1, 20, 300)).sans).toHaveLength(20);
+      expect(both(was, play(1, 10, 100, { clock: { base: 9, inc: 0, w: 5, b: 9 } }), play(1, 8, 300)).sans).toHaveLength(8); // taken back
+    });
+    test("a move on an old board doesn't undo the ones on the other device", () => {
+      expect(both(was, play(1, 12, 900), play(1, 20, 300)).sans).toHaveLength(20);
+    });
+    test("a newer game replaces it, and an older device can't remove it", () => {
+      expect(both(was, play(2, 2, 900), play(1, 20, 300)).id).toBe(2);
+      expect(merge(was, was, EMPTY).game.now.id).toBe(1);
+    });
+    test("resigning counts", () => {
+      expect(both(was, was, play(1, 10, 300, { resigned: true })).resigned).toBe(true);
+    });
+  });
+
+  describe("reviews", () => {
+    const pack = (at: number, depth = 16, evals = ["0"]) => ({ at, depth, evals }) as PackedReview;
+    test("the newest ones stay, from both devices", () => {
+      const some = (from: number) => Object.fromEntries(Array.from({ length: KEEP }, (_, i) => [`r${from + i}`, pack(from + i)]));
+      const { reviews } = merge(EMPTY, b({ reviews: some(0) }), b({ reviews: some(KEEP - 3) }));
+      expect(Object.keys(reviews)).toHaveLength(KEEP);
+      expect(Object.values(reviews).every((r) => r.at >= KEEP - 3)).toBe(true);
+    });
+    test("of the same game, the deeper one stays; otherwise both devices choose the same", () => {
+      const pick = (x: PackedReview, y: PackedReview) => {
+        const [one, two] = [merge(EMPTY, b({ reviews: { g: x } }), b({ reviews: { g: y } })).reviews.g, merge(EMPTY, b({ reviews: { g: y } }), b({ reviews: { g: x } })).reviews.g];
+        expect(two).toEqual(one);
+        return one;
+      };
+      expect(pick(pack(9, 12), pack(1, 20)).depth).toBe(20);
+      expect(pick(pack(9), pack(1)).at).toBe(9);
+      pick(pack(5, 16, ["10"]), pack(5, 16, ["12"]));
+    });
+    test("damaged ones are left out", () => {
+      expect(readBundle({ reviews: { a: { at: 1 } }, game: { now: { id: 1 } } })).toEqual(EMPTY);
+    });
   });
 
   test("the newest 200 bot games stay", () => {

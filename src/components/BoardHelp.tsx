@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { adviceFor, type Advice } from "@/lib/advice";
+import { terminalScore } from "@/lib/analyze";
 import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { colorName } from "@/lib/score";
 import { passTurn, threatOf, type Threat } from "@/lib/threat";
@@ -20,12 +21,43 @@ export interface BoardHelpState {
   fen: string | null; // the position the answers are about
   open: Question | null;
   toggle: (q: Question) => void;
+  show: (fen: string, q: Question) => void; // open it for a position the board is about to show
   threat: Threat | null; // null while the engine looks
   advice: Advice | null; // the same
   over: boolean; // the game has ended here, so there is no threat and no plan
   picked: number; // the idea whose arrow is on the board
   pick: (i: number) => void;
   failed: boolean;
+}
+
+const plans = new Map<string, Advice | null>(); // worked out once for each position
+
+/** The plan for a position, once the engine has looked at it (see usePlanSearch). Undefined until then. */
+function planAt(fen: string): Advice | null | undefined {
+  if (plans.has(fen)) return plans.get(fen);
+  const moves = finishedEval(fen, MOVES);
+  const passed = passTurn(fen);
+  const danger = passed ? finishedEval(passed, DANGER) : undefined;
+  if (!moves || (passed && !danger && !terminalScore(passed))) return undefined;
+  const lines = moves.lines.map((l) => ({ ...l, depth: moves.depth }));
+  const advice = adviceFor(fen, lines, passed ? threatOf(fen, danger && engineLine(danger)) : null);
+  plans.set(fen, advice);
+  return advice;
+}
+
+/** What to search next for a plan: the good moves, then what the other side threatens. */
+const planSearch = (fen: string): [string | null, LiveOptions] => (finishedEval(fen, MOVES) ? [passTurn(fen), DANGER] : [fen, MOVES]);
+
+/** The first of these positions with a plan that `fits`, looked at one by one. Null while the engine looks, undefined when there is none. */
+export function useFirstPlan(fens: string[], fits: (a: Advice | null) => boolean): { found: { index: number; advice: Advice } | null | undefined; failed: boolean } {
+  const index = fens.findIndex((fen) => {
+    const a = planAt(fen);
+    return a === undefined || fits(a);
+  });
+  const advice = index < 0 ? null : planAt(fens[index]);
+  const [want, opts] = index >= 0 && advice === undefined ? planSearch(fens[index]) : [null, MOVES];
+  const { failed } = useLiveEval(want, opts);
+  return { found: index < 0 ? undefined : advice ? { index, advice } : null, failed };
 }
 
 const engineLine = (r: LiveEval) => ({ score: r.score, pv: r.pv, depth: r.depth });
@@ -41,8 +73,7 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
   const open = now?.q ?? null;
   const passed = useMemo(() => (open && fen ? passTurn(fen) : null), [open, fen]);
 
-  const moves = open === "plan" && fen ? finishedEval(fen, MOVES) : undefined;
-  const [want, opts] = open === "threat" ? [passed, LOOK] : open === "plan" ? (moves ? [passed, DANGER] : [fen, MOVES]) : [null, LOOK];
+  const [want, opts] = open === "threat" ? [passed, LOOK] : open === "plan" && fen ? planSearch(fen) : [null, LOOK];
   const { result, failed } = useLiveEval(want, opts);
 
   const threat = useMemo(() => {
@@ -52,17 +83,13 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
     return threatOf(fen, engineLine(result));
   }, [open, fen, passed, result]);
 
-  const advice = useMemo(() => {
-    if (!moves || !fen) return null;
-    if (passed && !(result?.fen === passed && result.done)) return null;
-    const lines = moves.lines.map((l) => ({ ...l, depth: moves.depth }));
-    return adviceFor(fen, lines, passed && result ? threatOf(fen, engineLine(result)) : null);
-  }, [moves, fen, passed, result]);
+  const advice = (open === "plan" && fen && planAt(fen)) || null;
 
   return {
     fen,
     open,
     toggle: (q) => setAsked(open === q || !fen ? null : { fen, q, picked: 0 }),
+    show: (at, q) => setAsked({ fen: at, q, picked: 0 }),
     threat,
     advice,
     over: open === "threat" ? !passed && !threat : open === "plan" && result?.score.kind === "over",

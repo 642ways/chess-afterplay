@@ -12,7 +12,9 @@ import { parsePgn, PgnError, uciToSan } from "@/lib/pgn";
 import { winFor } from "@/lib/score";
 import { myNames, yourColor } from "@/lib/me";
 import { judgeAttempt, nextMistake, retryPlies, type Outcome } from "@/lib/retry";
-import { addReview, findReview, loadReviews, storeReviews } from "@/lib/saved-reviews";
+import { addReview, findReview, loadReviews, REVIEWS_KEY, storeReviews } from "@/lib/saved-reviews";
+import { SAVED } from "@/lib/stored";
+import { useSynced } from "@/lib/sync-link";
 import { accuracyText, colorName } from "@/lib/score";
 import { checkPosition, START_FEN } from "@/lib/position";
 import { decodeShare, encodeShare } from "@/lib/share";
@@ -31,6 +33,7 @@ import { IconButton } from "./IconButton";
 import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
+import { MiddlegameCard } from "./MiddlegameCard";
 import { Summary, TakeawayCard } from "./Summary";
 import { BoardHelp, helpShown, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
 import { TakenPieces } from "./TakenPieces";
@@ -117,6 +120,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
     enginesRef.current = [];
   }, []);
 
+  useSynced(useCallback(() => setSaved(readSaved()), [])); // reviews made on your other devices
   useEffect(() => stopEngine, [stopEngine]);
 
   /** Show a review from the given move. Pass busy when the engines have yet to grade it. */
@@ -216,7 +220,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
         enginesRef.current.forEach((e) => e.terminate());
         enginesRef.current = [];
         try {
-          setSaved(storeReviews(localStorage, addReview(readSaved(), review)));
+          setSaved(storeReviews(localStorage, addReview(readSaved(), { ...review, at: Date.now() })));
+          window.dispatchEvent(new CustomEvent(SAVED, { detail: REVIEWS_KEY }));
         } catch {
           // Storage blocked; the review still works for this visit.
         }
@@ -780,6 +785,17 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                       }}
                     >
                       {you && <TakeawayCard review={phase.review} you={you} onShow={seekHere} />}
+                      {you && (
+                        <MiddlegameCard
+                          review={phase.review}
+                          you={you}
+                          onShow={seekHere}
+                          onPlan={(m) => {
+                            seekHere(m.ply - 1);
+                            help.show(m.fen, "plan");
+                          }}
+                        />
+                      )}
                     </Summary>
                     <RetryStart review={phase.review} onStart={(c) => startRetry(c)} />
                     <button type="button" className="btn btn-primary btn-block" onClick={() => seekHere(Math.max(ply, 1))}>

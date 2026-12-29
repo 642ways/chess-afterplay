@@ -9,7 +9,7 @@ export const REVIEWS_KEY = "afterplay:reviews";
 export const LAST_KEY = "game-review:last"; // older versions kept only the last one, here
 export const KEEP = 12;
 
-const gameKey = (g: ParsedGame) => [g.white, g.black, g.startFen, ...g.moves.map((m) => m.uci)].join(" ");
+export const gameKey = (g: ParsedGame) => [g.white, g.black, g.startFen, ...g.moves.map((m) => m.uci)].join(" ");
 
 /** Who played, and when to the second: tells a game in a list from the others without reading its moves. */
 export function gameStamp(from: string | Record<string, string>): string | null {
@@ -44,6 +44,12 @@ export function loadReviews(storage: Storage): GameReview[] {
   };
   const list = read(REVIEWS_KEY) ?? [read(LAST_KEY)];
   return Array.isArray(list) ? list.filter(isReview) : [];
+}
+
+/** Two devices' reviews together, newest first. `more` replaces the same game in `list`. */
+export function joinReviews(list: GameReview[], more: GameReview[]): GameReview[] {
+  const keys = new Set(more.map((r) => gameKey(r.game)));
+  return [...more, ...list.filter((r) => !keys.has(gameKey(r.game)))].sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).slice(0, KEEP);
 }
 
 /** Saves as many of the newest reviews as fit, and returns those. */

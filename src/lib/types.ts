@@ -76,4 +76,5 @@ export interface GameReview {
   accuracy: { w: number; b: number };
   opening?: string;
   depth: number;
+  at?: number; // when it was made
 }

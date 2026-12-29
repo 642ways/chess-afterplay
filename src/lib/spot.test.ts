@@ -76,6 +76,11 @@ describe("readSpot", () => {
     const line = spotLine(game, 5, "3. Nd4")!;
     expect(readSpot(JSON.stringify(line))).toMatchObject([{ id: SPOT_ID, name: line.name, side: "w", sans: line.sans, own: true }]);
   });
+  it("keeps the plan of a middlegame", () => {
+    const line = { ...spotLine(game, 5, "3. Nd4")!, plan: "Open the center." };
+    expect(readSpot(JSON.stringify(line))[0].plan).toBe("Open the center.");
+    expect(readSpot(JSON.stringify({ ...line, plan: 5 }))[0].plan).toBe("");
+  });
   it("finds nothing when it is missing or damaged", () => {
     for (const raw of [null, "", "{", "null", "[]", '{"id":"x"}', '{"id":"x","name":"x","side":"w","sans":["e5"]}']) expect(readSpot(raw)).toEqual([]);
   });

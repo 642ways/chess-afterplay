@@ -1,3 +1,4 @@
+import { GAME_KEY, readGame } from "./bot-game";
 import { readRecord, RECORD_KEY } from "./bot-record";
 import { ENDINGS_KEY } from "./endings";
 import { readChecks, saveChecks } from "./game-store";
@@ -5,6 +6,8 @@ import { mergeChecked, newestChecked, QUICK_KEEP, readChecked, type Checked } fr
 import { ME_KEY } from "./me";
 import { CHECKED_KEY, USER_KEY } from "./new-games";
 import { readSolved, SOLVED_KEY } from "./plans";
+import { packReview, reviewId, unpackReview, type PackedReview } from "./review-pack";
+import { joinReviews, loadReviews, storeReviews } from "./saved-reviews";
 import { readSettings, SETTINGS_KEY } from "./settings";
 import { readStored } from "./stored";
 import { keysOf, makeCode, seal, unseal, type CodeKeys } from "./sync-code";
@@ -12,6 +15,7 @@ import { MAX_DATA } from "./sync-limits";
 import { readLink, sameLook, setStatus, SYNC_DIRTY, SYNC_KEY, SYNCED, type Link } from "./sync-link";
 import { baseOf, byId, EMPTY, merge, readBundle, same, type Bundle } from "./sync-merge";
 import { OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress } from "./trainer";
+import type { GameReview } from "./types";
 
 /*
  * Brings this device and the online copy together: read the copy, merge (sync-merge.ts), keep the
@@ -44,6 +48,8 @@ async function ask<T>(method: "POST" | "PUT" | "DELETE", body: object): Promise<
 
 const put = (key: string, value: unknown) => localStorage.setItem(key, typeof value === "string" ? value : JSON.stringify(value));
 
+const packed = () => Object.fromEntries(loadReviews(localStorage).map((r) => [reviewId(r.game), packReview(r)]));
+
 /** What this device has. A list that isn't there at all was lost or never made, so it counts as unchanged. */
 function here(base: Bundle, checks: Checked[]): Bundle {
   const read = <T>(key: string, to: (raw: string) => T, was: T): T => {
@@ -60,6 +66,8 @@ function here(base: Bundle, checks: Checked[]): Bundle {
     checks: byId(mergeChecked(checks, readChecked(readStored(CHECKED_KEY))), (c) => c.id),
     names: { ...base.names, ...(me && { me }), ...(habits && { habits }) },
     look: sameLook() ? read(SETTINGS_KEY, (raw) => ({ look: readSettings(raw) }), base.look) : base.look,
+    game: read(GAME_KEY, (raw) => ({ now: readGame(raw) }) as Bundle["game"], base.game),
+    reviews: packed(),
   });
 }
 
@@ -74,6 +82,7 @@ function keep(before: Bundle, now: Bundle): Checked[] {
     ["checks", CHECKED_KEY, newestChecked(Object.values(now.checks), QUICK_KEEP)],
   ];
   for (const [kind, key, value] of lists) if (!same(before, now, [kind]) || (readStored(key) === null && Object.keys(now[kind]).length)) put(key, value);
+  if (now.game.now && !same(before, now, ["game"])) put(GAME_KEY, now.game.now);
   if (now.names.me && now.names.me !== before.names.me) put(ME_KEY, now.names.me);
   if (now.names.habits && now.names.habits !== before.names.habits) put(USER_KEY, now.names.habits);
   if (sameLook() && now.look.look && !same(before, now, ["look"])) {
@@ -83,12 +92,39 @@ function keep(before: Bundle, now: Bundle): Checked[] {
   return Object.values(now.checks).filter((c) => JSON.stringify(before.checks[c.id]) !== JSON.stringify(c));
 }
 
-/** Locked and small enough: with too many checks, the oldest stay on the devices that made them. */
+/** Keeps the reviews another device made. Their grades are worked out here, which takes a moment, so one made here meanwhile stays. */
+async function keepReviews(before: Bundle["reviews"], now: Bundle["reviews"]): Promise<void> {
+  const text = (r?: PackedReview) => JSON.stringify(r);
+  const news = Object.entries(now).filter(([id, r]) => text(before[id]) !== text(r));
+  if (!news.length) return;
+  const [{ reviewGame }, { loadOpenings }] = await Promise.all([import("./classify"), import("./openings")]);
+  await loadOpenings();
+  const made: [string, GameReview][] = [];
+  for (const [id, r] of news) {
+    try {
+      const { game, positions } = unpackReview(r);
+      made.push([id, { ...reviewGame(game, positions, r.depth), at: r.at }]);
+    } catch {
+      // Damaged: the others still open.
+    }
+    await new Promise((go) => setTimeout(go)); // let the page answer in between
+  }
+  const mine = packed();
+  const fresh = made.filter(([id]) => text(mine[id]) === text(before[id])).map(([, r]) => r);
+  if (fresh.length) storeReviews(localStorage, joinReviews(loadReviews(localStorage), fresh));
+}
+
+/** Locked and small enough: when it is too much, the oldest reviews and then checks stay on the devices that made them. */
 async function pack(keys: CodeKeys, all: Bundle): Promise<{ bundle: Bundle; data: string }> {
   let bundle = all;
   for (;;) {
     const data = await seal(keys.key, bundle);
     if (data.length <= MAX_DATA) return { bundle, data };
+    const reviews = Object.entries(bundle.reviews); // newest first
+    if (reviews.length) {
+      bundle = { ...bundle, reviews: Object.fromEntries(reviews.slice(0, Math.floor(reviews.length / 2))) };
+      continue;
+    }
     const checks = Object.values(bundle.checks);
     if (!checks.length) throw new SyncError("That's too much progress to save online.", true);
     bundle = { ...bundle, checks: byId(newestChecked(checks, Math.floor(checks.length / 2)), (c) => c.id) };
@@ -132,6 +168,7 @@ async function run(link: Link, isNew: boolean): Promise<void> {
     if (got.version) remember(link);
 
     await saveChecks(news);
+    await keepReviews(mine.reviews, now.reviews).catch(() => undefined); // offline: they come with the next save
     if (!same(mine, now)) window.dispatchEvent(new Event(SYNCED));
     if (got.version && same(now, there)) return;
     const { bundle, data } = await pack(keys, now);

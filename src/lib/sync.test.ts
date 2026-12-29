@@ -2,8 +2,13 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeRedis } from "@/app/api/progress/fake-redis";
 import * as route from "@/app/api/progress/route";
+import { GAME_KEY, readGame } from "./bot-game";
 import { RECORD_KEY } from "./bot-record";
 import { ENDINGS_KEY } from "./endings";
+import { loadOpenings } from "./openings";
+import { SAMPLE_PGN } from "./pgn";
+import { loadReviews, REVIEWS_KEY } from "./saved-reviews";
+import { fakeReview } from "./test-helpers";
 import { ME_KEY } from "./me";
 import { CHECKED_KEY, USER_KEY } from "./new-games";
 import { SOLVED_KEY } from "./plans";
@@ -68,7 +73,7 @@ async function pair(phone: Device = new Map()): Promise<[Device, Device, string]
 
 describe("saving online", () => {
   test("the keys that start a save are the ones that are saved", () => {
-    expect([...SYNCED_KEYS].sort()).toEqual([PROGRESS_KEY, OWN_KEY, SOLVED_KEY, ENDINGS_KEY, RECORD_KEY, CHECKED_KEY, USER_KEY, ME_KEY, SETTINGS_KEY].sort());
+    expect([...SYNCED_KEYS].sort()).toEqual([PROGRESS_KEY, OWN_KEY, SOLVED_KEY, ENDINGS_KEY, RECORD_KEY, CHECKED_KEY, USER_KEY, ME_KEY, SETTINGS_KEY, GAME_KEY, REVIEWS_KEY].sort());
   });
 
   test("a second device gets the progress, and both add to it", async () => {
@@ -151,6 +156,49 @@ describe("saving online", () => {
 
   const paint = (d: Device, board: string, at: number) => d.set(SETTINGS_KEY, JSON.stringify({ theme: "dark", board, sound: true, at })).set(SYNC_DIRTY, "1");
   const board = (d: Device) => readSettings(d.get(SETTINGS_KEY) ?? null).board;
+
+  test("a bot game goes on on the other device, and back", async () => {
+    const [desk, phone] = await pair();
+    const play = (d: Device, sans: string, at: number) => {
+      d.set(GAME_KEY, JSON.stringify({ id: 1, elo: 1200, you: "w", sans: sans.split(" "), resigned: false, coach: true, at }));
+      d.set(SYNC_DIRTY, "1");
+    };
+    const moves = (d: Device) => readGame(d.get(GAME_KEY)!)?.sans.join(" ");
+    play(desk, "e4 e5", 100);
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(moves(phone)).toBe("e4 e5");
+    play(phone, "e4 e5 Nf3 Nc6", 200);
+    await on(phone, syncNow);
+    await on(desk, syncNow);
+    expect(moves(desk)).toBe("e4 e5 Nf3 Nc6");
+  });
+
+  test("a review opens on the other device without the engine", async () => {
+    await loadOpenings();
+    const [desk, phone] = await pair();
+    const review = { ...fakeReview(SAMPLE_PGN), at: 50 };
+    desk.set(REVIEWS_KEY, JSON.stringify([review]));
+    desk.set(SYNC_DIRTY, "1");
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    const got = on(phone, () => loadReviews(localStorage));
+    expect(got).toEqual(JSON.parse(JSON.stringify([review])));
+
+    // Both have it now: nothing more is sent.
+    calls = [];
+    desk.set(SYNC_DIRTY, "1");
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(calls).toEqual(["POST", "POST"]);
+
+    // And the phone's own newer one comes first on both.
+    phone.set(REVIEWS_KEY, JSON.stringify([{ ...fakeReview("1. e4 e5 2. Nf3 *"), at: 90 }, ...got]));
+    phone.set(SYNC_DIRTY, "1");
+    await on(phone, syncNow);
+    await on(desk, syncNow);
+    expect(on(desk, () => loadReviews(localStorage)).map((r) => r.at)).toEqual([90, 50]);
+  });
 
   test("the look follows you, and the last choice counts", async () => {
     const [desk, phone] = await pair();
