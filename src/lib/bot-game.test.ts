@@ -15,6 +15,7 @@ import {
   startGame,
   spend,
   takeBack,
+  theBot,
   yourTurn,
   type BotGame,
 } from "./bot-game";
@@ -327,15 +328,41 @@ describe("the saved game", () => {
   });
 });
 
+describe("a bot like one opponent", () => {
+  const g = startGame({ elo: 1500, real: true, foe: { who: "chesscom:erik", name: "erik" }, you: "w" }, 1);
+  it("keeps who it is, and has a name of its own", () => {
+    expect(g.real).toBeUndefined();
+    expect(readGame(JSON.stringify(g))).toEqual(g);
+    expect(botName(g)).toBe("Bot like erik (1500)");
+    expect(theBot(g)).toBe("the 1500 bot that opens like erik");
+    expect(readGame(JSON.stringify({ ...g, foe: { who: "x", name: "y" } }))).toBeNull();
+  });
+});
+
+describe("the coach's questions", () => {
+  const asked = [{ at: 4, kind: "danger" as const, how: "right" as const }, { at: 6, kind: "free" as const, how: "shown" as const }];
+  const g: BotGame = { ...startGame({ elo: 800, you: "w", coach: true, ask: true }, 1), sans: "e4 e5 Nf3 Nc6 Bc4 Bc5".split(" "), asked };
+  it("are saved with the game, and dropped when you take back or start again", () => {
+    expect(readGame(JSON.stringify(g))).toEqual(g);
+    expect(takeBack(g).asked).toEqual([asked[0]]);
+    expect(again(g, "w", 2)).toMatchObject({ ask: true });
+    expect(again(g, "w", 2).asked).toBeUndefined();
+  });
+  it("must have the right shape", () => {
+    expect(readGame(JSON.stringify({ ...g, asked: [{ at: 4, kind: "x", how: "right" }] }))).toBeNull();
+    expect(readGame(JSON.stringify({ ...g, ask: "yes" }))).toBeNull();
+  });
+});
+
 describe("settings", () => {
   it("come back as they were", () => {
-    const mine = { elo: 1800, style: "solid", real: true, side: "random", coach: false, time: "10", line: "ruy" };
+    const mine = { elo: 1800, style: "solid", real: true, foe: false, side: "random", coach: false, ask: false, time: "10", line: "ruy" };
     expect(readPlaySettings(JSON.stringify(mine))).toEqual(mine);
   });
 
   it("fall back to the usual ones, each by itself", () => {
     const usual = readPlaySettings(null);
-    expect(usual).toEqual({ elo: 1200, style: "balanced", real: false, side: "w", coach: true, time: "none", line: null });
+    expect(usual).toEqual({ elo: 1200, style: "balanced", real: false, foe: false, side: "w", coach: true, ask: true, time: "none", line: null });
     expect(readPlaySettings("{")).toEqual(usual);
     expect(readPlaySettings(JSON.stringify({ elo: 5000, side: "b" }))).toEqual({ ...usual, side: "b" });
     expect(readPlaySettings(JSON.stringify({ elo: 600, side: "green" }))).toEqual({ ...usual, elo: 600 });

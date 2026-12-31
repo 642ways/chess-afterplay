@@ -1,7 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LINES } from "@/data/training-lines";
+import { gapsIn, gapTitle, type Gap } from "@/lib/gaps";
+import { gamesAs } from "@/lib/opponents";
 import { loadOpenings, openingName } from "@/lib/openings";
 import { unpackGame } from "@/lib/share-codec";
 import {
@@ -23,7 +26,9 @@ import {
 import { latest, readStored, writeStored } from "@/lib/stored";
 import { useSynced } from "@/lib/sync-link";
 import type { Color } from "@/lib/types";
+import { usePast } from "@/lib/use-past";
 import { DrillView } from "./DrillView";
+import { GapView } from "./GapView";
 import { PracticeTabs } from "./PracticeTabs";
 import { Topbar } from "./Topbar";
 
@@ -32,6 +37,7 @@ const REVIEW = "#review"; // stays in the address for the whole review, so a rel
 
 type View =
   | { kind: "list" }
+  | { kind: "gap"; gaps: Gap[]; at: number }
   | { kind: "add"; name: string; moves: string }
   | { kind: "drill"; run: number; queue: string[]; at: number };
 
@@ -50,6 +56,7 @@ function queueFrom(line: TrainLine, all: TrainLine[]): string[] {
  *   /train            all lines
  *   /train#line=<id>  one line
  *   /train#review     the lines due for review
+ *   /train#gap        a move your opponents play that your lines don't have; a reload goes to the list
  *   /train#add        a new line; #add=<code> brings moves over from the analysis board
  */
 export function Trainer() {
@@ -62,6 +69,13 @@ export function Trainer() {
   const [now, setNow] = useState(0); // set in the browser; the server doesn't know when you'll look
 
   const all = useMemo(() => [...LINES, ...own], [own]);
+  const past = usePast();
+  // Your lines are the ones you trained and your own. Not while a drill is open: its result would change them.
+  const listing = view.kind === "list";
+  const gaps = useMemo(
+    () => (listing && past?.length ? gapsIn(past, side, all.filter((l) => l.own || progress[l.id]), LINES) : []),
+    [listing, past, side, all, progress],
+  );
   const due = useMemo(() => dueLines(all, progress, now), [all, progress, now]);
 
   useEffect(() => {
@@ -120,6 +134,12 @@ export function Trainer() {
     setView({ kind: "drill", run: Date.now(), queue, at: 0 });
   };
 
+  const openGap = (at: number, list = gaps) => {
+    history[view.kind === "gap" ? "replaceState" : "pushState"](null, "", `${TRAIN_PATH}#gap`);
+    window.scrollTo(0, 0);
+    setView({ kind: "gap", gaps: list, at });
+  };
+
   const openAdd = () => {
     history.pushState(null, "", `${TRAIN_PATH}#add`);
     window.scrollTo(0, 0);
@@ -160,8 +180,8 @@ export function Trainer() {
   const current = view.kind === "drill" ? all.find((l) => l.id === view.queue[view.at]) : undefined;
 
   return (
-    <div className={`app ${view.kind === "drill" ? "practicing" : ""}`}>
-      <Topbar current="practice" onCurrent={openList} onClose={view.kind === "drill" ? openList : undefined} closeLabel="All lines" />
+    <div className={`app ${view.kind === "drill" || view.kind === "gap" ? "practicing" : ""}`}>
+      <Topbar current="practice" onCurrent={openList} onClose={view.kind === "drill" || view.kind === "gap" ? openList : undefined} closeLabel="All lines" />
 
       <main className="main">
         {view.kind === "list" && (
@@ -178,6 +198,20 @@ export function Trainer() {
             onReview={() => openQueue(due.map((l) => l.id), REVIEW)}
             onAdd={openAdd}
             onRemove={removeLine}
+            gaps={gaps}
+            past={past && gamesAs(past, side).length}
+            onGap={openGap}
+          />
+        )}
+        {view.kind === "gap" && (
+          <GapView
+            key={view.at}
+            gap={view.gaps[view.at]}
+            position={{ at: view.at, total: view.gaps.length }}
+            onPractice={addLine}
+            onTrain={(l) => openQueue(queueFrom(l, all))}
+            onNext={view.at + 1 < view.gaps.length ? () => openGap(view.at + 1, view.gaps) : undefined}
+            onList={openList}
           />
         )}
         {view.kind === "add" && <AddLine name={view.name} moves={view.moves} onAdd={addLine} onCancel={openList} />}
@@ -235,11 +269,18 @@ interface ListProps {
   onReview: () => void;
   onAdd: () => void;
   onRemove: (id: string) => void;
+  gaps: Gap[]; // for this side
+  past?: number; // your saved games with this side; undefined while they load
+  onGap: (at: number) => void;
 }
 
-function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen, onReview, onAdd, onRemove }: ListProps) {
+const FEW = 4; // of the moves that aren't in your lines, before "Show all"
+
+function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen, onReview, onAdd, onRemove, gaps, past, onGap }: ListProps) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [allGaps, setAllGaps] = useState(false);
+  const practiced = all.some((l) => l.side === side && (l.own || progress[l.id]));
   const searching = query.trim() !== "";
   const found = all.filter((l) => matches(l, query));
   const other = found.filter((l) => l.side !== side).length;
@@ -281,6 +322,37 @@ function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen
           </button>
         ))}
       </div>
+
+      {gaps.length > 0 && (
+        <section aria-labelledby="gaps-title">
+          <h2 className="trainer-section" id="gaps-title">
+            When they leave your lines
+          </h2>
+          <ul className="gamelist gaps">
+            {gaps.slice(0, allGaps ? undefined : FEW).map((g, i) => (
+              <li key={g.sans.join(" ")}>
+                <button type="button" className="gamelist-item" onClick={() => onGap(i)}>
+                  <span className="gamelist-players">
+                    <span className="trainer-name">{gapTitle(g)}</span>
+                    <span className="muted trainer-moves">{movesText(g.sans, 8)}</span>
+                  </span>
+                  <span className="trainer-status">
+                    {g.games} games, {Math.round(g.score)}%
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="fineprint">
+            {gaps.length > FEW && !allGaps && (
+              <button type="button" className="btn btn-quiet btn-small gaps-more" onClick={() => setAllGaps(true)}>
+                Show all {gaps.length}
+              </button>
+            )}
+            From your {past!.toLocaleString("en-US")} games as {side === "w" ? "White" : "Black"}: what people play that {practiced ? "the lines you practice don't" : "the trainer's lines don't"} have, and your score. Select one for the best answer.
+          </p>
+        </section>
+      )}
 
       <input
         type="search"
@@ -370,6 +442,11 @@ function LineList({ all, due, progress, now, side, setSide, open, onFold, onOpen
         <span className="trainer-name">Add your own line</span>
         <span className="muted">Type or paste the moves you want to remember. You can also send them over from the analysis board.</span>
       </button>
+      {past === 0 && gaps.length === 0 && (
+        <p className="fineprint">
+          This page can also show where your real opponents leave your lines. Read your games on <Link href="/habits">Your habits</Link> first.
+        </p>
+      )}
       <p className="fineprint">Your progress and your own lines are saved in this browser only.</p>
     </div>
   );

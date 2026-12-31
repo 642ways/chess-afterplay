@@ -115,6 +115,11 @@ The lines are in `src/data/lines/` (`white.ts` and `black.ts`: moves with a note
 the plan) and the logic is in `src/lib/trainer.ts`. The list groups them by first move and has a search box. You can add your own lines by typing or pasting moves, or with "Train these
 moves" on the analysis board. Progress and your own lines are stored in the browser (`localStorage`), and online if you turn that on.
 
+**When they leave your lines** (`src/lib/gaps.ts`): from the games the habits page saved, the trainer lists the moves your opponents
+really played (3 games or more) that none of the lines you practice has. If you haven't practiced any for that color, it compares
+with all of the trainer's lines. Another order of moves to the same position doesn't count as leaving. Each move opens on the
+board with the engine's best answer and what you answered so far, and one button turns the answer into a line of your own.
+
 ## Home page and menu
 
 Every page has the same menu (`src/components/Topbar.tsx`): Review, Analysis, Practice, Habits. On phones it
@@ -164,6 +169,9 @@ browser (`src/lib/sound.ts`), so there are no audio files.
 
 There is an icon for the phone's home screen but on purpose no web app manifest: on an iPhone, an installed web app has
 its own storage, so the progress saved in Safari would seem to be gone.
+
+**Say the moves** (`src/lib/say.ts`) reads each move out loud with the voice of your device ("knight takes E5") and shows the name of
+the square it went to. It is off until you turn it on, and hidden in browsers without a voice.
 
 ## Saving online
 
@@ -224,6 +232,13 @@ every move, so you can leave and go on later.
 - **What to aim for** (`src/lib/guide.ts`, part of the coach): when the opening is over, it says once what kind of position you
   have and what to do there. It speaks up again only when that changes for good, such as when the queens come off, the pawns get
   another shape or the endgame begins. It needs no engine.
+- **The coach asks** (`src/lib/quiz.ts`): now and then, on your turn, one short question: what can the bot win by taking it, what
+  can you win, where can it checkmate you, or which knight or bishop does the least. You tap the answer on the board. Sometimes
+  the right answer is "Nothing", so the question itself gives nothing away. It counts captures and squares and needs no engine.
+  After the first wrong answer it says why and you try again; the clock waits meanwhile. The end of the game shows how many you
+  got right. "Questions from the coach" turns it off.
+- **Opens like one opponent** (`src/lib/scout.ts`): after you look somebody up on `/prepare`, the bot can open like them. It is the
+  same idea as below, with their games turned around.
 - **Opens like your opponents** (`src/lib/opponents.ts`): the bot plays what people played against you, picked as often as they
   played it, from the games the habits page has read. Once fewer than three of your games reached the position, it goes on
   with its own moves at its own rating.
@@ -254,6 +269,14 @@ own strength limit. Below that the limit doesn't go low enough, so the engine ta
 picked at random: good moves more often than bad ones, and the lower the rating, the more mistakes. The ratings are
 estimates: the levels were set by playing them against each other and against the engine's own limit, not against people.
 
+## Prepare for an opponent
+
+`/prepare` reads the newest 300 or so games of one chess.com or Lichess player: their first moves and answers with how often and
+how well, the openings they score badly in (8 games or more, at least 8 points under their usual score with that color), whether
+they lose on time, and your own games against them. The engine can check their newest 10 games for the mistakes they make most.
+Their games are saved in this browser like yours. The result of that check is not saved: saved checks are about your own play, and
+they go to your other devices.
+
 ## Your habits
 
 `/habits` loads all of a player's standard games on chess.com or Lichess. The newest 50 show at once; the older ones
@@ -280,7 +303,7 @@ also says around which move your first mistake after the opening usually comes.
 **Your endgames** (`src/lib/end-habits.ts`, also in the Mistakes tab) shows by kind (rook, pawn, bishops and knights, queen,
 several pieces) how often you won when ahead, held when even and saved a lost one. An endgame starts when at most six pieces
 are left besides kings and pawns, and one game can go through several. Each kind links to the endgame trainer, and the ones
-that got away link to the move that cost the most.
+that got away link to the move that cost the most, and "Play it again" starts a game against a bot from just before that move.
 
 **Your clock** uses the time left after each move, which both sites put in the PGN. It compares your clock with your
 opponents' after 10, 20, 30 and 40 moves, and counts mistakes after move 10 by how the move was played: quickly with time

@@ -4,7 +4,9 @@ import { isStyle, STYLES, type BotStyle } from "./bot-style";
 import { ELO_STEP, MAX_ELO, MIN_ELO } from "./bots";
 import { YOU } from "./me";
 import type { BigMoment, Pace } from "./moments";
+import type { Asked } from "./quiz";
 import { other } from "./score";
+import { isFoe, type Foe } from "./scout";
 import { MAX_PLIES } from "./share-codec";
 import { fenAt, isStartFen, lineMoves, movesText, type TrainLine } from "./trainer";
 import type { Color } from "./types";
@@ -19,16 +21,19 @@ export interface BotGame {
   elo: number;
   style?: BotStyle; // what the bot likes to do; missing: balanced
   real?: true; // it opens like the people you really play (opponents.ts)
+  foe?: Foe; // or like this one opponent
   you: Color;
   startFen?: string; // where sans begin, when that isn't the usual start
   sans: string[];
   resigned: boolean; // by you: the bot never resigns
   coach: boolean; // stops you before a big mistake
+  ask?: true; // the coach also asks questions (quiz.ts)
   from?: Opening; // the line it started from, whose moves are the first of sans
   clock?: BotClock; // without one, nobody can run out of time
   at?: number; // when it last went on, so your devices know which one has the newest moves
   moments?: BigMoment[]; // the big ones so far, with the coach on
   pace?: Pace; // and your time for the other moves
+  asked?: Asked[]; // the coach's questions so far
 }
 
 export interface Opening {
@@ -50,28 +55,32 @@ export interface BotClock {
 export const GAME_KEY = "afterplay:play-game";
 export const PLAY_SETTINGS_KEY = "afterplay:play-settings";
 
-type Bot = Pick<BotGame, "elo" | "style">;
+type Bot = Pick<BotGame, "elo" | "style" | "foe">;
 const styled = ({ style }: Bot) => (style && style !== "balanced" ? STYLES.find((s) => s.id === style)!.label : null);
 
-/** "Bot (1200)" or "Attacker bot (1200)" */
-export const botName = (b: Bot) => `${styled(b) ? `${styled(b)} bot` : "Bot"} (${b.elo})`;
-/** In a sentence: "the 1200 bot", "the 1200 attacker bot" */
-export const theBot = (b: Bot) => `the ${b.elo} ${styled(b) ? `${styled(b)!.toLowerCase()} ` : ""}bot`;
+/** "Bot (1200)", "Attacker bot (1200)" or "Bot like erik (1200)" */
+export const botName = (b: Bot) => `${styled(b) ? `${styled(b)} bot` : "Bot"}${b.foe ? ` like ${b.foe.name}` : ""} (${b.elo})`;
+/** In a sentence: "the 1200 bot", "the 1200 attacker bot", "the 1200 bot that opens like erik" */
+export const theBot = (b: Bot) => `the ${b.elo} ${styled(b) ? `${styled(b)!.toLowerCase()} ` : ""}bot${b.foe ? ` that opens like ${b.foe.name}` : ""}`;
 
 export interface Start {
   elo: number;
   style?: BotStyle;
   real?: boolean;
+  foe?: Foe;
   you: Color; // a line decides this itself
   coach?: boolean;
+  ask?: boolean;
   line?: TrainLine;
   time?: { base: number; inc: number };
 }
 
-export function startGame({ elo, style, real, you, coach = false, line, time }: Start, id: number): BotGame {
+export function startGame({ elo, style, real, foe, you, coach = false, ask, line, time }: Start, id: number): BotGame {
   const g: BotGame = { id, elo, you: line?.side ?? you, sans: line ? [...line.sans] : [], resigned: false, coach };
   if (style && style !== "balanced") g.style = style;
-  if (real) g.real = true;
+  if (foe) g.foe = { who: foe.who, name: foe.name };
+  else if (real) g.real = true;
+  if (ask) g.ask = true;
   if (line) g.from = { line: line.id, name: line.own ? line.name : `${line.opening}: ${line.name}`, plan: line.plan, count: line.sans.length };
   if (line?.startFen) g.startFen = line.startFen;
   if (time?.base) g.clock = { base: time.base, inc: time.inc, w: time.base, b: time.base };
@@ -83,6 +92,7 @@ export function again(g: BotGame, you: Color, id: number): BotGame {
   const next: BotGame = { ...g, id, you: g.from ? g.you : you, sans: g.sans.slice(0, g.from?.count ?? 0), resigned: false };
   delete next.moments;
   delete next.pace;
+  delete next.asked;
   if (g.clock) next.clock = { ...g.clock, w: g.clock.base, b: g.clock.base };
   return next;
 }
@@ -124,7 +134,7 @@ export const canTakeBack = (g: BotGame) => g.sans.length - (yourTurn(g) ? 2 : 1)
 export function takeBack(g: BotGame): BotGame {
   if (!canTakeBack(g)) return g;
   const sans = g.sans.slice(0, yourTurn(g) ? -2 : -1);
-  return { ...g, sans, ...(g.moments && { moments: g.moments.filter((m) => m.at <= sans.length) }) };
+  return { ...g, sans, ...(g.moments && { moments: g.moments.filter((m) => m.at <= sans.length) }), ...(g.asked && { asked: g.asked.filter((a) => a.at <= sans.length) }) };
 }
 
 export interface BotResult {
@@ -189,7 +199,7 @@ function parse(raw: string | null): Record<string, unknown> {
 
 /** Whether this has the shape of a game. The moves aren't played out: see readGame. */
 export function isBotGame(v: unknown): v is BotGame {
-  const { elo, style, real, you, startFen, sans, from, clock, moments, pace } = fields(v);
+  const { elo, style, real, foe, ask, you, startFen, sans, from, clock, moments, pace, asked } = fields(v);
   if (!isElo(elo) || (you !== "w" && you !== "b") || !Array.isArray(sans) || !sans.every((s) => typeof s === "string")) return false;
   if (startFen !== undefined && !isStartFen(startFen)) return false;
   if (from !== undefined) {
@@ -201,7 +211,9 @@ export function isBotGame(v: unknown): v is BotGame {
     if (![base, inc, w, b].every((n) => Number.isFinite(n) && Number(n) >= 0)) return false;
   }
   if (style !== undefined && !isStyle(style)) return false;
-  if (real !== undefined && real !== true) return false;
+  if ([real, ask].some((x) => x !== undefined && x !== true)) return false;
+  if (foe !== undefined && !isFoe(foe)) return false;
+  if (asked !== undefined && !(Array.isArray(asked) && asked.map(fields).every((a) => Number.isInteger(a.at) && ["mate", "danger", "free", "idle"].includes(a.kind as string) && ["right", "later", "shown", "skipped"].includes(a.how as string)))) return false;
   if (moments !== undefined && !(Array.isArray(moments) && moments.map(fields).every((m) => Number.isInteger(m.at) && Number.isFinite(m.ms) && ["first", "later", "missed"].includes(m.how as string)))) return false;
   if (pace !== undefined && !(Number.isFinite(fields(pace).moves) && Number.isFinite(fields(pace).ms))) return false;
   return true;
@@ -218,6 +230,8 @@ export function readGame(raw: string | null): BotGame | null {
     elo: g.elo,
     ...(g.style && { style: g.style }),
     ...(g.real && { real: true }),
+    ...(g.foe && { foe: { who: g.foe.who, name: g.foe.name } }),
+    ...(g.ask && { ask: true }),
     you: g.you,
     ...(g.startFen && { startFen: g.startFen }),
     sans: moves.map((m) => m.san),
@@ -228,6 +242,7 @@ export function readGame(raw: string | null): BotGame | null {
     ...(Number.isFinite(g.at) && { at: g.at }),
     ...(g.moments && { moments: g.moments }),
     ...(g.pace && { pace: g.pace }),
+    ...(g.asked && { asked: g.asked }),
   };
 }
 
@@ -243,22 +258,26 @@ export interface PlaySettings {
   elo: number;
   style: BotStyle;
   real: boolean; // opens like your own opponents, when your games are in this browser
+  foe: boolean; // opens like the opponent you prepare for; then not like all of them
   side: Side;
   coach: boolean;
+  ask: boolean; // the coach's questions
   time: TimeId;
   line: string | null; // the line to start from, by its id
 }
 
-export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, style: "balanced", real: false, side: "w", coach: true, time: "none", line: null };
+export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, style: "balanced", real: false, foe: false, side: "w", coach: true, ask: true, time: "none", line: null };
 
 export function readPlaySettings(raw: string | null): PlaySettings {
-  const { elo, style, real, side, coach, time, line } = parse(raw);
+  const { elo, style, real, foe, side, coach, ask, time, line } = parse(raw);
   return {
     elo: isElo(elo) ? elo : PLAY_DEFAULTS.elo,
     style: isStyle(style) ? style : PLAY_DEFAULTS.style,
-    real: real === true,
+    real: real === true && foe !== true,
+    foe: foe === true,
     side: side === "w" || side === "b" || side === "random" ? side : PLAY_DEFAULTS.side,
     coach: typeof coach === "boolean" ? coach : PLAY_DEFAULTS.coach,
+    ask: ask !== false,
     time: TIMES.find((t) => t.id === time)?.id ?? PLAY_DEFAULTS.time,
     line: typeof line === "string" ? line : null,
   };

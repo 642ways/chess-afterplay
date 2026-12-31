@@ -11,6 +11,7 @@ export interface Settings {
   theme: Theme; // auto: whatever the device uses
   board: BoardColors;
   sound: boolean;
+  say?: true; // moves read out loud
   at?: number; // when you last changed something, so your devices know which choice is newer
 }
 
@@ -39,6 +40,7 @@ export function readSettings(raw: string | null): Settings {
       theme: THEMES.find((t) => t.id === v?.theme)?.id ?? DEFAULTS.theme,
       board: BOARDS.find((b) => b.id === v?.board)?.id ?? DEFAULTS.board,
       sound: typeof v?.sound === "boolean" ? v.sound : DEFAULTS.sound,
+      ...(v?.say === true && { say: true as const }),
       ...(Number.isFinite(v?.at) && { at: v!.at as number }),
     };
   } catch {

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { BOARDS, THEMES } from "@/lib/settings";
+import { canSpeak, say, wakeVoice } from "@/lib/say";
 import { playSound, wakeSound } from "@/lib/sound";
 import { offersSaving, setSameLook, useAutoSync, useLink, useSameLook } from "@/lib/sync-link";
 import { saveSettings, useSettings } from "@/lib/use-settings";
@@ -9,7 +10,7 @@ import { saveSettings, useSettings } from "@/lib/use-settings";
 /** The button at the end of the header, with the theme, the board colors, the sounds and saving online. */
 export function SettingsMenu() {
   const [open, setOpen] = useState(false);
-  const { theme, board, sound } = useSettings();
+  const { theme, board, sound, say: talks } = useSettings();
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const id = useId();
@@ -44,12 +45,15 @@ export function SettingsMenu() {
 
   // The first tap on the page allows sound, so the engine's answers can be heard too.
   useEffect(() => {
-    if (!sound) return;
-    const wake = () => wakeSound();
+    if (!sound && !talks) return;
+    const wake = () => {
+      if (sound) wakeSound();
+      if (talks) wakeVoice();
+    };
     const taps = ["click", "touchend", "keydown"] as const;
     taps.forEach((t) => window.addEventListener(t, wake, { passive: true }));
     return () => taps.forEach((t) => window.removeEventListener(t, wake));
-  }, [sound]);
+  }, [sound, talks]);
 
   return (
     <div className="settings" ref={box}>
@@ -113,6 +117,25 @@ export function SettingsMenu() {
               }}
             />
           </label>
+
+          {canSpeak() && (
+            <label className="switch settings-row" htmlFor={`${id}v`}>
+              <span>
+                <span className="settings-label">Say the moves</span>
+                <span className="muted coach-about">Reads each move out loud and shows the name of its square</span>
+              </span>
+              <input
+                id={`${id}v`}
+                type="checkbox"
+                role="switch"
+                checked={!!talks}
+                onChange={(e) => {
+                  saveSettings({ say: e.target.checked || undefined });
+                  if (e.target.checked) say("knight F3");
+                }}
+              />
+            </label>
+          )}
 
           {link && (
             <label className="switch settings-row" htmlFor={`${id}d`}>

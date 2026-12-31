@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import type { HabitGame } from "./habits";
 import { START_FEN } from "./position";
 import { isStartFen, readOwnLines, type TrainLine } from "./trainer";
 import type { ParsedGame } from "./types";
@@ -29,6 +30,12 @@ function lineTo(startFen: string, sans: string[], id: string, opening: string, n
 export function spotLine(game: ParsedGame, ply: number, label: string): TrainLine | null {
   if (!game.moves[ply - 1]) return null;
   return lineTo(game.startFen, game.moves.slice(0, ply - 1).map((m) => m.san), SPOT_ID, "Your games", `Your game, before ${label}`);
+}
+
+/** One of your past games (from the habits page), up to just before a move that cost you. */
+export function pastLine(g: HabitGame, { ply, san }: { ply: number; san: string }): TrainLine | null {
+  const label = `${Math.ceil(ply / 2)}${ply % 2 ? "." : "..."} ${san}`; // as the habits page counts it
+  return lineTo(g.startFen ?? START_FEN, g.moves.split(" ").slice(0, ply - 1), SPOT_ID, "Your games", `Your game against ${g.opponent}, before ${label}`);
 }
 
 /** The position on the analysis board, or null when there is nothing to play on from. */

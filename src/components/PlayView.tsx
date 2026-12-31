@@ -15,6 +15,7 @@ import { YOU } from "@/lib/me";
 import { noteMove } from "@/lib/moments";
 import { noteOf, pickReply, repliesTo } from "@/lib/opponents";
 import { openReview } from "@/lib/open-review";
+import { quizAt, wrongAt, type Asked, type Quiz } from "@/lib/quiz";
 import { uciToSan } from "@/lib/pgn";
 import { isPlanLine } from "@/lib/plans";
 import { START_FEN } from "@/lib/position";
@@ -31,8 +32,8 @@ import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
 import { BoardHelp, helpShown, inDanger, planArrow, useBoardHelp } from "./BoardHelp";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
-import { CoachSwitch } from "./CoachSwitch";
-import { GameSummary } from "./GameSummary";
+import { AskSwitch, CoachSwitch } from "./CoachSwitch";
+import { GameSummary, QuizSummary } from "./GameSummary";
 import { IconButton } from "./IconButton";
 import { TakenPieces } from "./TakenPieces";
 
@@ -54,7 +55,7 @@ interface Trial {
 
 interface Props {
   game: BotGame;
-  past?: HabitGame[]; // your own games, for a bot that opens like your opponents; missing while they load
+  past?: HabitGame[]; // your own games, for a bot that opens like your opponents, or one opponent's; missing while they load
   onGame: (g: BotGame) => void; // the game after a move, a step back or resigning
   onClock: (g: BotGame) => void; // the same game with your time taken off, also while this screen goes away
   onAgain: () => void;
@@ -67,6 +68,8 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
   const [trial, setTrial] = useState<Trial | null>(null);
   const { sans } = trial?.next ?? game; // the board shows the move while the coach looks
   const coachId = useId();
+  const askId = useId();
+  const book = !!game.real || !!game.foe; // it opens like people do
   const [help, setHelp] = useState<0 | 1 | 2>(0); // for the position on the board: the piece, then the move
   const [look, setLook] = useState<number | null>(null); // looking back at an earlier position; null = the current one
   const [flipped, setFlipped] = useState(you === "b");
@@ -79,7 +82,19 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
   const fen = steps.at(-1)?.fen ?? startFen;
   const mine = !over && !trial && yourTurn(game);
   const thinking = !over && !yourTurn(game);
-  const { gone, used } = useClock(game, mine, thinking && !stuck, onClock);
+
+  // What to aim for in this kind of position. Your move on trial isn't part of it yet.
+  const told = !!game.from?.plan && (game.from.line === SPOT_ID || isPlanLine(game.from.line));
+  const guide = useMemo(
+    () => (game.coach && !over ? guideOf([startFen, ...steps.slice(0, game.sans.length).map((m) => m.fen)], you, { from: game.from?.count, told }) : null),
+    [game, over, startFen, steps, you, told],
+  );
+  // The coach's question about this position. It waits when there is something new to aim for: one thing at a time.
+  const asking = game.coach && !!game.ask && mine && !guide?.fresh;
+  const quiz = useMemo(() => (asking ? quizAt(steps, you, game.asked ?? [], { startFen, from: game.from?.count }) : null), [asking, steps, you, game.asked, startFen, game.from]);
+  const [wrong, setWrong] = useState<{ fen: string; text: string } | null>(null); // your first try at it
+  const [lesson, setLesson] = useState<{ fen: string; quiz: Quiz; how: Asked["how"] } | null>(null); // answered: what it was
+  const { gone, used } = useClock(game, mine && !quiz, thinking && !stuck, onClock);
 
   // The board plays the sound of a mate or a stalemate, unless you were looking back. The other ways to end don't show on it.
   const wasOver = useRef(over);
@@ -113,14 +128,14 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
   // The bot's turn. Taking back, resigning, a new game or leaving ends this effect, and then a late answer is ignored.
   useEffect(() => {
     const e = engine.current;
-    if (!thinking || !e || (game.real && !past)) return;
+    if (!thinking || !e || (book && !past)) return;
     let live = true;
     const { clock } = game;
     const yours = steps.at(-1);
     const takesBack = !!yours?.san.includes("x") && new Chess(fen).moves({ verbose: true }).some((m) => m.to === yours.to);
     const ms = clock ? thinkTime({ fen, takesBack, left: clock[other(you)], inc: clock.inc }) : REPLY_MS;
     const pause = new Promise((resolve) => setTimeout(resolve, ms));
-    const known = game.real && startFen === START_FEN ? pickReply(repliesTo(past!, you, game.sans)) : null;
+    const known = book && startFen === START_FEN ? pickReply(repliesTo(past!, you, game.sans)) : null;
     const answer = queue.current.then(() => (!live ? null : known ? new Chess(fen).move(known).lan : botMove(e, fen, elo, style)));
     queue.current = answer.catch(() => undefined);
     Promise.all([answer, pause]).then(
@@ -138,7 +153,7 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
       live = false;
       e.stop();
     };
-  }, [thinking, game, past, steps, fen, startFen, elo, style, you, onGame]);
+  }, [thinking, game, book, past, steps, fen, startFen, elo, style, you, onGame]);
 
   // The coach needs to know how good the position was, so it looks while you think, on the bot's engine.
   const coaching = mine && game.coach;
@@ -164,10 +179,28 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
   const { failed } = useLiveEval(helping ? fen : null, BEST);
   const best = helping ? finishedEval(fen, BEST)?.pv[0] : undefined;
   // The threat and the plan, while it is your turn. One help at a time, so the board shows one answer.
-  const ideas = useBoardHelp(mine && look === null ? fen : null, you);
+  const ideas = useBoardHelp(mine && !quiz && look === null ? fen : null, you);
   const ask: typeof ideas.toggle = (q) => {
     setHelp(0);
     ideas.toggle(q);
+  };
+
+  const learned = lesson?.fen === fen && mine ? lesson : null;
+  const finish = (how: Asked["how"]) => {
+    if (!quiz) return;
+    setWrong(null);
+    setLesson({ fen, quiz, how });
+    onGame({ ...game, asked: [...(game.asked ?? []), { at: game.sans.length, kind: quiz.kind, how }] });
+  };
+  const tried = wrong?.fen === fen ? wrong.text : null;
+  /** Your answer: a square, or null for "Nothing". */
+  const answerQuiz = (square: string | null) => {
+    if (!quiz) return;
+    if (square === null ? !quiz.right.length : quiz.right.includes(square)) return finish(tried ? "later" : "right");
+    const text = square === null ? "There is something. Look at each piece once more." : wrongAt(quiz, fen, you, square);
+    if (!text) return;
+    if (tried) finish("shown");
+    else setWrong({ fen, text });
   };
 
   const asked = useRef(0); // the coach's answer about an older move is ignored
@@ -188,7 +221,7 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
     if (!game.coach || !e || was?.fen !== fen) return change(next);
 
     const took = performance.now() - was.since;
-    const note = <G extends BotGame>(g: G, big: boolean, good: boolean) => noteMove(g, { at: game.sans.length, ms: took, big, good, helped: help > 0 });
+    const note = <G extends BotGame>(g: G, big: boolean, good: boolean) => noteMove(g, { at: game.sans.length, ms: took, big, good, helped: help > 0 || (learned?.how === "shown" && learned.quiz.right.length > 0) });
     // Nothing to say about the move it showed you itself, or one that ends the game.
     if (help === 2 && best === from + to + promotion) return change(note(next, bigAt === fen, true));
     if (resultOf(next)) return change(new Chess(fenAt(next.sans, next.sans.length, startFen)).isCheckmate() ? note(next, bigAt === fen, true) : next);
@@ -248,16 +281,10 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
 
   const reply = mine ? steps.at(-1) : undefined; // the bot's last move, while it's your turn
   const replyFrom = steps.at(-2)?.fen ?? startFen; // the position it was played in
-  const seen = useMemo(() => (game.real && past && startFen === START_FEN && mine && game.sans.length ? noteOf(past, you, game.sans) : ""), [game, past, startFen, mine, you]);
+  const seen = useMemo(() => (book && past && startFen === START_FEN && mine && game.sans.length ? noteOf(past, you, game.sans, game.foe?.name) : ""), [game, book, past, startFen, mine, you]);
   const warning = trial?.warning;
-  // What to aim for in this kind of position. Your move on trial isn't part of it yet.
-  const told = !!game.from?.plan && (game.from.line === SPOT_ID || isPlanLine(game.from.line));
-  const guide = useMemo(
-    () => (game.coach && !over ? guideOf([startFen, ...steps.slice(0, game.sans.length).map((m) => m.fen)], you, { from: game.from?.count, told }) : null),
-    [game, over, startFen, steps, you, told],
-  );
   // Said while you think, not after: that this move matters, but not why. A start from your own mistake says so itself.
-  const big = coaching && !helping && bigAt === fen && game.from?.count !== sans.length;
+  const big = coaching && !helping && !quiz && bigAt === fen && game.from?.count !== sans.length;
   const news = !!guide?.fresh && mine && !helping && !big && !back;
   const status = result
     ? TITLES[result.outcome]
@@ -272,7 +299,13 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
             : thinking
               ? "The bot is thinking…"
               : !helping
-                ? big
+                ? quiz
+                  ? quiz.title
+                  : learned && learned.how !== "skipped"
+                    ? learned.how === "shown"
+                      ? "Not quite. Your move"
+                      : "Right! Your move"
+                    : big
                   ? "Big moment: take your time"
                   : news
                     ? guide.first
@@ -292,6 +325,10 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
         ? "The bot wins if you do."
         : trial && !back
           ? (warning?.text ?? "")
+          : quiz && !back
+            ? (tried ?? quiz.text)
+            : learned && learned.how !== "skipped" && !helping && !back
+              ? `${learned.quiz.answer}${big ? " This is a big moment, so take your time." : ""}`
           : mine && game.from?.count === sans.length
             ? game.from.line === SPOT_ID
               ? game.from.plan
@@ -359,7 +396,7 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
     };
   }, [warning, answered]);
 
-  const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : big && !back ? "var(--c-great)" : undefined;
+  const tone = result ? TONES[result.outcome] : warning && !back ? "var(--c-mistake)" : quiz && !back ? "var(--c-book)" : learned && learned.how !== "skipped" && !back ? (learned.how === "shown" ? "var(--c-inaccuracy)" : "var(--c-best)") : big && !back ? "var(--c-great)" : undefined;
 
   // Each group has its key, so the buttons are new ones: a second Enter can't press the next group's button.
   const reviewable = canReview(game);
@@ -400,6 +437,17 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
         Play it anyway
       </button>
     </Fragment>
+  ) : quiz ? (
+    <Fragment key="quiz">
+      {quiz.nothing && (
+        <button type="button" className="btn btn-plain btn-small" onClick={() => answerQuiz(null)}>
+          {quiz.nothing}
+        </button>
+      )}
+      <button type="button" className="btn btn-quiet btn-small" onClick={() => finish("skipped")}>
+        Skip
+      </button>
+    </Fragment>
   ) : (
     <Fragment key="play">
       <button
@@ -434,11 +482,12 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
               flipped={flipped}
               lastMove={last && { from: last.from, to: last.to }}
               arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : planArrow(ideas)}
-              threat={back ? undefined : (warning?.reply ?? ideas.threat?.move)}
-              danger={inDanger(ideas)}
+              threat={back ? undefined : (warning?.reply ?? ideas.threat?.move ?? (ideas.open ? undefined : learned?.quiz.arrow))}
+              danger={inDanger(ideas) ?? (learned && learned.how !== "skipped" && !back && !ideas.open ? learned.quiz.marks : undefined)}
               hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
               label={last ? `Your game, after ${last.san}` : "Your game, starting position"}
-              onMove={mine && !back ? onMove : undefined}
+              onMove={mine && !back && !quiz ? onMove : undefined}
+              onPick={quiz && !back ? answerQuiz : undefined}
               waiting={thinking && !back}
             />
           </div>
@@ -479,9 +528,10 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
               <div className="retry-actions">{actions}</div>
             </section>
 
+            {over && <QuizSummary game={game} />}
             {over && <GameSummary game={game} steps={steps} shown={look} onShow={goTo} />}
 
-            {!over && (
+            {!over && !quiz && (
               <div ref={answer} className="play-help">
                 <BoardHelp state={{ ...ideas, toggle: ask }} you={you} />
               </div>
@@ -507,6 +557,10 @@ export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Prop
 
             {!over && (
               <CoachSwitch id={coachId} on={game.coach} onChange={(coach) => (trial ? change({ ...trial.next, coach }) : onGame({ ...(mine ? spend(game, used()) : game), coach }))} />
+            )}
+
+            {!over && game.coach && (
+              <AskSwitch id={askId} on={!!game.ask} onChange={(ask) => (trial ? change({ ...trial.next, ask: ask || undefined }) : onGame({ ...(mine && !quiz ? spend(game, used()) : game), ask: ask || undefined }))} />
             )}
 
             {steps.length > 0 && (

@@ -238,6 +238,11 @@ export function ImportPanel({ onAnalyze, onBoard, error, reviews, onOpen }: Prop
             </Link>
           </li>
           <li>
+            <Link href="/prepare" className="gamelist-item">
+              <Tool name="Prepare for an opponent" text="See what someone opens with and where they go wrong." />
+            </Link>
+          </li>
+          <li>
             <Link href="/habits" className="gamelist-item">
               <Tool name="Your habits" text="See what keeps going wrong across your recent games." />
             </Link>

@@ -1,4 +1,4 @@
-import { Chess, type Color, type Move, type PieceSymbol } from "chess.js";
+import { Chess, type Color, type Move, type PieceSymbol, type Square } from "chess.js";
 import { PIECE_NAME, VALUE } from "./line";
 import { colorName, other } from "./score";
 import { passTurn } from "./threat";
@@ -14,6 +14,7 @@ export interface Danger {
   piece: PieceSymbol;
   color: Color;
   gain: number; // in pawns, for the side that takes
+  by: string; // the square of the piece to take it with: the smallest one
 }
 
 export interface Dangers {
@@ -25,11 +26,17 @@ export interface Dangers {
 
 const worth = (m: Move) => VALUE[m.captured!] + (m.promotion ? VALUE.q - VALUE.p : 0);
 
+/** The capture on this square with the smallest piece. */
+function takeOn(c: Chess, square: string): Move | undefined {
+  if (!c.isAttacked(square as Square, c.turn())) return undefined; // much faster than listing the moves
+  const takes = c.moves({ verbose: true }).filter((m) => m.to === square && m.captured && (!m.promotion || m.promotion === "q"));
+  return takes.length ? takes.reduce((a, b) => (VALUE[b.piece] < VALUE[a.piece] ? b : a)) : undefined;
+}
+
 /** What the side to move wins by taking on this square, when both sides may stop taking at any time. */
 function gainOn(c: Chess, square: string): number {
-  const takes = c.moves({ verbose: true }).filter((m) => m.to === square && m.captured && (!m.promotion || m.promotion === "q"));
-  if (!takes.length) return 0;
-  const m = takes.reduce((a, b) => (VALUE[b.piece] < VALUE[a.piece] ? b : a)); // the smallest piece first
+  const m = takeOn(c, square);
+  if (!m) return 0;
   c.move(m);
   const gain = worth(m) - gainOn(c, square);
   c.undo();
@@ -44,7 +51,8 @@ function loose(fen: string): Danger[] {
     .board()
     .flat()
     .flatMap((p) => (p && p.color === them && p.type !== "k" ? [{ square: p.square as string, piece: p.type, color: them, gain: gainOn(c, p.square) }] : []))
-    .filter((d) => d.gain > 0);
+    .filter((d) => d.gain > 0)
+    .map((d) => ({ ...d, by: takeOn(c, d.square)!.from }));
 }
 
 const names = (list: Danger[], last: string) => {

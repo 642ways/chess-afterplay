@@ -20,10 +20,11 @@ import {
   phaseRows,
   QUICK_KEEP,
   readChecked,
-  readGames,
+  readInParts,
   reasonRows,
   tally,
   toParsed,
+  WHY,
   worstSlips,
   type Checked,
   type Finding,
@@ -33,7 +34,6 @@ import {
 } from "@/lib/habits";
 import { readChecks, readSaved, saveChecks, saveGames } from "@/lib/game-store";
 import { fetchGames, readHistory } from "@/lib/history";
-import type { GameSummary } from "@/lib/import-types";
 import { endFinding, endLabel, endOf, endRows, lacksEnds, lostEnds } from "@/lib/end-habits";
 import { lacksPlans, midFinding, midOf, midRows, missedPlans, planLabel, turnOf } from "@/lib/mid-habits";
 import { CHECKED_KEY, newGames, nextToCheck, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
@@ -41,8 +41,8 @@ import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
 import { START_FEN } from "@/lib/pgn";
 import { progressPoints, stampChecked } from "@/lib/progress";
-import type { Why } from "@/lib/reasons";
 import { colorName } from "@/lib/score";
+import { pastLine, SPOT_ID, SPOT_KEY } from "@/lib/spot";
 import { readStored, writeStored } from "@/lib/stored";
 import { useSynced } from "@/lib/sync-link";
 import type { TrainLine } from "@/lib/trainer";
@@ -380,26 +380,6 @@ export function Habits() {
     </div>
   );
 }
-
-const WHY: Record<Why, string> = {
-  piece: "Left a piece to be taken",
-  pawn: "Left a pawn to be taken",
-  fork: "Allowed a fork",
-  line: "Allowed a pin or an attack along a line",
-  trap: "Got a piece trapped",
-  mate: "Allowed checkmate",
-  later: "Lost material a few moves later",
-  "missed-piece": "Didn't take what you could",
-  "missed-tactic": "Missed a way to win material",
-  "missed-mate": "Missed a checkmate",
-  king: "Left the king unsafe, or missed an attack on theirs",
-  chased: "Let a piece be chased, or didn't chase one",
-  space: "Lost out on the center",
-  passer: "Let a passed pawn run, or didn't push yours",
-  trade: "Missed a good trade, or allowed one",
-  develop: "Left a knight or bishop at home",
-  quiet: "Got a worse position, no single reason",
-};
 
 const PERIODS: { id: Period; label: string }[] = [
   { id: "all", label: "All games" },
@@ -755,7 +735,7 @@ function Report({
               <h3 className="field-label">Endgames that got away</h3>
               <ul className="gamelist habits-slips">
                 {ends.lost.map(({ game, part }) => (
-                  <li key={game.id}>
+                  <li key={game.id} className="trainer-row">
                     <a className="gamelist-item" href={boardUrl(game.startFen ?? START_FEN, boardMoves(game, part.slip.ply))}>
                       <span className="gamelist-players">
                         <span>
@@ -766,7 +746,14 @@ function Report({
                           {colorName(game.color)} against {game.opponent}, {new Date(game.playedAt).toLocaleDateString()}
                         </span>
                       </span>
-                      <span className="muted">Open</span>
+                    </a>
+                    <a
+                      href={`/play#line=${SPOT_ID}`}
+                      className="btn btn-plain btn-small"
+                      title="Play on from just before that move, against a bot"
+                      onClick={() => writeStored(SPOT_KEY, JSON.stringify(pastLine(game, part.slip)))}
+                    >
+                      Play it again
                     </a>
                   </li>
                 ))}
@@ -774,7 +761,7 @@ function Report({
             </>
           )}
           <p className="fineprint">
-            Ahead means about three pawns or more, by the engine, when the endgame began. One game can go through several. Each link opens the position before the move that cost you most.
+            Ahead means about three pawns or more, by the engine, when the endgame began. One game can go through several. Select one to see the position before the move that cost you most, or play on from there against a bot.
           </p>
         </section>
       )}
@@ -875,6 +862,9 @@ function Report({
             );
           })}
           <p className="fineprint">A draw counts as half a win. Results from one or two games don&apos;t say much.</p>
+          <a href="/train" className="btn btn-plain">
+            See where they leave your lines
+          </a>
         </section>
       )}
     </div>
@@ -890,16 +880,6 @@ function thought(game: HabitGame, ply: number): string {
 }
 
 const month = (t: number) => new Date(t).toLocaleDateString(undefined, { month: "long", year: "numeric" });
-
-/** Reads a page of games with pauses, so the page keeps answering on a slow phone. */
-async function readInParts(list: GameSummary[], name: string): Promise<HabitGame[]> {
-  const out: HabitGame[] = [];
-  for (let i = 0; i < list.length; i += 20) {
-    out.push(...readGames(list.slice(i, i + 20), name));
-    await new Promise((r) => setTimeout(r));
-  }
-  return out;
-}
 
 /** "5 minutes", "2 hours" */
 function duration(ms: number): string {

@@ -9,6 +9,8 @@ describe("readSettings", () => {
   it("keeps what you chose and ignores anything it doesn't know", () => {
     expect(readSettings('{"theme":"light","board":"blue","sound":false}')).toEqual({ theme: "light", board: "blue", sound: false });
     expect(readSettings('{"theme":"pink","board":7,"sound":"yes"}')).toEqual(DEFAULTS);
+    expect(readSettings('{"say":true}')).toEqual({ ...DEFAULTS, say: true });
+    expect(readSettings('{"say":"yes"}')).toEqual(DEFAULTS);
     for (const bad of ["{", "null", "[]", "3"]) expect(readSettings(bad)).toEqual(DEFAULTS);
   });
 });

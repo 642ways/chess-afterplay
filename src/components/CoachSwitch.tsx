@@ -17,6 +17,11 @@ export function SwitchRow({ id, on, onChange, label, about }: Props & { label: s
   );
 }
 
+/** Whether the coach asks questions too. Only makes sense with the coach on. */
+export const AskSwitch = (props: Props) => (
+  <SwitchRow {...props} label="Questions from the coach" about="Now and then asks what you see, and you answer on the board" />
+);
+
 /** Turns the coach of a practice game on and off. */
 export const CoachSwitch = (props: Props) => (
   <SwitchRow {...props} label="Coach" about="Tells you what to aim for and when a move matters, and stops you before a big mistake" />

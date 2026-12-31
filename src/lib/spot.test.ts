@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { canTakeBack, readGame, startGame, yourTurn } from "./bot-game";
+import type { HabitGame } from "./habits";
 import { parsePgn } from "./pgn";
 import { START_FEN } from "./position";
-import { BOARD_ID, boardLine, readSpot, SPOT_ID, spotLine } from "./spot";
+import { BOARD_ID, boardLine, pastLine, readSpot, SPOT_ID, spotLine } from "./spot";
 
 const game = parsePgn("1. e4 e5 2. Nf3 Nc6 3. Nd4 Nxd4 4. c3 Nc6");
 
@@ -83,5 +84,17 @@ describe("readSpot", () => {
   });
   it("finds nothing when it is missing or damaged", () => {
     for (const raw of [null, "", "{", "null", "[]", '{"id":"x"}', '{"id":"x","name":"x","side":"w","sans":["e5"]}']) expect(readSpot(raw)).toEqual([]);
+  });
+});
+
+describe("pastLine", () => {
+  const past = { id: "1#b", color: "b", me: "Ann", opponent: "Bob", result: "loss", moves: "e4 e5 Nf3 Nc6 Nd4 Nxd4 c3 Nc6" } as HabitGame;
+  it("starts from just before a move in one of your games", () => {
+    expect(pastLine(past, { ply: 6, san: "Nxd4" })).toMatchObject({ id: SPOT_ID, side: "b", name: "Your game against Bob, before 3... Nxd4", sans: ["e4", "e5", "Nf3", "Nc6", "Nd4"] });
+  });
+  it("keeps another start position", () => {
+    const startFen = "8/8/4k3/8/4P3/4K3/8/8 w - - 0 1";
+    const end = { ...past, color: "w", moves: "Kd4 Kd6 e5+ Ke6", startFen } as HabitGame;
+    expect(pastLine(end, { ply: 3, san: "e5+" })).toMatchObject({ startFen, side: "w", sans: ["Kd4", "Kd6"] });
   });
 });

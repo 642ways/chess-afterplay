@@ -4,9 +4,10 @@ import { Chess } from "chess.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { slides } from "@/lib/board-moves";
 import { isMark, type Shape } from "@/lib/board-notes";
+import { playedBetween, say, spoken } from "@/lib/say";
 import { playSound, soundFor } from "@/lib/sound";
 import type { Classification, Color } from "@/lib/types";
-import { getSettings } from "@/lib/use-settings";
+import { getSettings, useSettings } from "@/lib/use-settings";
 import { leaveField } from "@/lib/typing";
 import { useNotes } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
@@ -32,6 +33,8 @@ interface Props {
   onMove?: (from: string, to: string, promotion?: string) => void;
   /** The other side is about to move: the arrow keys stay on the board meanwhile, instead of going to the page. */
   waiting?: boolean;
+  /** Asking instead: selecting a square answers a question about the position. Nothing moves meanwhile. */
+  onPick?: (square: string) => void;
   /** Editing a position instead: selecting a square (click, tap, or Enter) calls this. */
   onSquare?: (square: string) => void;
 }
@@ -41,7 +44,7 @@ interface Props {
  * Read-only unless onMove (playing) or onSquare (editing) is given. Inside a BoardNotes it can
  * also be drawn on: with the right mouse button, or with anything while the pencil is on.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, label, hint, you, onMove, waiting, onSquare }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, label, hint, you, onMove, waiting, onPick, onSquare }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
@@ -50,7 +53,9 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, labe
   const editing = !!onSquare && !onMove;
   const notes = useNotes();
   const drawing = !!notes?.drawing && !editing;
-  const live = playing || editing || drawing; // the board takes input
+  const picking = !!onPick && !onMove && !drawing;
+  const live = playing || editing || drawing || picking; // the board takes input
+  const naming = !!useSettings().say && !editing; // the square a move went to shows its name for a moment
 
   // A sound for each move that lands on the board, yours or not. A new position without a move is silent.
   const heard = useRef(fen);
@@ -58,9 +63,12 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, labe
   useEffect(() => {
     const before = heard.current;
     heard.current = fen;
-    if (before === fen || !moved || !getSettings().sound) return;
-    const s = soundFor(before, fen, you);
+    if (before === fen || !moved) return;
+    const wants = getSettings();
+    const s = wants.sound && soundFor(before, fen, you);
     if (s) playSound(s);
+    const san = wants.say && playedBetween(before, fen);
+    if (san) say(spoken(san));
   }, [fen, moved, you]);
 
   // Legal moves by starting square, for the side to move, and its king's square when that is in check.
@@ -204,6 +212,11 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, labe
       if (sq) onSquare(sq);
       return;
     }
+    if (picking) {
+      e.preventDefault();
+      if (sq) onPick(sq);
+      return;
+    }
     if (!sq || !legal.has(sq)) {
       drag.current = null;
       if (sq && !selected && isStuck(sq)) warn();
@@ -285,6 +298,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, labe
       cells.current.get(next)?.focus();
     } else if (e.key === "Enter" || e.key === " ") {
       if (editing) onSquare(at);
+      else if (picking) onPick(at);
       else if (drawing) {
         if (draft) draw({ from: draft.from, to: at });
         else setDraft({ from: at, to: at });
@@ -310,14 +324,16 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, labe
   return (
     <div
       ref={boardRef}
-      className={`board ${live ? "board-live" : ""} ${editing ? "board-edit" : ""} ${drawing ? "board-draw" : ""}`}
+      className={`board ${live ? "board-live" : ""} ${editing ? "board-edit" : ""} ${picking ? "board-pick" : ""} ${drawing ? "board-draw" : ""}`}
       role={live ? "grid" : "img"}
       aria-label={
         editing
           ? `${label}. Select a square to put the chosen piece there.`
           : drawing
             ? `${label}. Drawing: select two squares for an arrow, or one square twice to mark it.`
-            : playing
+            : picking
+              ? `${label}. Select a square to answer.`
+              : playing
               ? `${label}. Your move: drag a piece, or select a piece and then a square.`
               : label
       }
@@ -370,6 +386,11 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, labe
                 {piece && (
                   <div className={`piece ${dragFrom === sq ? "piece-lifted" : ""}`}>
                     <Piece name={piece} />
+                  </div>
+                )}
+                {naming && lastMove?.to === sq && (
+                  <div key={fen} className="sq-name" aria-hidden="true">
+                    <span>{sq}</span>
                   </div>
                 )}
                 {dragFrom && over === sq && <div className="sq-over" />}

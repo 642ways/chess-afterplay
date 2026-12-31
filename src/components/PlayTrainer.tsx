@@ -23,20 +23,20 @@ import {
 import { addGame, readRecord, RECORD_KEY, type PastGame } from "@/lib/bot-record";
 import { STYLES } from "@/lib/bot-style";
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
-import { readSaved } from "@/lib/game-store";
 import type { HabitGame } from "@/lib/habits";
-import { playerId, readPlayer, USER_KEY } from "@/lib/new-games";
 import { gamesAs } from "@/lib/opponents";
 import { isPlanLine, planLine } from "@/lib/plans";
-import { colorName } from "@/lib/score";
+import { colorName, other } from "@/lib/score";
 import { playSound } from "@/lib/sound";
 import { BOARD_ID, BOARD_KEY, SPOT_ID, SPOT_KEY, readSpot } from "@/lib/spot";
 import { latest, readStored, writeStored } from "@/lib/stored";
 import { SYNCED } from "@/lib/sync-link";
 import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
+import { FOE_KEY, readFoe, type Foe } from "@/lib/scout";
+import { useFoe, usePast } from "@/lib/use-past";
 import { getSettings } from "@/lib/use-settings";
 import { BotRecord } from "./BotRecord";
-import { CoachSwitch, SwitchRow } from "./CoachSwitch";
+import { AskSwitch, CoachSwitch, SwitchRow } from "./CoachSwitch";
 import { IconButton } from "./IconButton";
 import { PlayView } from "./PlayView";
 import { PracticeTabs } from "./PracticeTabs";
@@ -67,12 +67,9 @@ export function PlayTrainer() {
   const [run, setRun] = useState(0); // a new game starts with a clean screen and a new engine
   const [games, setGames] = useState<PastGame[]>([]); // the finished ones
   const [lines, setLines] = useState<Lines>({ all: LINES, known: [] });
-  const [past, setPast] = useState<HabitGame[]>(); // your own games, as the habits page read them
-
-  useEffect(() => {
-    const player = readPlayer(readStored(USER_KEY));
-    void (player ? readSaved(playerId(player)).then((h) => h.games) : Promise.resolve([])).then(setPast);
-  }, []);
+  const [foe, setFoe] = useState<Foe | null>(null); // the opponent you prepared for last
+  const past = usePast();
+  const foePast = useFoe(open ? game?.foe?.who : foe?.who);
 
   const known = useRef<string | null>(null); // the saved game as this tab last saw it
   const playing = useRef(0); // the same number as run, for a screen that saves its clock while it goes away
@@ -87,6 +84,7 @@ export function PlayTrainer() {
       const progress = readProgress(readStored(PROGRESS_KEY));
       setLines({ all, known: all.filter((l) => l.own || Object.hasOwn(progress, l.id)) });
 
+      setFoe(readFoe(readStored(FOE_KEY)));
       const choice = readPlaySettings(readStored(PLAY_SETTINGS_KEY));
       const asked = /^#line=(.+)$/.exec(location.hash)?.[1];
       const wanted = asked ?? choice.line;
@@ -185,7 +183,7 @@ export function PlayTrainer() {
           <PlayView
             key={run}
             game={game}
-            past={past}
+            past={game.foe ? foePast : past}
             onGame={onGame}
             onClock={onClock}
             onAgain={() => {
@@ -201,13 +199,16 @@ export function PlayTrainer() {
             lines={lines}
             games={games}
             past={past}
+            foe={foe}
+            foePast={foePast}
             unfinished={game && !resultOf(game) ? game : null}
             onContinue={() => show("game")}
             onStart={() => {
-              const { elo, style, real, coach } = settings;
+              const { elo, style, real, coach, ask } = settings;
               const line = lines.all.find((l) => l.id === settings.line);
+              const opens = hasOpening(line);
               const time = TIMES.find((t) => t.id === settings.time);
-              begin(startGame({ elo, style, real: real && !!past?.length, you: pickColor(settings.side), coach, line, time }, Date.now()));
+              begin(startGame({ elo, style, real: opens && real && !!past?.length, foe: opens && settings.foe && foe && foePast?.length ? foe : undefined, you: pickColor(settings.side), coach, ask, line, time }, Date.now()));
               show("game");
             }}
           />
@@ -216,6 +217,9 @@ export function PlayTrainer() {
     </div>
   );
 }
+
+/** Whether there is an opening left to play like somebody: not in the middle of a game. */
+const hasOpening = (line?: TrainLine) => !line?.startFen && line?.id !== SPOT_ID;
 
 interface Lines {
   all: TrainLine[];
@@ -228,6 +232,8 @@ function Setup({
   lines,
   games,
   past,
+  foe,
+  foePast,
   unfinished,
   onContinue,
   onStart,
@@ -237,16 +243,20 @@ function Setup({
   lines: Lines;
   games: PastGame[];
   past?: HabitGame[];
+  foe: Foe | null;
+  foePast?: HabitGame[];
   unfinished: BotGame | null;
   onContinue: () => void;
   onStart: () => void;
 }) {
   const { elo, side } = settings;
   const bot = describeBot(elo);
-  const ids = { elo: useId(), style: useId(), side: useId(), line: useId(), time: useId(), coach: useId(), real: useId() };
+  const ids = { elo: useId(), style: useId(), side: useId(), line: useId(), time: useId(), coach: useId(), ask: useId(), real: useId(), foe: useId() };
   const line = lines.all.find((l) => l.id === settings.line);
   const playing = line?.side ?? side;
-  const count = past && (playing === "random" ? past.length : gamesAs(past, playing).length);
+  const countOf = (list?: HabitGame[]) => list && (playing === "random" ? list.length : gamesAs(list, playing).length);
+  const count = countOf(past);
+  const foeCount = countOf(foePast);
   const setElo = (v: number) => onChoose({ ...settings, elo: Math.max(MIN_ELO, Math.min(MAX_ELO, v)) });
 
   return (
@@ -360,22 +370,38 @@ function Setup({
           )}
         </div>
 
-        {!!count && !line?.startFen && (
+        {!!count && hasOpening(line) && (
           <SwitchRow
             id={ids.real}
             on={settings.real}
-            onChange={(real) => onChoose({ ...settings, real })}
+            onChange={(real) => onChoose({ ...settings, real, foe: real ? false : settings.foe })}
             label="Opens like your opponents"
             about={`Plays what people played against you in your ${count.toLocaleString("en-US")} ${count === 1 ? "game" : "games"}${playing === "random" ? "" : ` as ${colorName(playing)}`}, then goes on at its own rating`}
           />
         )}
 
+        {foe && !!foeCount && hasOpening(line) && (
+          <SwitchRow
+            id={ids.foe}
+            on={settings.foe}
+            onChange={(on) => onChoose({ ...settings, foe: on, real: on ? false : settings.real })}
+            label={`Opens like ${foe.name}`}
+            about={`Plays what they chose in ${foeCount.toLocaleString("en-US")} ${foeCount === 1 ? "game" : "games"}${playing === "random" ? "" : ` as ${colorName(other(playing))}`}, then goes on at its own rating`}
+          />
+        )}
+
         <CoachSwitch id={ids.coach} on={settings.coach} onChange={(coach) => onChoose({ ...settings, coach })} />
+        {settings.coach && <AskSwitch id={ids.ask} on={settings.ask} onChange={(ask) => onChoose({ ...settings, ask })} />}
 
         <button type="button" className={`btn btn-block ${unfinished ? "btn-plain" : "btn-primary"}`} onClick={onStart}>
           Start the game
         </button>
       </div>
+
+      <Link href="/prepare" className="own-line">
+        <span className="trainer-name">Prepare for an opponent</span>
+        <span className="muted">See what someone opens with and where they go wrong, and play a bot like them.</span>
+      </Link>
 
       <BotRecord
         games={games}

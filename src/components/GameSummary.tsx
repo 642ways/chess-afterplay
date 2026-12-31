@@ -1,5 +1,6 @@
 import type { BotGame } from "@/lib/bot-game";
 import { summaryOf, type BigMoment } from "@/lib/moments";
+import { quizSummary } from "@/lib/quiz";
 import { START_FEN } from "@/lib/position";
 import { moveLabel } from "@/lib/trainer";
 
@@ -8,6 +9,20 @@ const HOW: Record<BigMoment["how"], { text: string; tone: string }> = {
   later: { text: "Found with a second look", tone: "var(--c-great)" },
   missed: { text: "Missed", tone: "var(--c-mistake)" },
 };
+
+/** After a game with the coach on: how you did on its questions. */
+export function QuizSummary({ game }: { game: BotGame }) {
+  const text = quizSummary(game.asked);
+  if (!text) return null;
+  return (
+    <section className="summary" aria-labelledby="quiz-summary">
+      <h2 className="line-title" id="quiz-summary">
+        The coach&apos;s questions
+      </h2>
+      <p>{text}</p>
+    </section>
+  );
+}
 
 /** After a game with the coach on: the big moments, how you did, and how long you thought. */
 export function GameSummary({ game, steps, shown, onShow }: { game: BotGame; steps: { san: string }[]; shown: number | null; onShow: (at: number) => void }) {

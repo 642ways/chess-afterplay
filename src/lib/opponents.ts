@@ -19,7 +19,7 @@ const DEEPEST = 40; // moves of both sides together; games that are still the sa
 export const gamesAs = (games: HabitGame[], you: Color): HabitGame[] => games.filter((g) => g.color === you && !g.startFen);
 
 /** The moves of each side, whatever their order: nearly always the same position. */
-function keyOf(sans: string[]): string {
+export function keyOf(sans: string[]): string {
   const side = (n: number) => sans.filter((_, i) => i % 2 === n).map((s) => s.replace(/[+#]$/, "")).sort().join(" ");
   return `${side(0)}|${side(1)}`;
 }
@@ -53,15 +53,19 @@ export function pickReply(replies: Reply[], random: () => number = Math.random):
   return (replies.find((r) => (left -= r.games) < 0) ?? replies[0]).san;
 }
 
-/** About the bot's last move: how many of your games went that way, or that they end here. Empty when there is nothing to say. */
-export function noteOf(games: HabitGame[], you: Color, sans: string[]): string {
+/**
+ * About the bot's last move: how many of your games went that way, or that they end here. Empty when there is nothing to say.
+ * foe: whose games these are, when the bot opens like one opponent (asFoe in scout.ts).
+ */
+export function noteOf(games: HabitGame[], you: Color, sans: string[], foe?: string): string {
   const replies = repliesTo(games, you, sans.slice(0, -1));
   const all = total(replies);
   if (all >= ENOUGH) {
     const same = replies.find((r) => r.san === sans.at(-1))?.games ?? 0;
     if (!same) return "";
+    if (foe) return `${foe} played this in ${same === all ? `all ${all}` : `${same} of ${all}`} games.`;
     return same === all ? `All ${all} of your games went this way.` : `${same} of your ${all} games went this way.`;
   }
   const before = sans.length >= 3 ? total(repliesTo(games, you, sans.slice(0, -3))) : 0;
-  return before >= ENOUGH ? "Your games end here: from now on the bot plays its own moves." : "";
+  return before >= ENOUGH ? `${foe ? `${foe}'s` : "Your"} games end here: from now on the bot plays its own moves.` : "";
 }

@@ -89,6 +89,16 @@ function familyOf(sans: string[], startFen?: string): string {
   return family;
 }
 
+/** Reads a page of games with pauses, so the page keeps answering on a slow phone. */
+export async function readInParts(list: GameSummary[], name: string): Promise<HabitGame[]> {
+  const out: HabitGame[] = [];
+  for (let i = 0; i < list.length; i += 20) {
+    out.push(...readGames(list.slice(i, i + 20), name));
+    await new Promise((r) => setTimeout(r));
+  }
+  return out;
+}
+
 export const sansOf = (g: HabitGame): string[] => g.moves.split(" ");
 
 /** The game with every position, for the engine. */
@@ -257,6 +267,27 @@ function patternOf({ why, kind }: Slip): Pattern | null {
   if (why === "quiet") return null;
   return why === "missed-mate" || why === "missed-piece" || why === "missed-tactic" ? "chance" : why;
 }
+
+/** What happened, for each kind of mistake. */
+export const WHY: Record<Why, string> = {
+  piece: "Left a piece to be taken",
+  pawn: "Left a pawn to be taken",
+  fork: "Allowed a fork",
+  line: "Allowed a pin or an attack along a line",
+  trap: "Got a piece trapped",
+  mate: "Allowed checkmate",
+  later: "Lost material a few moves later",
+  "missed-piece": "Didn't take what you could",
+  "missed-tactic": "Missed a way to win material",
+  "missed-mate": "Missed a checkmate",
+  king: "Left the king unsafe, or missed an attack on theirs",
+  chased: "Let a piece be chased, or didn't chase one",
+  space: "Lost out on the center",
+  passer: "Let a passed pawn run, or didn't push yours",
+  trade: "Missed a good trade, or allowed one",
+  develop: "Left a knight or bishop at home",
+  quiet: "Got a worse position, no single reason",
+};
 
 /** What to do about one kind of mistake; undefined for one without a clear reason. */
 export function tipFor(why: Why): string | undefined {
