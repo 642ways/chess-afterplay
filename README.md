@@ -175,6 +175,10 @@ playing, the 12 newest reviews, the username, and the theme, board and sound set
   device hasn't seen (`src/app/api/progress/route.ts`), and the device then merges again.
 - **Reviews are sent small** (`src/lib/review-pack.ts`): only the moves and what the engine said. The other device works out
   the grades from that, without running the engine again.
+- **Earlier copies.** The last save of each day is kept, for the last 7 days with a save, and you can put your training back to
+  one of them. What was there before that becomes an earlier copy too, so it can be undone.
+- **A new code**, for when somebody saw yours: your progress moves to it, and the old code and its copies are deleted. Your
+  other devices then need the new code.
 - **By itself.** It saves shortly after a change and looks for news when a page opens (`src/lib/sync-link.ts`).
 
 It needs a small Redis database. In Vercel, open the project, choose Storage, add Upstash for Redis and connect it; that
@@ -204,7 +208,7 @@ time. The other endings were checked by playing them out many times and comparin
 
 ## Practice game
 
-`/play` is a game against a bot. You choose its rating (400 to 2400) and your color. You can ask for a
+`/play` is a game against a bot. You choose its rating (400 to 2400), how it plays and your color. You can ask for a
 hint, take moves back and resign, and open the full review when the game is over. The game is saved in the browser after
 every move, so you can leave and go on later.
 
@@ -213,7 +217,14 @@ every move, so you can leave and go on later.
   back. If you only missed a chance, it says so without showing where. It also points out a **big moment** while you think: a
   piece or more can be won or lost, by your best move or by what the bot threatens. It doesn't say which. A move played there
   within 5 seconds is stopped when it isn't a good one. The coach can be switched off, also during a game.
-- **What's my plan?** and **What's the threat?** answer on your turn, as in a review (`T` and `P`). They close when you move.
+- **How it plays** (`src/lib/bot-style.ts`): balanced, or an attacker, a solid player or one that trades everything. A style
+  only chooses between moves that are about as good, so the rating means the same with any of them. It still costs a little
+  strength, which the bot gets back as rating points (`COST` in `bots.ts`, set by games against the balanced bot).
+- **Your big moments** (`src/lib/moments.ts`): after a game with the coach on, how many there were, how many you got right the
+  first time, after a second look or not at all, and how long you thought there and on your other moves. Your record compares
+  your last ten games with the ones before.
+- **What's in danger?**, **What's my plan?** and **What's the threat?** answer on your turn, as in a review (`X`, `P` and `T`).
+  They close when you move.
 - **Start from an opening**: any line of the opening trainer, or your own. The line's moves are on the board, you play the
   line's side, and its plan is next to the board. `/play#line=<id>` opens the page with a line chosen.
 - **Start from a middlegame**: once you've found the plan in the middlegame trainer, **Play it against a bot** starts a game
@@ -250,6 +261,11 @@ position (a review asks for two, to spot Great moves) and starts the next game w
 
 **Why they were mistakes** counts the reasons the review gives (`src/lib/reasons.ts`): a piece left to be taken, a fork, a
 missed capture and so on. When the reasons get better, older checks that lack one can be run again from the Mistakes tab.
+
+**Your middlegame** (`src/lib/mid-habits.ts`, also in the Mistakes tab) counts the plans you had after the opening and whether you
+found them, by kind: pawn breaks, open files, weak pawns and so on. They come from the same advice as **What's my plan?**. A
+plan that was never played counts as missed when that cost something, or when it stayed the best move for two of your turns. It
+also says around which move your first mistake after the opening usually comes.
 
 **Your clock** uses the time left after each move, which both sites put in the PGN. It compares your clock with your
 opponents' after 10, 20, 30 and 40 moves, and counts mistakes after move 10 by how the move was played: quickly with time
@@ -341,6 +357,9 @@ in `next.config.ts`.
   bigger picture: `src/lib/structures.ts` knows 26 common structures, such as an isolated d-pawn, a pawn chain or a closed
   center, and says what the side to move usually wants there and what to watch out for. A structure is only named when the
   pawns match exactly, and pushes and strong squares are only mentioned when the board allows them.
+- **What's in danger?** (under the board in reviews, on the analysis board and in bot games, or `X`) marks the pieces that can
+  be taken for a gain, yours in red and theirs in green (`src/lib/danger.ts`). It counts the captures on each square, smallest
+  piece first, and needs no engine, so it doesn't see forks or other tricks.
 - **What's the threat?** (under the board in reviews and on the analysis board, or `T`) lets the engine look at the
   position as if the side to move had passed; what the other side wins then is the threat (`src/lib/threat.ts`). It
   answers for one position at a time and is off while retrying a move.

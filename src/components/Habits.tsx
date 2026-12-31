@@ -33,6 +33,7 @@ import {
 import { readChecks, readSaved, saveChecks, saveGames } from "@/lib/game-store";
 import { fetchGames, readHistory } from "@/lib/history";
 import type { GameSummary } from "@/lib/import-types";
+import { lacksPlans, midFinding, midOf, midRows, missedPlans, planLabel, turnOf } from "@/lib/mid-habits";
 import { CHECKED_KEY, newGames, nextToCheck, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
 import type { GameReview } from "@/lib/types";
 import { loadOpenings } from "@/lib/openings";
@@ -182,7 +183,7 @@ export function Habits() {
       const engines = Array.from({ length: engineCount() }, () => new Engine());
       enginesRef.current = engines;
       const save = (g: HabitGame, review: GameReview) => {
-        const [result] = stampChecked([checkGame(review, g.color, g.result, g.id)], [g], who);
+        const [result] = stampChecked([{ ...checkGame(review, g.color, g.result, g.id), mid: midOf(review, g.color) }], [g], who);
         remember((old) => [result, ...old.filter((c) => c.id !== result.id)]);
         void saveChecks([result]);
       };
@@ -442,21 +443,23 @@ function Report({
   const [now] = useState(() => Date.now());
   const games = useMemo(() => inPeriod(everything, period, now), [everything, period, now]);
   // Thousands of games, and the page draws again with every step of an engine check.
-  const { mine, left, found, slips, reasons, again } = useMemo(() => {
+  const { mine, left, found, slips, reasons, again, middle } = useMemo(() => {
     const ids = new Set(games.map((g) => g.id));
     const mine = checked.filter((c) => ids.has(c.id));
     const done = new Map(mine.map((c) => [c.id, c]));
     const general = findings(games, mine);
+    const plan = midFinding(mine);
     return {
       mine,
       left: games.filter((g) => !done.has(g.id)),
-      found: [...general.filter((f) => !f.good), ...clockFindings(games, mine), ...general.filter((f) => f.good)], // problems first
+      found: [...general.filter((f) => !f.good), ...(plan ? [plan] : []), ...clockFindings(games, mine), ...general.filter((f) => f.good)], // problems first
       slips: worstSlips(games, mine, 5),
       reasons: reasonRows(mine),
       again: games.filter((g) => {
         const c = done.get(g.id);
-        return c !== undefined && lacksReasons(c);
+        return c !== undefined && (lacksReasons(c) || lacksPlans(c));
       }),
+      middle: { rows: midRows(mine), turn: turnOf(mine), missed: missedPlans(games, mine, 5), games: mine.filter((c) => c.mid).length },
     };
   }, [games, checked]);
   const { rows, all } = useMemo(() => ({ rows: openingRows(games), all: tally(games) }), [games]);
@@ -649,6 +652,66 @@ function Report({
         </section>
       )}
 
+      {tab === "mistakes" && middle.games > 0 && (
+        <section>
+          <h2>Your middlegame</h2>
+          {middle.turn && (
+            <p className="habits-turn">
+              It usually goes wrong around <strong>move {middle.turn.move}</strong>: that is where your first mistake after the opening comes, in {middle.turn.games} of {middle.turn.of} games.
+            </p>
+          )}
+          {middle.rows.length > 0 ? (
+            <table className="habits-table">
+              <thead>
+                <tr>
+                  <th scope="col">Plan</th>
+                  <th scope="col">Found</th>
+                  <th scope="col">Missed</th>
+                </tr>
+              </thead>
+              <tbody>
+                {middle.rows.map((r) => (
+                  <tr key={r.id}>
+                    <th scope="row">{r.label}</th>
+                    <td>{r.found}</td>
+                    <td>{r.total - r.found}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="muted">No clear plans came up in these games yet. Check a few more.</p>
+          )}
+          {middle.missed.length > 0 && (
+            <>
+              <h3 className="field-label">Plans you missed</h3>
+              <ul className="gamelist habits-slips">
+                {middle.missed.map(({ game, plan }) => (
+                  <li key={game.id}>
+                    <a className="gamelist-item" href={boardUrl(game.startFen ?? START_FEN, boardMoves(game, plan.ply))}>
+                      <span className="gamelist-players">
+                        <span>
+                          {planLabel(plan)}
+                          <span className="muted"> on move {Math.ceil(plan.ply / 2)}</span>
+                        </span>
+                        <span className="muted">
+                          {colorName(game.color)} against {game.opponent}, {new Date(game.playedAt).toLocaleDateString()}
+                        </span>
+                      </span>
+                      <span className="muted">Open</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="fineprint">
+            From {middle.games} checked {middle.games === 1 ? "game" : "games"}, where nothing had to be won or saved first. A plan counts as missed when you never played it and that cost you something, or it stayed the
+            best move for two of your turns. Open one and press “What&apos;s the plan?” to see it, and why it was good.
+          </p>
+        </section>
+      )}
+
       {tab === "mistakes" && (reasons.length > 0 || again.length > 0) && (
         <section>
           <h2>Why they were mistakes</h2>
@@ -673,7 +736,7 @@ function Report({
           {again.length > 0 && !run && (
             <div className="stack">
               <p className="muted habits-empty">
-                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page knew all of these reasons.
+                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page knew all of these reasons and plans.
               </p>
               <div className="actions">
                 <button type="button" className="btn btn-plain" onClick={() => onCheck(again.slice(0, BATCH))}>

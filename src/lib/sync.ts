@@ -146,7 +146,7 @@ async function run(link: Link, isNew: boolean): Promise<void> {
     if (!got.version && !isNew) {
       if (!link.version) throw new SyncError("There's no saved progress with this code. Check it for typing mistakes.", true);
       localStorage.removeItem(SYNC_KEY);
-      throw new SyncError("The online copy was deleted. Your progress is still on this device.", true);
+      throw new SyncError("The online copy was deleted, or you changed the code on another device. Your progress is still here: enter the new code to go on.", true);
     }
     let there = EMPTY;
     if (got.data) {
@@ -198,11 +198,94 @@ async function tell(work: () => Promise<void>): Promise<boolean> {
   }
 }
 
+/** Turns the code before this one off, if that hasn't happened yet. */
+async function dropOld(): Promise<void> {
+  const old = readLink()?.old;
+  if (!old) return;
+  try {
+    await ask("DELETE", { id: (await keysOf(old)).id });
+  } catch {
+    throw new SyncError("You have a new code, but the old one couldn't be turned off yet. That is tried again with the next save.");
+  }
+  const { old: gone, ...link } = readLink()!;
+  if (gone === old) remember(link);
+}
+
 /** Saves now, if this device is connected. */
 export const syncNow = () =>
   tell(async () => {
     const link = readLink();
-    if (link) await run(link, false);
+    if (!link) return;
+    await run(link, false);
+    await dropOld();
+  });
+
+/** Moves your progress to a new code and deletes what was under the old one, for when somebody saw it. */
+export const changeCode = () =>
+  tell(async () => {
+    const link = readLink();
+    if (!link) return;
+    await run(link, false); // with everything your other devices saved
+    if (!readLink()) return;
+    await dropOld(); // two changes in a row
+    await run({ code: makeCode(), version: 0, base: EMPTY, at: 0, old: link.code }, true);
+    await dropOld();
+  });
+
+/** What going back would change: how many you have of each. */
+export interface Contents {
+  progress: number;
+  own: number;
+  plans: number;
+  ends: number;
+}
+
+const solved = (s: Record<string, boolean>) => Object.values(s).filter(Boolean).length;
+const contents = (b: Bundle): Contents => ({ progress: Object.keys(b.progress).length, own: Object.keys(b.own).length, plans: solved(b.plans), ends: solved(b.ends) });
+
+async function connected(): Promise<{ link: Link; keys: CodeKeys }> {
+  const link = readLink();
+  if (!link) throw new SyncError("This device isn't connected any more.", true);
+  return { link, keys: await keysOf(link.code) };
+}
+
+async function copyAt(keys: CodeKeys, at: number): Promise<Bundle> {
+  const { data } = await ask<{ data: string | null }>("POST", { id: keys.id, copy: at });
+  if (!data) throw new SyncError("That copy is no longer there.", true);
+  return readBundle(await unseal(keys.key, data));
+}
+
+/** When the earlier copies were saved, newest first. */
+export async function listCopies(): Promise<number[]> {
+  return (await ask<{ copies: number[] }>("POST", { id: (await connected()).keys.id, copies: true })).copies;
+}
+
+export async function openCopy(at: number): Promise<{ then: Contents; now: Contents }> {
+  const { link, keys } = await connected();
+  return { then: contents(await copyAt(keys, at)), now: contents(here({ ...EMPTY, ...link.base }, [])) };
+}
+
+/** Puts your training back to an earlier copy, on every device. What is there now becomes an earlier copy itself. */
+export const restoreCopy = (at: number) =>
+  tell(async () => {
+    const { link, keys } = await connected();
+    const { progress, own, plans, ends } = await copyAt(keys, at);
+    await run(link, false);
+    for (let tries = 0; tries < 5; tries++) {
+      const { version, data } = await ask<{ version: number; data?: string | null }>("POST", { id: keys.id });
+      if (!data) break;
+      const now = readBundle(await unseal(keys.key, data));
+      try {
+        await ask("PUT", { id: keys.id, base: version, data: (await pack(keys, { ...now, progress, own, plans, ends })).data, keep: true });
+      } catch (e) {
+        if (e instanceof Conflict) continue;
+        throw e;
+      }
+      // For this device it is now as if another one had changed it.
+      const mine = readLink();
+      return mine ? run(mine, false) : undefined;
+    }
+    throw new SyncError("Another device is saving at the same time. Try again in a moment.");
   });
 
 /** Starts saving under a new code. */
@@ -223,6 +306,7 @@ export const deleteSync = () =>
   tell(async () => {
     const link = readLink();
     if (!link) return;
+    await dropOld();
     await ask("DELETE", { id: (await keysOf(link.code)).id });
     leaveSync();
   });

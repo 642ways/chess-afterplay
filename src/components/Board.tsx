@@ -24,6 +24,7 @@ interface Props {
   cls?: Classification;
   arrow?: { from: string; to: string };
   threat?: { from: string; to: string }; // what the other side wants to play, in red
+  danger?: { square: string; mine: boolean }[]; // pieces that can be taken, to mark: yours red, theirs green
   label: string;
   hint?: string; // a square to point out (retry hints)
   you?: Color; // the side you play, when there is another one: its moves sound softer
@@ -40,7 +41,7 @@ interface Props {
  * Read-only unless onMove (playing) or onSquare (editing) is given. Inside a BoardNotes it can
  * also be drawn on: with the right mouse button, or with anything while the pencil is on.
  */
-export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint, you, onMove, waiting, onSquare }: Props) {
+export function Board({ fen, flipped, lastMove, cls, arrow, threat, danger, label, hint, you, onMove, waiting, onSquare }: Props) {
   const placement = parsePlacement(fen);
   const ranks = flipped ? [1, 2, 3, 4, 5, 6, 7, 8] : [8, 7, 6, 5, 4, 3, 2, 1];
   const files = flipped ? [...FILES].reverse() : FILES;
@@ -336,6 +337,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
             const piece = placement[sq];
             const highlighted = lastMove && (lastMove.from === sq || lastMove.to === sq);
             const target = targets.has(sq);
+            const loose = danger?.find((d) => d.square === sq);
             return (
               <div
                 key={sq}
@@ -349,7 +351,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
                 tabIndex={live || cursor ? (sq === focusable ? 0 : -1) : undefined}
                 aria-label={
                   live
-                    ? `${sq}, ${piece ? `${piece[0] === "w" ? "white" : "black"} ${PIECE_NAME[piece[1]]}` : "empty"}${selected === sq ? ", selected" : ""}${target ? ", legal move" : ""}`
+                    ? `${sq}, ${piece ? `${piece[0] === "w" ? "white" : "black"} ${PIECE_NAME[piece[1]]}` : "empty"}${selected === sq ? ", selected" : ""}${target ? ", legal move" : ""}${loose ? ", can be taken" : ""}`
                     : undefined
                 }
                 aria-selected={live ? selected === sq : undefined}
@@ -362,6 +364,7 @@ export function Board({ fen, flipped, lastMove, cls, arrow, threat, label, hint,
                 )}
                 {marks.has(sq) && <div className="sq-mark" />}
                 {hint === sq && <div className="sq-hint" />}
+                {loose && <div className={`sq-danger ${loose.mine ? "sq-danger-mine" : ""}`} />}
                 {fi === 0 && <span className="coord coord-rank">{rank}</span>}
                 {ri === 7 && <span className="coord coord-file">{file}</span>}
                 {piece && (

@@ -81,12 +81,15 @@ const BOTH: { [K in keyof Bundle]: (here: Bundle[K][string], there: Bundle[K][st
   plans: (a, b) => a || b, // solved on one of them is solved
   ends: (a, b) => a || b,
   bots: (a) => a,
-  checks: (a, b) => ((b.v ?? 0) > (a.v ?? 0) ? b : a), // the one with the better reasons
+  checks: (a, b) => (known(b) > known(a) ? b : a), // the one that knows more
   names: (a) => a,
   look: (a, b) => ((a.at ?? 0) > (b.at ?? 0) ? a : b), // your last choice
   game: gameOf,
   reviews: (a, b) => (a.depth !== b.depth ? (a.depth > b.depth ? a : b) : newer(a, b)),
 };
+
+/** How much a check knows: better reasons, then your plans. */
+const known = (c: Checked) => (c.v ?? 0) * 2 + (c.mid ? 1 : 0);
 
 function mergeKind<T>(base: Record<string, T>, here: Record<string, T>, there: Record<string, T>, kept: boolean, both: (a: T, b: T, was?: T) => T): Record<string, T> {
   const out: [string, T][] = [];

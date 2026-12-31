@@ -18,19 +18,19 @@ export interface Moment {
 const FROM = 8; // the first move that can be past the opening
 const SURELY = 13; // and the one that is, however few pieces are out
 const HOME = 2; // knights and bishops still at home, both sides together, when the opening is over
-const DECIDED = 30; // win chance, in points from even: then it isn't about plans any more
+export const DECIDED = 30; // win chance, in points from even: then it isn't about plans any more
 const WITHIN = 12; // your moves to look through
 const TRIES = 4; // moments to look at with the engine
 const NEXT = 8; // your moves after it that the story covers
 
 const URGENT: IdeaKind[] = ["tactic", "only", "defend"];
 const OPENING: IdeaKind[] = ["castle", "develop"];
-const SMALL: IdeaKind[] = ["stop", "room"]; // useful moves, but there may be a moment with a real plan
+export const SMALL: IdeaKind[] = ["stop", "room"]; // useful moves, but there may be a moment with a real plan
 
 /** Whether this is a middlegame plan, and not something that has to be done right now or a last move of the opening. */
 export const hasPlan = (a: Advice | null): a is Advice => !!a && !a.first && !!a.ideas.length && ![...URGENT, ...OPENING].includes(a.ideas[0].kind);
 
-function openingOver(fen: string): boolean {
+export function openingOver(fen: string): boolean {
   const number = Number(fen.split(" ")[5]);
   const rows = fen.split(" ")[0].split("/").map((r) => r.replace(/\d/g, (n) => " ".repeat(Number(n))));
   const home = (row: string, minors: string) => [1, 2, 5, 6].filter((f, i) => row[f] === minors[i]).length;

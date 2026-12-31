@@ -13,7 +13,7 @@ import { ME_KEY } from "./me";
 import { CHECKED_KEY, USER_KEY } from "./new-games";
 import { SOLVED_KEY } from "./plans";
 import { readSettings, SETTINGS_KEY } from "./settings";
-import { deleteSync, joinSync, leaveSync, startSync, syncNow } from "./sync";
+import { changeCode, deleteSync, joinSync, leaveSync, listCopies, openCopy, restoreCopy, startSync, syncNow } from "./sync";
 import { readLink, setSameLook, SYNC_DIRTY, SYNC_KEY, SYNCED_KEYS } from "./sync-link";
 import { OWN_KEY, PROGRESS_KEY } from "./trainer";
 
@@ -59,9 +59,12 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
+
+const past = (id: number) => ({ at: id, outcome: "won", game: { id, elo: 1200, you: "w", sans: ["e4", "e5", "Qh5", "Nc6", "Bc4", "Nf6", "Qxf7#"], resigned: false, coach: false } });
 
 async function pair(phone: Device = new Map()): Promise<[Device, Device, string]> {
   const desk: Device = new Map([[SOLVED_KEY, '{"a":true,"b":false}'], [ME_KEY, "chesscom:ann"]]);
@@ -152,6 +155,88 @@ describe("saving online", () => {
     expect(await on(phone, syncNow)).toBe(false);
     for (const d of [desk, phone]) expect([on(d, readLink), (has(d, SOLVED_KEY) as object)]).toMatchObject([null, { a: true }]);
     expect(db.hashes.size).toBe(0);
+  });
+
+  test("a new code takes everything along, and the old one stops working", async () => {
+    const [desk, phone, old] = await pair();
+    solve(desk, SOLVED_KEY, { new: true });
+    expect(await on(desk, changeCode)).toBe(true);
+    const { code } = on(desk, readLink)!;
+    expect(code).not.toBe(old);
+    expect(db.hashes.size).toBe(1); // only the new one
+    expect(await on(new Map(), () => joinSync(old))).toBe(false);
+
+    solve(phone, SOLVED_KEY, { phone: true });
+    expect(await on(phone, syncNow)).toBe(false); // disconnected, with its progress
+    expect(on(phone, readLink)).toBeNull();
+    expect(await on(phone, () => joinSync(code))).toBe(true);
+    await on(desk, syncNow);
+    for (const d of [desk, phone]) expect(has(d, SOLVED_KEY)).toMatchObject({ a: true, new: true, phone: true });
+  });
+
+  test("an old code that couldn't be turned off is tried again; without a connection nothing changes", async () => {
+    const [desk, , old] = await pair();
+    offline = true;
+    expect(await on(desk, changeCode)).toBe(false);
+    expect(on(desk, readLink)!.code).toBe(old);
+    offline = false;
+
+    const real = fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (init.method === "DELETE") throw new TypeError("Failed to fetch");
+      return real(url, init);
+    });
+    expect(await on(desk, changeCode)).toBe(false); // changed, but it says the old one still works
+    expect(on(desk, readLink)!.code).not.toBe(old);
+    expect(db.hashes.size).toBe(2);
+    vi.stubGlobal("fetch", real);
+    expect(await on(desk, syncNow)).toBe(true);
+    expect(db.hashes.size).toBe(1);
+    expect(on(desk, readLink)).not.toHaveProperty("old");
+  });
+
+  test("going back to an earlier copy brings back your training on every device, and can be undone", async () => {
+    const day = Date.UTC(2027, 0, 5, 12);
+    vi.useFakeTimers({ toFake: ["Date"], now: day });
+    const [desk, phone] = await pair();
+    await on(desk, syncNow);
+    vi.setSystemTime(day + 24 * 3600_000);
+    desk.set(SOLVED_KEY, '{"b":true}').set(RECORD_KEY, JSON.stringify([past(3)])).set(SYNC_DIRTY, "1"); // "a" is gone
+    await on(desk, syncNow);
+    await on(phone, syncNow);
+    expect(has(phone, SOLVED_KEY)).toEqual({ b: true });
+
+    const [copy] = await on(desk, listCopies);
+    expect(copy).toBe(day);
+    const { then, now } = await on(desk, () => openCopy(copy));
+    expect([then.plans, now.plans]).toEqual([1, 1]); // solved ones
+    vi.setSystemTime(day + 25 * 3600_000);
+    expect(await on(desk, () => restoreCopy(copy))).toBe(true);
+    await on(phone, syncNow);
+    for (const d of [desk, phone]) {
+      expect(has(d, SOLVED_KEY)).toEqual({ a: true, b: false });
+      expect(has(d, RECORD_KEY)).toHaveLength(1); // games stay
+    }
+
+    const [undo] = await on(desk, listCopies); // what was there just before
+    expect(undo).toBe(day + 24 * 3600_000);
+    expect(await on(desk, () => restoreCopy(undo))).toBe(true);
+    expect(has(desk, SOLVED_KEY)).toEqual({ b: true });
+  });
+
+  test("going back while another device saves loses nothing of that", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2027, 0, 5, 12) });
+    const [desk, phone] = await pair();
+    await on(desk, syncNow);
+    vi.setSystemTime(Date.UTC(2027, 0, 6, 12));
+    solve(desk, SOLVED_KEY, { c: true });
+    await on(desk, syncNow);
+    const [copy] = await on(desk, listCopies);
+    phone.set(RECORD_KEY, JSON.stringify([past(9)])).set(SYNC_DIRTY, "1");
+    during = async () => void (await on(phone, syncNow));
+    expect(await on(desk, () => restoreCopy(copy))).toBe(true);
+    expect(has(desk, SOLVED_KEY)).toEqual({ a: true, b: false });
+    expect(has(desk, RECORD_KEY)).toHaveLength(1);
   });
 
   const paint = (d: Device, board: string, at: number) => d.set(SETTINGS_KEY, JSON.stringify({ theme: "dark", board, sound: true, at })).set(SYNC_DIRTY, "1");

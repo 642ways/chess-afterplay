@@ -1,7 +1,9 @@
 import { Chess } from "chess.js";
 import { TIMES, type TimeId } from "./bot-clock";
+import { isStyle, STYLES, type BotStyle } from "./bot-style";
 import { ELO_STEP, MAX_ELO, MIN_ELO } from "./bots";
 import { YOU } from "./me";
+import type { BigMoment, Pace } from "./moments";
 import { other } from "./score";
 import { MAX_PLIES } from "./share-codec";
 import { fenAt, isStartFen, lineMoves, movesText, type TrainLine } from "./trainer";
@@ -15,6 +17,7 @@ import type { Color } from "./types";
 export interface BotGame {
   id: number; // when it started, which tells it apart in your record
   elo: number;
+  style?: BotStyle; // what the bot likes to do; missing: balanced
   you: Color;
   startFen?: string; // where sans begin, when that isn't the usual start
   sans: string[];
@@ -23,6 +26,8 @@ export interface BotGame {
   from?: Opening; // the line it started from, whose moves are the first of sans
   clock?: BotClock; // without one, nobody can run out of time
   at?: number; // when it last went on, so your devices know which one has the newest moves
+  moments?: BigMoment[]; // the big ones so far, with the coach on
+  pace?: Pace; // and your time for the other moves
 }
 
 export interface Opening {
@@ -44,18 +49,26 @@ export interface BotClock {
 export const GAME_KEY = "afterplay:play-game";
 export const PLAY_SETTINGS_KEY = "afterplay:play-settings";
 
-export const botName = (elo: number) => `Bot (${elo})`;
+type Bot = Pick<BotGame, "elo" | "style">;
+const styled = ({ style }: Bot) => (style && style !== "balanced" ? STYLES.find((s) => s.id === style)!.label : null);
+
+/** "Bot (1200)" or "Attacker bot (1200)" */
+export const botName = (b: Bot) => `${styled(b) ? `${styled(b)} bot` : "Bot"} (${b.elo})`;
+/** In a sentence: "the 1200 bot", "the 1200 attacker bot" */
+export const theBot = (b: Bot) => `the ${b.elo} ${styled(b) ? `${styled(b)!.toLowerCase()} ` : ""}bot`;
 
 export interface Start {
   elo: number;
+  style?: BotStyle;
   you: Color; // a line decides this itself
   coach?: boolean;
   line?: TrainLine;
   time?: { base: number; inc: number };
 }
 
-export function startGame({ elo, you, coach = false, line, time }: Start, id: number): BotGame {
+export function startGame({ elo, style, you, coach = false, line, time }: Start, id: number): BotGame {
   const g: BotGame = { id, elo, you: line?.side ?? you, sans: line ? [...line.sans] : [], resigned: false, coach };
+  if (style && style !== "balanced") g.style = style;
   if (line) g.from = { line: line.id, name: line.own ? line.name : `${line.opening}: ${line.name}`, plan: line.plan, count: line.sans.length };
   if (line?.startFen) g.startFen = line.startFen;
   if (time?.base) g.clock = { base: time.base, inc: time.inc, w: time.base, b: time.base };
@@ -65,6 +78,8 @@ export function startGame({ elo, you, coach = false, line, time }: Start, id: nu
 /** The same game again: rating, coach, clock and where it started. */
 export function again(g: BotGame, you: Color, id: number): BotGame {
   const next: BotGame = { ...g, id, you: g.from ? g.you : you, sans: g.sans.slice(0, g.from?.count ?? 0), resigned: false };
+  delete next.moments;
+  delete next.pace;
   if (g.clock) next.clock = { ...g.clock, w: g.clock.base, b: g.clock.base };
   return next;
 }
@@ -104,7 +119,9 @@ export const canTakeBack = (g: BotGame) => g.sans.length - (yourTurn(g) ? 2 : 1)
 
 /** Without your last move and the bot's reply, if it had replied: your turn again. The time stays spent. */
 export function takeBack(g: BotGame): BotGame {
-  return canTakeBack(g) ? { ...g, sans: g.sans.slice(0, yourTurn(g) ? -2 : -1) } : g;
+  if (!canTakeBack(g)) return g;
+  const sans = g.sans.slice(0, yourTurn(g) ? -2 : -1);
+  return { ...g, sans, ...(g.moments && { moments: g.moments.filter((m) => m.at <= sans.length) }) };
 }
 
 export interface BotResult {
@@ -169,7 +186,7 @@ function parse(raw: string | null): Record<string, unknown> {
 
 /** Whether this has the shape of a game. The moves aren't played out: see readGame. */
 export function isBotGame(v: unknown): v is BotGame {
-  const { elo, you, startFen, sans, from, clock } = fields(v);
+  const { elo, style, you, startFen, sans, from, clock, moments, pace } = fields(v);
   if (!isElo(elo) || (you !== "w" && you !== "b") || !Array.isArray(sans) || !sans.every((s) => typeof s === "string")) return false;
   if (startFen !== undefined && !isStartFen(startFen)) return false;
   if (from !== undefined) {
@@ -180,6 +197,9 @@ export function isBotGame(v: unknown): v is BotGame {
     const { base, inc, w, b } = fields(clock);
     if (![base, inc, w, b].every((n) => Number.isFinite(n) && Number(n) >= 0)) return false;
   }
+  if (style !== undefined && !isStyle(style)) return false;
+  if (moments !== undefined && !(Array.isArray(moments) && moments.map(fields).every((m) => Number.isInteger(m.at) && Number.isFinite(m.ms) && ["first", "later", "missed"].includes(m.how as string)))) return false;
+  if (pace !== undefined && !(Number.isFinite(fields(pace).moves) && Number.isFinite(fields(pace).ms))) return false;
   return true;
 }
 
@@ -192,6 +212,7 @@ export function readGame(raw: string | null): BotGame | null {
   return {
     id: Number.isFinite(g.id) ? g.id : 0,
     elo: g.elo,
+    ...(g.style && { style: g.style }),
     you: g.you,
     ...(g.startFen && { startFen: g.startFen }),
     sans: moves.map((m) => m.san),
@@ -200,6 +221,8 @@ export function readGame(raw: string | null): BotGame | null {
     ...(g.from && { from: g.from }),
     ...(g.clock && { clock: g.clock }),
     ...(Number.isFinite(g.at) && { at: g.at }),
+    ...(g.moments && { moments: g.moments }),
+    ...(g.pace && { pace: g.pace }),
   };
 }
 
@@ -213,18 +236,20 @@ export type Side = Color | "random";
 
 export interface PlaySettings {
   elo: number;
+  style: BotStyle;
   side: Side;
   coach: boolean;
   time: TimeId;
   line: string | null; // the line to start from, by its id
 }
 
-export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, side: "w", coach: true, time: "none", line: null };
+export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, style: "balanced", side: "w", coach: true, time: "none", line: null };
 
 export function readPlaySettings(raw: string | null): PlaySettings {
-  const { elo, side, coach, time, line } = parse(raw);
+  const { elo, style, side, coach, time, line } = parse(raw);
   return {
     elo: isElo(elo) ? elo : PLAY_DEFAULTS.elo,
+    style: isStyle(style) ? style : PLAY_DEFAULTS.style,
     side: side === "w" || side === "b" || side === "random" ? side : PLAY_DEFAULTS.side,
     coach: typeof coach === "boolean" ? coach : PLAY_DEFAULTS.coach,
     time: TIMES.find((t) => t.id === time)?.id ?? PLAY_DEFAULTS.time,
@@ -240,7 +265,7 @@ export const canReview = (g: BotGame) => g.sans.length >= 2 && g.sans.length <= 
 /** The game as a PGN, for its review. The bot's rating is in its name, so a list of reviews shows it too. */
 export function pgnOf(g: BotGame): string {
   const result = resultOf(g)?.score ?? "*";
-  const bot = botName(g.elo);
+  const bot = botName(g);
   const [white, black] = g.you === "w" ? [YOU, bot] : [bot, YOU];
   return [
     `[White "${white}"]`,

@@ -20,6 +20,7 @@ export interface Link {
   version: number; // of the online copy this device last saw
   base: Bundle; // and what was in it
   at: number; // when that was
+  old?: string; // the code before this one, while its online copy still has to be deleted
 }
 
 export interface Status {

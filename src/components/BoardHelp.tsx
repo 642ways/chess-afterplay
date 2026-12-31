@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { adviceFor, type Advice } from "@/lib/advice";
 import { terminalScore } from "@/lib/analyze";
+import { dangersIn, type Dangers } from "@/lib/danger";
 import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { colorName } from "@/lib/score";
 import { passTurn, threatOf, type Threat } from "@/lib/threat";
@@ -15,13 +16,14 @@ const SURE = 12; // the depth from which the answer is worth showing
 const MOVES: LiveOptions = { multiPv: 4, depth: 14, maxMs: 5000 };
 const DANGER: LiveOptions = { multiPv: 1, depth: 14, maxMs: 2500 };
 
-type Question = "threat" | "plan";
+type Question = "danger" | "threat" | "plan";
 
 export interface BoardHelpState {
   fen: string | null; // the position the answers are about
   open: Question | null;
   toggle: (q: Question) => void;
   show: (fen: string, q: Question) => void; // open it for a position the board is about to show
+  danger: Dangers | null; // null while it isn't asked for
   threat: Threat | null; // null while the engine looks
   advice: Advice | null; // the same
   over: boolean; // the game has ended here, so there is no threat and no plan
@@ -63,11 +65,11 @@ export function useFirstPlan(fens: string[], fits: (a: Advice | null) => boolean
 const engineLine = (r: LiveEval) => ({ score: r.score, pv: r.pv, depth: r.depth });
 
 /**
- * "What's the threat?" and "What's my plan?" for the position shown. They answer for that
+ * "Pieces in danger", "What's the threat?" and "What's my plan?" for the position shown. They answer for that
  * position only: after a move they hide again, so you can think for yourself first.
- * One engine serves both, since only one is open at a time.
+ * One engine serves them, since only one is open at a time.
  */
-export function useBoardHelp(fen: string | null): BoardHelpState {
+export function useBoardHelp(fen: string | null, you?: Color | null): BoardHelpState {
   const [asked, setAsked] = useState<{ fen: string; q: Question; picked: number } | null>(null);
   const now = fen && asked?.fen === fen ? asked : null;
   const open = now?.q ?? null;
@@ -76,6 +78,7 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
   const [want, opts] = open === "threat" ? [passed, LOOK] : open === "plan" && fen ? planSearch(fen) : [null, LOOK];
   const { result, failed } = useLiveEval(want, opts);
 
+  const danger = useMemo(() => (open === "danger" && fen ? dangersIn(fen, you) : null), [open, fen, you]);
   const threat = useMemo(() => {
     if (open !== "threat" || !fen) return null;
     if (!passed) return threatOf(fen, undefined); // in check, or the game is over
@@ -90,6 +93,7 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
     open,
     toggle: (q) => setAsked(open === q || !fen ? null : { fen, q, picked: 0 }),
     show: (at, q) => setAsked({ fen: at, q, picked: 0 }),
+    danger,
     threat,
     advice,
     over: open === "threat" ? !passed && !threat : open === "plan" && result?.score.kind === "over",
@@ -102,41 +106,54 @@ export function useBoardHelp(fen: string | null): BoardHelpState {
 /** The move of the plan to show on the board, while the plan is open. */
 export const planArrow = (s: BoardHelpState | undefined) => (s?.open === "plan" ? s.advice?.ideas[s.picked]?.move : undefined);
 
+/** The pieces to mark on the board, while those are open. */
+export const inDanger = (s: BoardHelpState | undefined) => (s?.danger ? s.danger.pieces.map((p) => ({ square: p.square, mine: p.color === s.danger!.side })) : undefined);
+
 /** Which answer is on the board, for BoardNotes. */
 export const helpShown = (s: BoardHelpState | undefined) => (s?.open ? `${s.open} ${s.picked}` : "");
 
-/** The two buttons under the board, and the answer. It is about the side to move, so with `you` the buttons say whose plan and threat it is. */
+/** The questions. Each name has a short one for a phone, where the three share a row. */
+const BUTTONS: { q: Question; title: string; hide: [string, string] }[] = [
+  { q: "danger", title: "Marks what can be taken, on both sides (X)", hide: ["Hide the danger", "Hide danger"] },
+  { q: "threat", title: "What the other side would do with a free move (T)", hide: ["Hide the threat", "Hide threat"] },
+  { q: "plan", title: "What the side to move could aim for (P)", hide: ["Hide the plan", "Hide plan"] },
+];
+
+/** The buttons under the board, and the answer. It is about the side to move, so with `you` the buttons say whose plan and threat it is. */
 export function BoardHelp({ state, you }: { state: BoardHelpState; you?: Color | null }) {
-  const { open, toggle, threat, advice, over, failed } = state;
+  const { open, toggle, danger, threat, advice, over, failed } = state;
   const yours = !you || !state.fen || state.fen.split(" ")[1] === you;
   const passed = state.fen && open === "threat" ? passTurn(state.fen) : null;
   const fens = [passed, state.fen].filter((f) => f !== null);
   const waiting = failed ? "The engine didn't start. Reload the page to try again." : null;
+  const names: Record<Question, [string, string]> = {
+    danger: ["What's in danger?", "In danger?"],
+    threat: yours ? ["What's the threat?", "Threat?"] : ["What do I threaten?", "My threat?"],
+    plan: !you ? ["What's the plan?", "Plan?"] : yours ? ["What's my plan?", "My plan?"] : ["What's their plan?", "Their plan?"],
+  };
+
   return (
     <div className="help">
       <div className="help-buttons">
-        <button
-          type="button"
-          className="btn btn-plain btn-small"
-          aria-expanded={open === "threat"}
-          disabled={!state.fen}
-          onClick={() => toggle("threat")}
-          title="What the other side would do with a free move (T)"
-        >
-          {open === "threat" ? "Hide the threat" : yours ? "What's the threat?" : "What do I threaten?"}
-        </button>
-        <button
-          type="button"
-          className="btn btn-plain btn-small"
-          aria-expanded={open === "plan"}
-          disabled={!state.fen}
-          onClick={() => toggle("plan")}
-          title="What the side to move could aim for (P)"
-        >
-          {open === "plan" ? "Hide the plan" : !you ? "What's the plan?" : yours ? "What's my plan?" : "What's their plan?"}
-        </button>
+        {BUTTONS.map(({ q, title, hide }) => {
+          const [long, short] = open === q ? hide : names[q];
+          return (
+            <button key={q} type="button" className="btn btn-plain btn-small" aria-expanded={open === q} disabled={!state.fen} onClick={() => toggle(q)} title={title}>
+              <span className="help-long">{long}</span>
+              <span className="help-short">{short}</span>
+            </button>
+          );
+        })}
       </div>
       <div className="help-answer" role="status">
+        {danger && (
+          <div className={`help-text ${danger.pieces.some((p) => p.color === danger.side) ? "help-real" : ""}`}>
+            <p>
+              <BoardText text={danger.text} fens={fens} />
+            </p>
+            {danger.pieces.length > 0 && <p className="fineprint">This counts the captures on one square. A fork or another trick shows under the threat.</p>}
+          </div>
+        )}
         {open === "threat" && <p className={`help-text ${threat?.real ? "help-real" : ""}`}>{threat ? <BoardText text={threat.text} fens={fens} /> : over ? "The game is over here." : (waiting ?? "Looking for a threat…")}</p>}
         {open === "plan" && !advice && <p className="help-text">{over ? "The game is over here. Step back to see a plan." : (waiting ?? "Looking for a plan…")}</p>}
         {open === "plan" && advice && <PlanAnswer advice={advice} fens={fens} picked={state.picked} pick={state.pick} />}

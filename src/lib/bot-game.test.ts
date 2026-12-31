@@ -329,17 +329,17 @@ describe("the saved game", () => {
 
 describe("settings", () => {
   it("come back as they were", () => {
-    const mine = { elo: 1800, side: "random", coach: false, time: "10", line: "ruy" };
+    const mine = { elo: 1800, style: "solid", side: "random", coach: false, time: "10", line: "ruy" };
     expect(readPlaySettings(JSON.stringify(mine))).toEqual(mine);
   });
 
   it("fall back to the usual ones, each by itself", () => {
     const usual = readPlaySettings(null);
-    expect(usual).toEqual({ elo: 1200, side: "w", coach: true, time: "none", line: null });
+    expect(usual).toEqual({ elo: 1200, style: "balanced", side: "w", coach: true, time: "none", line: null });
     expect(readPlaySettings("{")).toEqual(usual);
     expect(readPlaySettings(JSON.stringify({ elo: 5000, side: "b" }))).toEqual({ ...usual, side: "b" });
     expect(readPlaySettings(JSON.stringify({ elo: 600, side: "green" }))).toEqual({ ...usual, elo: 600 });
-    expect(readPlaySettings(JSON.stringify({ coach: 1, time: "x", line: 5 }))).toEqual(usual);
+    expect(readPlaySettings(JSON.stringify({ coach: 1, style: "wild", time: "x", line: 5 }))).toEqual(usual);
   });
 
   it("random picks either side", () => {
@@ -357,7 +357,7 @@ describe("the review", () => {
 
   it("names both sides, and the bot's rating once, in its name", () => {
     const white = parsePgn(pgnOf(game("w", FOOLS_MATE)));
-    expect(white).toMatchObject({ white: "You", black: botName(1200), result: "0-1" });
+    expect(white).toMatchObject({ white: "You", black: botName({ elo: 1200 }), result: "0-1" });
     expect(white.blackElo).toBeUndefined();
     const black = parsePgn(pgnOf(game("b", FOOLS_MATE)));
     expect(black).toMatchObject({ white: "Bot (1200)", black: "You", result: "0-1" });

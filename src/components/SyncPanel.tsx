@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import { dayName } from "@/lib/me";
 import { qrCode, QR_SIZE } from "@/lib/qr";
-import { deleteSync, joinSync, leaveSync, startSync, syncNow } from "@/lib/sync";
+import { changeCode, deleteSync, joinSync, leaveSync, startSync, syncNow } from "@/lib/sync";
 import { canSync, readCode, showCode } from "@/lib/sync-code";
 import { canSaveOnline, readLink, useLink, useSyncStatus, type Link } from "@/lib/sync-link";
+import { SyncCopies, when } from "./SyncCopies";
 import { Topbar } from "./Topbar";
 
 /** What happens before there is a connection: undefined while asking. */
@@ -58,7 +58,16 @@ export function SyncPanel() {
           {link === undefined || (ready === undefined && !link) ? null : offered ? (
             <Offer busy={busy} switching={!!link} onJoin={() => void join(offered)} onCancel={() => setOffered(null)} />
           ) : link ? (
-            <Connected key={link.code} link={link} busy={busy} open={fresh} />
+            <Connected
+              key={link.code}
+              link={link}
+              busy={busy}
+              open={fresh}
+              onChange={() => {
+                setFresh(true); // the new code is shown at once
+                void changeCode();
+              }}
+            />
           ) : ready === "yes" ? (
             <Start
               busy={busy}
@@ -161,12 +170,10 @@ function Start({ busy, onStart, onJoin }: { busy: boolean; onStart: () => void; 
   );
 }
 
-const clock = (at: number) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-
-function Connected({ link, busy, open }: { link: Link; busy: boolean; open: boolean }) {
+function Connected({ link, busy, open, onChange }: { link: Link; busy: boolean; open: boolean; onChange: () => void }) {
   const [shown, setShown] = useState(open);
   const [copied, setCopied] = useState(false);
-  const [ask, setAsk] = useState(false); // sure about deleting?
+  const [ask, setAsk] = useState<"change" | "delete" | null>(null); // are you sure?
   const [now] = useState(() => Date.now());
   const code = showCode(link.code);
 
@@ -174,7 +181,7 @@ function Connected({ link, busy, open }: { link: Link; busy: boolean; open: bool
     <>
       <section className="card">
         <p className="sync-text" role="status">
-          {busy ? "Saving…" : `Last saved: ${dayName(link.at, Math.max(now, link.at)).toLowerCase()} at ${clock(link.at)}. It saves by itself while you use the site.`}
+          {busy ? "Saving…" : `Last saved: ${when(link.at, now).toLowerCase()}. It saves by itself while you use the site.`}
         </p>
         <div className="actions">
           <button type="button" className="btn btn-primary" aria-expanded={shown} onClick={() => setShown(!shown)}>
@@ -199,17 +206,41 @@ function Connected({ link, busy, open }: { link: Link; busy: boolean; open: bool
         )}
       </section>
 
+      <SyncCopies busy={busy} />
+
+      <section className="card">
+        <h2 className="settings-label">Change the code</h2>
+        <p className="sync-text">For when somebody else saw it. Your progress moves to a new code, and the old one stops working.</p>
+        {ask === "change" && <p className="sync-text">Change it now? Your other devices stop saving until you enter the new code there, and the earlier copies are deleted.</p>}
+        <div className="actions">
+          {ask === "change" ? (
+            <>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={onChange}>
+                {busy ? "Changing…" : "Yes, change it"}
+              </button>
+              <button type="button" className="btn btn-plain" disabled={busy} onClick={() => setAsk(null)}>
+                Keep this code
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-plain" disabled={busy} onClick={() => setAsk("change")}>
+              Get a new code
+            </button>
+          )}
+        </div>
+      </section>
+
       <section className="card">
         <h2 className="settings-label">Stop saving online</h2>
         <p className="sync-text">Either way, your progress stays on your devices.</p>
-        {ask ? (
+        {ask === "delete" ? (
           <>
-            <p className="sync-text">Delete the online copy? Your other devices are disconnected too, and this code stops working.</p>
+            <p className="sync-text">Delete the online copy and the earlier ones? Your other devices are disconnected too, and this code stops working.</p>
             <div className="actions">
               <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void deleteSync()}>
                 Yes, delete it
               </button>
-              <button type="button" className="btn btn-plain" disabled={busy} onClick={() => setAsk(false)}>
+              <button type="button" className="btn btn-plain" disabled={busy} onClick={() => setAsk(null)}>
                 Keep it
               </button>
             </div>
@@ -219,7 +250,7 @@ function Connected({ link, busy, open }: { link: Link; busy: boolean; open: bool
             <button type="button" className="btn btn-plain" disabled={busy} onClick={leaveSync}>
               Disconnect this device
             </button>
-            <button type="button" className="btn btn-plain" disabled={busy} onClick={() => setAsk(true)}>
+            <button type="button" className="btn btn-plain" disabled={busy} onClick={() => setAsk("delete")}>
               Delete the online copy
             </button>
           </div>

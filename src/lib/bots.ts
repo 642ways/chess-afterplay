@@ -1,4 +1,5 @@
 import { Chess, type Move } from "chess.js";
+import { styleMove, taste, type BotStyle } from "./bot-style";
 import type { Engine } from "./engine";
 import type { EngineLine, Score } from "./types";
 
@@ -11,7 +12,7 @@ import type { EngineLine, Score } from "./types";
  *
  * The ratings are on the engine's own scale: each level was matched against the levels next to it
  * and against the built-in limit (40 to 60 games a pair; the higher of two 200 apart scored 64 to 85%).
- * They are estimates, not chess.com or Lichess ratings.
+ * They are estimates, not chess.com or Lichess ratings. A style (bot-style.ts) changes what it likes, not how good it is.
  */
 
 export const MIN_ELO = 400;
@@ -32,6 +33,9 @@ interface Level {
 }
 
 const SLIP = 3;
+const TASTE = { balanced: 0, attacker: 1.1, solid: 1.5, trader: 1.5 }; // how strongly a style weighs in; more makes the attacker weaker
+/** Doing what you like costs some strength: rating points to make up for it, below BUILT_IN_FROM and above. Set by games against the balanced bot. */
+const COST: Record<BotStyle, [low: number, high: number]> = { balanced: [0, 0], attacker: [110, 135], solid: [0, 150], trader: [0, 100] };
 const CLEAR_WIN = 150; // centipawns: a capture this much better than any quiet move is there to be seen
 
 const LEVELS: Level[] = [
@@ -101,7 +105,7 @@ function habit(move: Move, moveNumber: number, men: number): number {
  * The move a weaker player picks, out of the engine's lines (best first, scores from White's side).
  * The worse a move is, the less likely it is; how fast that falls off depends on the rating.
  */
-export function chooseMove(lines: EngineLine[], fen: string, elo: number, random: () => number = Math.random): string {
+export function chooseMove(lines: EngineLine[], fen: string, elo: number, random: () => number = Math.random, style: BotStyle = "balanced"): string {
   const chess = new Chess(fen);
   const legal = new Map(chess.moves({ verbose: true }).map((m) => [m.from + m.to + (m.promotion ?? ""), m]));
   if (legal.size === 0) throw new Error("The game is over.");
@@ -125,7 +129,7 @@ export function chooseMove(lines: EngineLine[], fen: string, elo: number, random
 
   const weights = options.map(({ move, value }) => {
     const eager = move.captured || move.san.includes("+") ? level.pull : 0;
-    return Math.exp((value - best + eager) / spread) * habit(move, chess.moveNumber(), men);
+    return Math.exp((value - best + eager) / spread + TASTE[style] * taste(style, move)) * habit(move, chess.moveNumber(), men);
   });
   let left = random() * weights.reduce((a, b) => a + b, 0);
   const at = weights.findIndex((w) => (left -= w) < 0);
@@ -140,18 +144,22 @@ function mopUp(fen: string): boolean {
 }
 
 /** The bot's move, as UCI. Always legal. Throws when the game is over. */
-export async function botMove(engine: Engine, fen: string, elo: number, random: () => number = Math.random): Promise<string> {
+export async function botMove(engine: Engine, fen: string, elo: number, style: BotStyle = "balanced", random: () => number = Math.random): Promise<string> {
   const e = clampElo(elo);
   // A clean memory, so a deep search done earlier on this engine can't make the bot stronger.
   await engine.newGame();
   if (e >= BUILT_IN_FROM) {
     // The limit alone goes round in circles in won endings, which players at this level do finish.
-    const as = mopUp(fen) ? Math.min(e + 600, MAX_ELO) : e;
+    const as = mopUp(fen) ? Math.min(e + 600, MAX_ELO) : e + COST[style][1];
     // The limit picks its move at depth 3 or less below 1800, and at 7 or less up to 2400: deeper only costs time.
-    const uci = await engine.limitedMove(fen, { elo: as, depth: as < 1800 ? 4 : 7, maxMs: MAX_MS });
-    if (new Chess(fen).moves({ verbose: true }).some((m) => m.from + m.to + (m.promotion ?? "") === uci)) return uci;
+    const depth = (mopUp(fen) ? as : e) < 1800 ? 4 : 7;
+    const uci = await engine.limitedMove(fen, { elo: as, depth, maxMs: MAX_MS });
+    if (new Chess(fen).moves({ verbose: true }).some((m) => m.from + m.to + (m.promotion ?? "") === uci)) {
+      if (style === "balanced" || mopUp(fen)) return uci;
+      return styleMove(style, fen, await engine.analyze(fen, { depth, multiPv: ALL_MOVES, maxMs: MAX_MS }), uci);
+    }
   }
   const { depth } = levelFor(e);
   const lines = await engine.analyze(fen, { depth, multiPv: ALL_MOVES, maxMs: MAX_MS });
-  return chooseMove(lines, fen, e, random);
+  return chooseMove(lines, fen, e + COST[style][0], random, mopUp(fen) ? "balanced" : style);
 }

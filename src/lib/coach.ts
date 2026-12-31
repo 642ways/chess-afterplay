@@ -65,11 +65,16 @@ export function isBig(sans: string[], before: PositionEval, threat: PositionEval
   return !!threat && !!threatOf(before.fen, threat.lines[0])?.real && big(threat.fen, threat.lines[0]);
 }
 
+/** Whether the last of these moves is the best one, or close enough to it. */
+export function isGood(sans: string[], before: PositionEval, after: PositionEval, startFen?: string): boolean {
+  const move = gameMove(sans, sans.length - 1, startFen)!;
+  if (before.lines[0]?.pv[0] === move.uci) return true;
+  return ["excellent", "good"].includes(baseClass(winFor(before.score, move.color) - winFor(after.score, move.color), false));
+}
+
 /** Stops the last of these moves when it was a quick one in a big moment, and not a good one. ms: how long you thought. */
 export function tooQuick(sans: string[], before: PositionEval, after: PositionEval, ms: number, startFen?: string): Warning | null {
-  const move = gameMove(sans, sans.length - 1, startFen)!;
-  if (ms >= QUICK_MS || before.lines[0]?.pv[0] === move.uci) return null;
-  if (["excellent", "good"].includes(baseClass(winFor(before.score, move.color) - winFor(after.score, move.color), false))) return null;
+  if (ms >= QUICK_MS || isGood(sans, before, after, startFen)) return null;
   const seconds = Math.max(1, Math.round(ms / 1000));
   return {
     title: "Wait: this is a big moment",

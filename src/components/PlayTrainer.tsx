@@ -14,11 +14,13 @@ import {
   resultOf,
   stamped,
   startGame,
+  theBot,
   type BotGame,
   type PlaySettings,
   type Side,
 } from "@/lib/bot-game";
 import { addGame, readRecord, RECORD_KEY, type PastGame } from "@/lib/bot-record";
+import { STYLES } from "@/lib/bot-style";
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
 import { isPlanLine, planLine } from "@/lib/plans";
 import { colorName } from "@/lib/score";
@@ -189,10 +191,10 @@ export function PlayTrainer() {
             unfinished={game && !resultOf(game) ? game : null}
             onContinue={() => show("game")}
             onStart={() => {
-              const { elo, coach } = settings;
+              const { elo, style, coach } = settings;
               const line = lines.all.find((l) => l.id === settings.line);
               const time = TIMES.find((t) => t.id === settings.time);
-              begin(startGame({ elo, you: pickColor(settings.side), coach, line, time }, Date.now()));
+              begin(startGame({ elo, style, you: pickColor(settings.side), coach, line, time }, Date.now()));
               show("game");
             }}
           />
@@ -226,7 +228,7 @@ function Setup({
 }) {
   const { elo, side } = settings;
   const bot = describeBot(elo);
-  const ids = { elo: useId(), side: useId(), line: useId(), time: useId(), coach: useId() };
+  const ids = { elo: useId(), style: useId(), side: useId(), line: useId(), time: useId(), coach: useId() };
   const line = lines.all.find((l) => l.id === settings.line);
   const playing = line?.side ?? side;
   const setElo = (v: number) => onChoose({ ...settings, elo: Math.max(MIN_ELO, Math.min(MAX_ELO, v)) });
@@ -235,12 +237,12 @@ function Setup({
     <div className="import trainer-list">
       <PracticeTabs current="/play" />
       <h1 className="import-title">Play a bot</h1>
-      <p className="import-sub">Choose how strong it is, play with or without a clock, and review your moves afterwards.</p>
+      <p className="import-sub">Choose how strong it is and how it likes to play, and review your moves afterwards.</p>
 
       {unfinished && (
         <div className="card trainer-due">
           <div>
-            <p className="trainer-due-text">Your game against the {unfinished.elo} bot</p>
+            <p className="trainer-due-text">Your game against {theBot(unfinished)}</p>
             <p className="fineprint">
               You play {colorName(unfinished.you)}. Starting a new game replaces this one.
             </p>
@@ -276,6 +278,22 @@ function Setup({
           <p className="play-about">
             <strong>{bot.name}</strong>
             {bot.about}
+          </p>
+        </div>
+
+        <div>
+          <p className="field-label" id={ids.style}>
+            How it plays
+          </p>
+          <div className="segmented" role="group" aria-labelledby={ids.style} aria-describedby={`${ids.style}d`}>
+            {STYLES.map((s) => (
+              <button key={s.id} type="button" aria-pressed={settings.style === s.id} className="segmented-item" onClick={() => onChoose({ ...settings, style: s.id })}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <p className="fineprint play-line" id={`${ids.style}d`}>
+            {STYLES.find((s) => s.id === settings.style)!.about}
           </p>
         </div>
 

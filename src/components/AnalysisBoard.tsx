@@ -19,7 +19,7 @@ import { EvalBar } from "./EvalBar";
 import { ExplorerCard, type ExplorerSetting } from "./ExplorerCard";
 import { moveNumber, type TryMove } from "./ExploreCard";
 import { IconButton } from "./IconButton";
-import { BoardHelp, helpShown, planArrow, useBoardHelp } from "./BoardHelp";
+import { BoardHelp, helpShown, inDanger, planArrow, useBoardHelp } from "./BoardHelp";
 import { applyTool, PositionSetup, type SetupState } from "./PositionSetup";
 
 /** Where the board opens: a position, the moves played from it, and how many of them to show. */
@@ -162,6 +162,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
       else if (editingRef.current) return;
       else if (e.key === "t" || e.key === "T") helpRef.current("threat");
       else if (e.key === "p" || e.key === "P") helpRef.current("plan");
+      else if (e.key === "x" || e.key === "X") helpRef.current("danger");
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
       else if (e.key === "Home") go(0);
@@ -204,6 +205,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                 lastMove={last && { from: last.from, to: last.to }}
                 arrow={planArrow(help) ?? (best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined)}
                 threat={help.threat?.move}
+                danger={inDanger(help)}
                 label={last ? `Analysis board, after ${last.san}` : "Analysis board, starting position"}
                 onMove={(from, to, promotion) => play([from + to + (promotion ?? "")])}
               />
@@ -221,7 +223,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
           <p className="fineprint kbd-hint">
             {setup
               ? "Select squares to place pieces. F flips the board."
-              : "Drag pieces to play moves for either side, or drag with the right mouse button to draw an arrow. Keys: ← → to step, Home and End to jump, F to flip, T for the threat, P for a plan, D to draw."}
+              : "Drag pieces to play moves for either side, or drag with the right mouse button to draw an arrow. Keys: ← → to step, Home and End to jump, F to flip, X for what's in danger, T for the threat, P for a plan, D to draw."}
           </p>
         </div>
 

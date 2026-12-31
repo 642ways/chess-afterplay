@@ -50,6 +50,8 @@ describe("two devices", () => {
     expect(merge(there, EMPTY, there)).toEqual(there);
     expect(merge(EMPTY, b({ checks: { g: check("g", 3) } }), there).checks.g.v).toBe(3);
     expect(merge(EMPTY, b({ checks: { g: check("g") } }), there).checks.g.v).toBe(2);
+    const plans = { ...check("g", 2), mid: { plans: [] } }; // checked again, for the plans
+    expect(merge(EMPTY, there, b({ checks: { g: plans } })).checks.g.mid).toEqual({ plans: [] });
   });
 
   test("the look: your last choice counts, and an older device can't remove it", () => {

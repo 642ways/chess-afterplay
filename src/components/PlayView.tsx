@@ -4,12 +4,13 @@ import { Chess } from "chess.js";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { evaluate } from "@/lib/analyze";
 import { clockText, LOW_MS, thinkTime } from "@/lib/bot-clock";
-import { botName, canReview, canTakeBack, playMove, resultOf, spend, takeBack, yourTurn, type BotGame } from "@/lib/bot-game";
+import { botName, canReview, canTakeBack, playMove, resultOf, spend, takeBack, theBot, yourTurn, type BotGame } from "@/lib/bot-game";
 import { botMove } from "@/lib/bots";
-import { COACH, DANGER, isBig, tooQuick, warnAbout, type Warning } from "@/lib/coach";
+import { COACH, DANGER, isBig, isGood, tooQuick, warnAbout, type Warning } from "@/lib/coach";
 import { Engine } from "@/lib/engine";
 import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { YOU } from "@/lib/me";
+import { noteMove } from "@/lib/moments";
 import { openReview } from "@/lib/open-review";
 import { uciToSan } from "@/lib/pgn";
 import { isPlanLine } from "@/lib/plans";
@@ -25,9 +26,10 @@ import { getSettings } from "@/lib/use-settings";
 import { fenAt, lineMoves, moveLabel } from "@/lib/trainer";
 import { isTyping } from "@/lib/typing";
 import { Board } from "./Board";
-import { BoardHelp, helpShown, planArrow, useBoardHelp } from "./BoardHelp";
+import { BoardHelp, helpShown, inDanger, planArrow, useBoardHelp } from "./BoardHelp";
 import { BoardNotes, BoardText, DrawTools } from "./BoardNotes";
 import { CoachSwitch } from "./CoachSwitch";
+import { GameSummary } from "./GameSummary";
 import { IconButton } from "./IconButton";
 import { TakenPieces } from "./TakenPieces";
 
@@ -43,6 +45,7 @@ const TONES = { won: "var(--c-best)", lost: "var(--c-mistake)", drew: "var(--c-b
 interface Trial {
   next: BotGame;
   spent: number; // your time for this move
+  undone: BotGame; // the game when you take it back: a big moment stays noted
   warning: Warning | null; // null while the coach is looking
 }
 
@@ -56,7 +59,7 @@ interface Props {
 
 /** One game against the bot. */
 export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
-  const { elo, you, startFen = START_FEN } = game;
+  const { elo, style, you, startFen = START_FEN } = game;
   const [trial, setTrial] = useState<Trial | null>(null);
   const { sans } = trial?.next ?? game; // the board shows the move while the coach looks
   const coachId = useId();
@@ -113,7 +116,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     const takesBack = !!yours?.san.includes("x") && new Chess(fen).moves({ verbose: true }).some((m) => m.to === yours.to);
     const ms = clock ? thinkTime({ fen, takesBack, left: clock[other(you)], inc: clock.inc }) : REPLY_MS;
     const pause = new Promise((resolve) => setTimeout(resolve, ms));
-    const answer = queue.current.then(() => (live ? botMove(e, fen, elo) : null));
+    const answer = queue.current.then(() => (live ? botMove(e, fen, elo, style) : null));
     queue.current = answer.catch(() => undefined);
     Promise.all([answer, pause]).then(
       ([uci]) => {
@@ -130,7 +133,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
       live = false;
       e.stop();
     };
-  }, [thinking, game, steps, fen, elo, you, onGame]);
+  }, [thinking, game, steps, fen, elo, style, you, onGame]);
 
   // The coach needs to know how good the position was, so it looks while you think, on the bot's engine.
   const coaching = mine && game.coach;
@@ -156,7 +159,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const { failed } = useLiveEval(helping ? fen : null, BEST);
   const best = helping ? finishedEval(fen, BEST)?.pv[0] : undefined;
   // The threat and the plan, while it is your turn. One help at a time, so the board shows one answer.
-  const ideas = useBoardHelp(mine && look === null ? fen : null);
+  const ideas = useBoardHelp(mine && look === null ? fen : null, you);
   const ask: typeof ideas.toggle = (q) => {
     setHelp(0);
     ideas.toggle(q);
@@ -177,19 +180,24 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     if (!next) return;
     const e = engine.current;
     const was = before.current;
+    if (!game.coach || !e || was?.fen !== fen) return change(next);
+
+    const took = performance.now() - was.since;
+    const note = <G extends BotGame>(g: G, big: boolean, good: boolean) => noteMove(g, { at: game.sans.length, ms: took, big, good, helped: help > 0 });
     // Nothing to say about the move it showed you itself, or one that ends the game.
-    if (!game.coach || !e || was?.fen !== fen || resultOf(next) || (help === 2 && best === from + to + promotion)) return change(next);
+    if (help === 2 && best === from + to + promotion) return change(note(next, bigAt === fen, true));
+    if (resultOf(next)) return change(new Chess(fenAt(next.sans, next.sans.length, startFen)).isCheckmate() ? note(next, bigAt === fen, true) : next);
 
     const id = ++asked.current;
-    setTrial({ next, spent, warning: null });
+    setTrial({ next, spent, undone: game, warning: null });
     setLook(null);
-    const took = performance.now() - was.since;
     Promise.all([was.eval, study(e, fenAt(next.sans, next.sans.length, startFen)), was.big]).then(
       ([a, b, big]) => {
         if (id !== asked.current) return;
         const warning = warnAbout(next.sans, a, b, startFen) ?? (big ? tooQuick(next.sans, a, b, took, startFen) : null);
-        if (warning) setTrial({ next, spent, warning });
-        else change(next);
+        const noted = note(next, big, isGood(next.sans, a, b, startFen));
+        if (warning) setTrial({ next: noted, spent, undone: big ? note(game, true, false) : game, warning });
+        else change(noted);
       },
       () => {
         if (id === asked.current) change(next); // without the engine there is no coach, but there is a game
@@ -219,6 +227,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
       else if (e.key === "f" || e.key === "F") setFlipped((f) => !f);
       else if (e.key === "t" || e.key === "T") askRef.current("threat");
       else if (e.key === "p" || e.key === "P") askRef.current("plan");
+      else if (e.key === "x" || e.key === "X") askRef.current("danger");
       else return;
       e.preventDefault();
     };
@@ -290,7 +299,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const strip = (color: "w" | "b", tools = false) => (
     <div className="player">
       <span className={`player-swatch ${color === "w" ? "player-swatch-w" : "player-swatch-b"}`} aria-hidden="true" />
-      <span className="player-name">{color === you ? YOU : botName(elo)}</span>
+      <span className="player-name">{color === you ? YOU : botName(game)}</span>
       {game.clock && (
         <span className={`play-clock ${timeLeft(color) < LOW_MS ? "play-clock-low" : ""}`} role="timer" aria-label={`${color === you ? "Your" : "The bot's"} time`}>
           {clockText(timeLeft(color))}
@@ -312,7 +321,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   const card = useRef<HTMLElement>(null);
   const answer = useRef<HTMLDivElement>(null);
   const boardAt = useRef<HTMLDivElement>(null);
-  const answered = !!(ideas.threat ?? ideas.advice);
+  const answered = !!(ideas.danger ?? ideas.threat ?? ideas.advice);
   useEffect(() => {
     if (!warning && !answered) return;
     const at = window.scrollY;
@@ -361,7 +370,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
     </button>
   ) : warning ? (
     <Fragment key="warning">
-      <button type="button" className="btn btn-primary btn-small" onClick={() => change(spend(game, trial!.spent))}>
+      <button type="button" className="btn btn-primary btn-small" onClick={() => change(spend(trial!.undone, trial!.spent))}>
         Take it back
       </button>
       <button type="button" className="btn btn-plain btn-small" onClick={() => change(trial!.next)}>
@@ -403,6 +412,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
               lastMove={last && { from: last.from, to: last.to }}
               arrow={!back && best && help === 2 ? { from: best.slice(0, 2), to: best.slice(2, 4) } : planArrow(ideas)}
               threat={back ? undefined : (warning?.reply ?? ideas.threat?.move)}
+              danger={inDanger(ideas)}
               hint={!back && best && help === 1 ? best.slice(0, 2) : undefined}
               label={last ? `Your game, after ${last.san}` : "Your game, starting position"}
               onMove={mine && !back ? onMove : undefined}
@@ -415,7 +425,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
             <IconButton label="Next move" disabled={!back} onClick={() => goTo(shownAt + 1)} d="M9 6l7 6-7 6" stroke />
             <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
           </nav>
-          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, T for the threat, P for a plan, D to draw.</p>
+          <p className="fineprint kbd-hint">Drag a piece, or select it and then a square. Keys: ← → to look back, F to flip, X for what&apos;s in danger, T for the threat, P for a plan, D to draw.</p>
         </div>
 
         <aside className="panel" aria-label="Game against a bot">
@@ -428,7 +438,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
                 </button>
               )}
             </div>
-            <h1 className="panel-title" ref={focusTitle} tabIndex={-1}>Your game against the {elo} bot</h1>
+            <h1 className="panel-title" ref={focusTitle} tabIndex={-1}>Your game against {theBot(game)}</h1>
             {game.from && <p className="muted play-from">{game.from.name}</p>}
           </div>
 
@@ -445,6 +455,8 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
               </div>
               <div className="retry-actions">{actions}</div>
             </section>
+
+            {over && <GameSummary game={game} steps={steps} shown={look} onShow={goTo} />}
 
             {!over && (
               <div ref={answer} className="play-help">

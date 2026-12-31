@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { canReview } from "@/lib/bot-game";
+import { canReview, theBot } from "@/lib/bot-game";
 import { advice, tally, type PastGame } from "@/lib/bot-record";
+import { trendOf } from "@/lib/moments";
 import { openReview } from "@/lib/open-review";
 import { colorName } from "@/lib/score";
 
@@ -14,6 +15,7 @@ export function BotRecord({ games, elo, onElo }: { games: PastGame[]; elo: numbe
   const [all, setAll] = useState(false);
   if (games.length === 0) return null;
   const next = advice(games);
+  const trend = trendOf(games);
   const shown = all ? games : games.slice(0, FIRST);
 
   return (
@@ -54,6 +56,13 @@ export function BotRecord({ games, elo, onElo }: { games: PastGame[]; elo: numbe
         </tbody>
       </table>
 
+      {trend && (
+        <div>
+          <h3 className="field-label">Big moments</h3>
+          <p className="record-trend">{trend}</p>
+        </div>
+      )}
+
       <div>
         <h3 className="field-label">Past games</h3>
         <ul className="gamelist">
@@ -68,7 +77,7 @@ export function BotRecord({ games, elo, onElo }: { games: PastGame[]; elo: numbe
               >
                 <span className="gamelist-players">
                   <span>
-                    {game.elo} bot <span className="muted">· you played {colorName(game.you)}</span>
+                    {theBot(game).slice(4)} <span className="muted">· you played {colorName(game.you)}</span>
                   </span>
                   <span className="muted record-from">{game.from?.name ?? `${Math.ceil(game.sans.length / 2)} moves`}</span>
                 </span>
@@ -86,7 +95,7 @@ export function BotRecord({ games, elo, onElo }: { games: PastGame[]; elo: numbe
           </button>
         )}
       </div>
-      <p className="fineprint">Select a game to review it. Your games are saved in this browser only.</p>
+      <p className="fineprint">Select a game to review it. Your games are saved in this browser, and online if you turned that on.</p>
     </section>
   );
 }

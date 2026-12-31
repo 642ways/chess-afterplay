@@ -67,20 +67,18 @@ export function BoardText({ text, fens, known }: { text: string; fens: string[];
     return namesIn(t, f, k ?? undefined);
   }, [key]);
   if (!notes) return text;
+  // The full stop or comma after a name stays on its line: a browser may break right after a button.
+  const mark = (p?: string | object) => (typeof p === "string" ? /^[^\s\w(]+/.exec(p)?.[0] : undefined) ?? "";
   return parts.map((p, i) =>
     typeof p === "string" ? (
-      p
+      i ? p.slice(mark(p).length) : p
     ) : (
-      <button
-        key={i}
-        type="button"
-        className="on-board"
-        aria-pressed={notes.pointed?.id === `${id}${i}`}
-        title="Show on the board"
-        onClick={() => notes.point(`${id}${i}`, p.shape)}
-      >
-        {p.name}
-      </button>
+      <span key={i} className="on-board-name">
+        <button type="button" className="on-board" aria-pressed={notes.pointed?.id === `${id}${i}`} title="Show on the board" onClick={() => notes.point(`${id}${i}`, p.shape)}>
+          {p.name}
+        </button>
+        {mark(parts[i + 1])}
+      </span>
     ),
   );
 }

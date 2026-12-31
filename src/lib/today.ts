@@ -1,4 +1,4 @@
-import { resultOf, type BotGame } from "./bot-game";
+import { resultOf, theBot, type BotGame } from "./bot-game";
 import type { Solved } from "./plans";
 import { daysLeft, type Progress } from "./trainer";
 
@@ -21,7 +21,7 @@ export function today(progress: Progress, solved: Solved, now: number, newGames 
   const due = days.filter((d) => d <= 0).length;
   const missed = results.filter((ok) => !ok).length;
   const tasks: Today["tasks"] = [];
-  if (unfinished) tasks.push({ id: "game", title: `Finish your game against the ${unfinished.elo} bot`, href: "/play#game" });
+  if (unfinished) tasks.push({ id: "game", title: `Finish your game against ${theBot(unfinished)}`, href: "/play#game" });
   if (due) tasks.push({ id: "openings", title: `${plural(due, "opening line", "opening lines")} to review`, href: "/train#review" });
   if (missed) tasks.push({ id: "middlegame", title: `${plural(missed, "middlegame position", "middlegame positions")} you missed`, href: "/middlegame#missed" });
   const again = played.filter((ok) => !ok).length;

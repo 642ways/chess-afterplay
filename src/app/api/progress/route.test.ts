@@ -17,13 +17,14 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
 const ask = async (to: typeof POST, body: unknown, ip = "1.1.1.1") => {
   const res = await to(new NextRequest("http://localhost/api/progress", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "x-real-ip": ip } }));
-  return { status: res.status, ...((await res.json()) as { version?: number; data?: string | null; error?: string }) };
+  return { status: res.status, ...((await res.json()) as { version?: number; data?: string | null; error?: string; copies?: number[] }) };
 };
 
 describe("saving progress", () => {
@@ -48,6 +49,59 @@ describe("saving progress", () => {
     await ask(PUT, { id: ID, base: 0, data: "AAAA" });
     for (const base of [0, 2]) expect((await ask(PUT, { id: ID, base, data: "BBBB" })).status).toBe(409);
     expect((await ask(POST, { id: ID })).data).toBe("AAAA");
+  });
+
+  const DAY = 24 * 3600_000;
+  const NOON = Date.UTC(2027, 0, 5, 12);
+  const save = (base: number, data: string, more = {}) => ask(PUT, { id: ID, base, data, ...more });
+  const copies = async () => (await ask(POST, { id: ID, copies: true })).copies;
+
+  test("keeps the last save of each day you saved something, for a week of them", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOON });
+    await save(0, "AAAA");
+    vi.setSystemTime(NOON + 1000);
+    await save(1, "BBBB");
+    expect(await copies()).toEqual([]); // the same day
+    vi.setSystemTime(NOON + DAY);
+    await save(2, "CCCC");
+    expect(await copies()).toEqual([NOON + 1000]);
+    expect(await ask(POST, { id: ID, copy: NOON + 1000 })).toEqual({ status: 200, data: "BBBB" });
+    for (let i = 2; i < 12; i++) {
+      vi.setSystemTime(NOON + i * DAY);
+      await save(i + 1, "DDDD");
+    }
+    const list = (await copies())!;
+    expect(list).toHaveLength(7);
+    expect([list[0], list[6]]).toEqual([NOON + 10 * DAY, NOON + 4 * DAY]); // newest first
+  });
+
+  test("keeps what is there now when asked to, and nothing for a save that came too late", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOON });
+    await save(0, "AAAA");
+    vi.setSystemTime(NOON + 5);
+    await save(1, "BBBB", { keep: true });
+    expect(await copies()).toEqual([NOON]);
+    expect((await save(1, "CCCC", { keep: true })).status).toBe(409);
+    expect(await copies()).toEqual([NOON]);
+  });
+
+  test("a copy that can't be kept doesn't stop the save", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOON });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await save(0, "AAAA");
+    vi.setSystemTime(NOON + DAY);
+    const real = fetch;
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => ((init.body as string).startsWith('["HSET"') ? Response.json({ error: "full" }, { status: 400 }) : real(url, init)));
+    expect(await save(1, "BBBB")).toEqual({ status: 200, version: 2 });
+  });
+
+  test("deletes the copies with the rest, and has none for a wrong time", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: NOON });
+    await save(0, "AAAA");
+    await save(1, "BBBB", { keep: true });
+    for (const copy of [5, "d", {}, -1]) expect((await ask(POST, { id: ID, copy })).data ?? null).toBeNull();
+    await ask(DELETE, { id: ID });
+    expect(db.hashes.size).toBe(0);
   });
 
   test("refuses what isn't a save", async () => {

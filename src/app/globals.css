@@ -1276,6 +1276,24 @@ label {
   gap: 8px;
 }
 
+.help-buttons .btn {
+  padding: 0 12px;
+}
+
+.help-short {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .help-long {
+    display: none;
+  }
+
+  .help-short {
+    display: inline;
+  }
+}
+
 .help-answer {
   width: 100%;
 }
@@ -2156,6 +2174,35 @@ label {
   box-shadow: inset 0 0 0 4px var(--c-great);
   background: color-mix(in srgb, var(--c-great) 30%, transparent);
   pointer-events: none;
+}
+
+/* What's in danger: a red ring on your pieces that can be taken, a green one on theirs. Not only by color: yours is dashed. */
+.sq-danger {
+  position: absolute;
+  inset: 3%;
+  z-index: 1;
+  border: 4px solid var(--c-best);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--c-best) 35%, transparent);
+  pointer-events: none;
+}
+
+.on-board-name {
+  white-space: nowrap;
+}
+
+.sq-danger-mine {
+  border: 4px dashed var(--threat);
+  background: color-mix(in srgb, var(--threat) 35%, transparent);
+}
+
+.help-text p {
+  margin: 0;
+}
+
+.help-text .fineprint {
+  margin-top: 4px;
+  font-weight: 400;
 }
 
 /* ---------- Analysis board ---------- */
@@ -4072,6 +4119,82 @@ button.count:hover {
   line-height: 22px;
 }
 
+/* The big moments of a finished game, each a button to its position. */
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.summary h2,
+.summary p,
+.record-trend {
+  margin: 0;
+}
+
+.summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 -8px;
+  padding: 0;
+  list-style: none;
+}
+
+.summary-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--label);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.summary-item:hover,
+.summary-item[aria-current] {
+  background: var(--surface-3);
+}
+
+.summary-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.summary-move {
+  min-width: 68px;
+  font-weight: 600;
+}
+
+.summary-time {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.habits section > .habits-turn {
+  margin: 0 0 12px;
+}
+
+.habits h3.field-label {
+  margin: 18px 0 8px;
+}
+
+.habits-slips + .fineprint {
+  margin-top: 12px;
+}
+
 .record-advice {
   display: flex;
   flex-wrap: wrap;
@@ -4134,6 +4257,15 @@ button.count:hover {
   font-size: 15px;
   line-height: 22px;
   color: var(--label-2);
+}
+
+.sync-copies {
+  display: grid;
+  gap: 12px;
+}
+
+.sync-copies:empty {
+  display: none;
 }
 
 .sync-label {

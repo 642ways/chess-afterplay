@@ -35,7 +35,7 @@ import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { MiddlegameCard } from "./MiddlegameCard";
 import { Summary, TakeawayCard } from "./Summary";
-import { BoardHelp, helpShown, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
+import { BoardHelp, helpShown, inDanger, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
 import { TakenPieces } from "./TakenPieces";
 import { Topbar } from "./Topbar";
 
@@ -442,7 +442,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const gameFen = review ? (ply > 0 ? review.game.moves[ply - 1].fenAfter : review.game.startFen) : "";
   const boardFen = exploreFen ?? (preview !== null ? line[preview].fen : gameFen);
   // Not while retrying: there it would give the answer away.
-  const help = useBoardHelp(review && !retry ? boardFen : null);
+  const help = useBoardHelp(review && !retry ? boardFen : null, you);
 
   // The evaluation before the move on show: the review's for the first tried move, live results after that.
   const beforeEval = useMemo(() => {
@@ -569,6 +569,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       else if (e.key === "t" || e.key === "T") helpRef.current("threat");
       else if (e.key === "n" || e.key === "N") mistakeRef.current();
       else if (e.key === "p" || e.key === "P") helpRef.current("plan");
+      else if (e.key === "x" || e.key === "X") helpRef.current("danger");
       else return;
       e.preventDefault();
     };
@@ -901,6 +902,7 @@ function ReviewLayout({
               // The game's green arrow is what should have been played instead: next to a threat or a plan it only confuses.
               arrow={planArrow(help) ?? (help?.open && !view ? undefined : shown.arrow)}
               threat={help?.threat?.move}
+              danger={inDanger(help)}
               hint={shown.hint}
               label={shown.label}
               onMove={onMove}
@@ -936,7 +938,7 @@ function ReviewLayout({
             )}
           </nav>
           {help && <BoardHelp state={help} you={you} />}
-          <p className="fineprint kbd-hint">Drag a piece to try your own move, or drag with the right mouse button to draw an arrow. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, T for the threat, P for a plan, D to draw, Esc to go back to the game.</p>
+          <p className="fineprint kbd-hint">Drag a piece to try your own move, or drag with the right mouse button to draw an arrow. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, X for what&apos;s in danger, T for the threat, P for a plan, D to draw, Esc to go back to the game.</p>
         </div>
         <aside className="panel panel-review" aria-label="Review">
           {children}
