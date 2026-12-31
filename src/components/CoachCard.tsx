@@ -38,10 +38,11 @@ interface Props {
   onPreview: (index: number | null) => void;
   busy?: boolean; // the engines are still running
   onRetry?: () => void; // offered on mistakes, blunders and misses
+  short?: { count: number; start: () => void }; // the short review, offered at the start of the game
 }
 
 /** What happened on the current move, in one heading and one or two sentences. */
-export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry }: Props) {
+export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry, short }: Props) {
   // "Back to the game" lives under the board, next to what it changes.
   if (ply === 0) {
     return (
@@ -49,6 +50,13 @@ export function CoachCard({ review, ply, line, preview, onPreview, busy, onRetry
         <div className="coach-head">
           <h2 className="coach-title">{busy ? "Analyzing the game…" : "Start of the game"}</h2>
         </div>
+        {short && (
+          <div className="retry-actions">
+            <button type="button" className="btn btn-primary btn-small" onClick={short.start}>
+              {short.count === 1 ? "Short review: 1 moment" : `Short review: ${short.count} moments`}
+            </button>
+          </div>
+        )}
         <p className="coach-text">
           {review.opening ? `Opening: ${review.opening}. ` : ""}
           {busy ? "You can already open each move as soon as it has a grade. " : ""}

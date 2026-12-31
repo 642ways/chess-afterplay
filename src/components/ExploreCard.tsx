@@ -2,6 +2,7 @@ import type { LiveEval } from "@/lib/live-eval";
 import { pvToLine } from "@/lib/pgn";
 import { colorName, describeScore, formatScore } from "@/lib/score";
 import type { Classification, Color, Score } from "@/lib/types";
+import { WhyNotHelp, type BoardHelpState } from "./BoardHelp";
 import { BoardText } from "./BoardNotes";
 import { CLASS_META, ClassIcon } from "./ClassIcon";
 import { PHRASE } from "./CoachCard";
@@ -19,7 +20,7 @@ export interface Exploration {
   ply: number; // the game move it branches from
   before: string[]; // the moves (SAN) that lead to baseFen: the game's, or the game's and then the engine's
   baseFen: string;
-  baseEval: { score: Score; best?: string }; // the review's evaluation of the starting position, to grade the first move
+  baseEval: { score: Score; best?: string; pv?: string[] }; // the review's evaluation of the starting position, to grade the first move
   moves: TryMove[];
   index: number; // how many of the moves the board shows (0 = the starting position)
 }
@@ -34,12 +35,13 @@ interface Props {
   live: LiveEval | null;
   failed: boolean;
   grade: TryGrade | null;
+  help: BoardHelpState; // for "Why not?"
   onJump: (index: number) => void;
   onPlayLine: (uci: string[]) => void;
 }
 
 /** Your own moves from a game position, graded and evaluated as you play them. */
-export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }: Props) {
+export function ExploreCard({ explore, live, failed, grade, help, onJump, onPlayLine }: Props) {
   const fen = explore.index > 0 ? explore.moves[explore.index - 1].fen : explore.baseFen;
   const last = explore.index > 0 ? explore.moves[explore.index - 1] : undefined;
   const meta = grade ? CLASS_META[grade.cls] : undefined;
@@ -81,6 +83,7 @@ export function ExploreCard({ explore, live, failed, grade, onJump, onPlayLine }
       <p className="coach-text">
         <BoardText text={text} fens={[explore.index > 1 ? explore.moves[explore.index - 2].fen : explore.baseFen]} />
       </p>
+      {live?.score.kind !== "over" && <WhyNotHelp state={help} />}
 
       {explore.moves.length > 0 && (
         <div className="line" aria-live="off">

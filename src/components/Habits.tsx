@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { analyzeGames, engineCount } from "@/lib/analyze";
 import { boardUrl } from "@/lib/board-url";
@@ -33,6 +34,7 @@ import {
 import { readChecks, readSaved, saveChecks, saveGames } from "@/lib/game-store";
 import { fetchGames, readHistory } from "@/lib/history";
 import type { GameSummary } from "@/lib/import-types";
+import { endFinding, endLabel, endOf, endRows, lacksEnds, lostEnds } from "@/lib/end-habits";
 import { lacksPlans, midFinding, midOf, midRows, missedPlans, planLabel, turnOf } from "@/lib/mid-habits";
 import { CHECKED_KEY, newGames, nextToCheck, playerId, readPlayer, USER_KEY, type Player, type Source } from "@/lib/new-games";
 import type { GameReview } from "@/lib/types";
@@ -183,7 +185,7 @@ export function Habits() {
       const engines = Array.from({ length: engineCount() }, () => new Engine());
       enginesRef.current = engines;
       const save = (g: HabitGame, review: GameReview) => {
-        const [result] = stampChecked([{ ...checkGame(review, g.color, g.result, g.id), mid: midOf(review, g.color) }], [g], who);
+        const [result] = stampChecked([{ ...checkGame(review, g.color, g.result, g.id), mid: midOf(review, g.color), end: endOf(review, g.color, g.result) }], [g], who);
         remember((old) => [result, ...old.filter((c) => c.id !== result.id)]);
         void saveChecks([result]);
       };
@@ -443,23 +445,25 @@ function Report({
   const [now] = useState(() => Date.now());
   const games = useMemo(() => inPeriod(everything, period, now), [everything, period, now]);
   // Thousands of games, and the page draws again with every step of an engine check.
-  const { mine, left, found, slips, reasons, again, middle } = useMemo(() => {
+  const { mine, left, found, slips, reasons, again, middle, ends } = useMemo(() => {
     const ids = new Set(games.map((g) => g.id));
     const mine = checked.filter((c) => ids.has(c.id));
     const done = new Map(mine.map((c) => [c.id, c]));
     const general = findings(games, mine);
-    const plan = midFinding(mine);
+    const phases = [midFinding(mine), endFinding(mine)].filter((f) => f !== null);
+    const endgames = endRows(mine);
     return {
       mine,
       left: games.filter((g) => !done.has(g.id)),
-      found: [...general.filter((f) => !f.good), ...(plan ? [plan] : []), ...clockFindings(games, mine), ...general.filter((f) => f.good)], // problems first
+      found: [...general.filter((f) => !f.good), ...phases, ...clockFindings(games, mine), ...general.filter((f) => f.good)], // problems first
       slips: worstSlips(games, mine, 5),
       reasons: reasonRows(mine),
       again: games.filter((g) => {
         const c = done.get(g.id);
-        return c !== undefined && (lacksReasons(c) || lacksPlans(c));
+        return c !== undefined && (lacksReasons(c) || lacksPlans(c) || lacksEnds(c));
       }),
       middle: { rows: midRows(mine), turn: turnOf(mine), missed: missedPlans(games, mine, 5), games: mine.filter((c) => c.mid).length },
+      ends: { rows: endgames, lost: lostEnds(games, mine, 5), saved: endgames.reduce((n, r) => ({ of: n.of + r.lost.of, ok: n.ok + r.lost.ok }), { of: 0, ok: 0 }) },
     };
   }, [games, checked]);
   const { rows, all } = useMemo(() => ({ rows: openingRows(games), all: tally(games) }), [games]);
@@ -712,6 +716,69 @@ function Report({
         </section>
       )}
 
+      {tab === "mistakes" && ends.rows.length > 0 && (
+        <section>
+          <h2>Your endgames</h2>
+          <table className="habits-table">
+            <thead>
+              <tr>
+                <th scope="col">Endgame</th>
+                <th scope="col">Won when ahead</th>
+                <th scope="col">Held when even</th>
+              </tr>
+            </thead>
+            <tbody>
+              {ends.rows.map((r) => (
+                <tr key={r.kind}>
+                  <th scope="row">
+                    {r.label}
+                    {r.link && (
+                      <Link className="habits-practice" href={r.link.href} title={r.link.label}>
+                        Practice<span className="sr-only"> {r.label.toLowerCase()}</span>
+                      </Link>
+                    )}
+                  </th>
+                  {[r.won, r.even].map((c, i) => (
+                    <td key={i}>{c.of ? `${c.ok} of ${c.of}` : "–"}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {ends.saved.ok > 0 && (
+            <p className="habits-turn">
+              You also saved {ends.saved.ok} of the {ends.saved.of} that {ends.saved.of === 1 ? "was" : "were"} lost when {ends.saved.of === 1 ? "it" : "they"} began.
+            </p>
+          )}
+          {ends.lost.length > 0 && (
+            <>
+              <h3 className="field-label">Endgames that got away</h3>
+              <ul className="gamelist habits-slips">
+                {ends.lost.map(({ game, part }) => (
+                  <li key={game.id}>
+                    <a className="gamelist-item" href={boardUrl(game.startFen ?? START_FEN, boardMoves(game, part.slip.ply))}>
+                      <span className="gamelist-players">
+                        <span>
+                          {endLabel(part)}: {part.slip.san}
+                          <span className="muted"> on move {Math.ceil(part.slip.ply / 2)}</span>
+                        </span>
+                        <span className="muted">
+                          {colorName(game.color)} against {game.opponent}, {new Date(game.playedAt).toLocaleDateString()}
+                        </span>
+                      </span>
+                      <span className="muted">Open</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <p className="fineprint">
+            Ahead means about three pawns or more, by the engine, when the endgame began. One game can go through several. Each link opens the position before the move that cost you most.
+          </p>
+        </section>
+      )}
+
       {tab === "mistakes" && (reasons.length > 0 || again.length > 0) && (
         <section>
           <h2>Why they were mistakes</h2>
@@ -736,7 +803,7 @@ function Report({
           {again.length > 0 && !run && (
             <div className="stack">
               <p className="muted habits-empty">
-                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page knew all of these reasons and plans.
+                {again.length} {again.length === 1 ? "game was" : "games were"} checked before this page knew all of these reasons, plans and endgames.
               </p>
               <div className="actions">
                 <button type="button" className="btn btn-plain" onClick={() => onCheck(again.slice(0, BATCH))}>

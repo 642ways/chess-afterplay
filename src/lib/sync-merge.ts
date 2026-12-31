@@ -88,8 +88,8 @@ const BOTH: { [K in keyof Bundle]: (here: Bundle[K][string], there: Bundle[K][st
   reviews: (a, b) => (a.depth !== b.depth ? (a.depth > b.depth ? a : b) : newer(a, b)),
 };
 
-/** How much a check knows: better reasons, then your plans. */
-const known = (c: Checked) => (c.v ?? 0) * 2 + (c.mid ? 1 : 0);
+/** How much a check knows: better reasons, then your plans and your endgames. */
+const known = (c: Checked) => (c.v ?? 0) * 3 + (c.mid ? 1 : 0) + (c.end ? 1 : 0);
 
 function mergeKind<T>(base: Record<string, T>, here: Record<string, T>, there: Record<string, T>, kept: boolean, both: (a: T, b: T, was?: T) => T): Record<string, T> {
   const out: [string, T][] = [];

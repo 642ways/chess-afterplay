@@ -29,6 +29,10 @@ time cap (Standard 4 s); a much slower device can stop searching earlier and gra
 played instead and where it went wrong. The plan is the one **What's my plan?** gives, from a live look by the engine. You can
 see it on the board, or play on from that position against a bot. A game that was decided in the opening doesn't get one.
 
+**Short review** (`src/lib/short-review.ts`). A button at the start of a finished review shows up to four moments of your
+side instead of the whole game: where it turned, your most costly mistake, a chance you missed and something you did well. A
+kind that isn't in the game is left out, so there can be fewer.
+
 The review opens as soon as the engines start. Moves can be read, retried and tried differently once they have a grade;
 a grade never changes afterwards. The summary, accuracy and share link come when the whole game is done.
 
@@ -217,6 +221,12 @@ every move, so you can leave and go on later.
   back. If you only missed a chance, it says so without showing where. It also points out a **big moment** while you think: a
   piece or more can be won or lost, by your best move or by what the bot threatens. It doesn't say which. A move played there
   within 5 seconds is stopped when it isn't a good one. The coach can be switched off, also during a game.
+- **What to aim for** (`src/lib/guide.ts`, part of the coach): when the opening is over, it says once what kind of position you
+  have and what to do there. It speaks up again only when that changes for good, such as when the queens come off, the pawns get
+  another shape or the endgame begins. It needs no engine.
+- **Opens like your opponents** (`src/lib/opponents.ts`): the bot plays what people played against you, picked as often as they
+  played it, from the games the habits page has read. Once fewer than three of your games reached the position, it goes on
+  with its own moves at its own rating.
 - **How it plays** (`src/lib/bot-style.ts`): balanced, or an attacker, a solid player or one that trades everything. A style
   only chooses between moves that are about as good, so the rating means the same with any of them. It still costs a little
   strength, which the bot gets back as rating points (`COST` in `bots.ts`, set by games against the balanced bot).
@@ -266,6 +276,11 @@ missed capture and so on. When the reasons get better, older checks that lack on
 found them, by kind: pawn breaks, open files, weak pawns and so on. They come from the same advice as **What's my plan?**. A
 plan that was never played counts as missed when that cost something, or when it stayed the best move for two of your turns. It
 also says around which move your first mistake after the opening usually comes.
+
+**Your endgames** (`src/lib/end-habits.ts`, also in the Mistakes tab) shows by kind (rook, pawn, bishops and knights, queen,
+several pieces) how often you won when ahead, held when even and saved a lost one. An endgame starts when at most six pieces
+are left besides kings and pawns, and one game can go through several. Each kind links to the endgame trainer, and the ones
+that got away link to the move that cost the most.
 
 **Your clock** uses the time left after each move, which both sites put in the PGN. It compares your clock with your
 opponents' after 10, 20, 30 and 40 moves, and counts mistakes after move 10 by how the move was played: quickly with time
@@ -360,6 +375,9 @@ in `next.config.ts`.
 - **What's in danger?** (under the board in reviews, on the analysis board and in bot games, or `X`) marks the pieces that can
   be taken for a gain, yours in red and theirs in green (`src/lib/danger.ts`). It counts the captures on each square, smallest
   piece first, and needs no engine, so it doesn't see forks or other tricks.
+- **Why not?** (`src/lib/why-not.ts`) is next to a move you tried yourself, in a review or on the analysis board (or `W`). It
+  says what goes wrong with it, with the other side's best answer as a red arrow, and names the stronger move. When nothing
+  is wrong with your move, it says that.
 - **What's the threat?** (under the board in reviews and on the analysis board, or `T`) lets the engine look at the
   position as if the side to move had passed; what the other side wins then is the threat (`src/lib/threat.ts`). It
   answers for one position at a time and is off while retrying a move.

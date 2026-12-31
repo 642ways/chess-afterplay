@@ -329,13 +329,13 @@ describe("the saved game", () => {
 
 describe("settings", () => {
   it("come back as they were", () => {
-    const mine = { elo: 1800, style: "solid", side: "random", coach: false, time: "10", line: "ruy" };
+    const mine = { elo: 1800, style: "solid", real: true, side: "random", coach: false, time: "10", line: "ruy" };
     expect(readPlaySettings(JSON.stringify(mine))).toEqual(mine);
   });
 
   it("fall back to the usual ones, each by itself", () => {
     const usual = readPlaySettings(null);
-    expect(usual).toEqual({ elo: 1200, style: "balanced", side: "w", coach: true, time: "none", line: null });
+    expect(usual).toEqual({ elo: 1200, style: "balanced", real: false, side: "w", coach: true, time: "none", line: null });
     expect(readPlaySettings("{")).toEqual(usual);
     expect(readPlaySettings(JSON.stringify({ elo: 5000, side: "b" }))).toEqual({ ...usual, side: "b" });
     expect(readPlaySettings(JSON.stringify({ elo: 600, side: "green" }))).toEqual({ ...usual, elo: 600 });

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { LINES } from "@/data/training-lines";
 import { TIMES } from "@/lib/bot-clock";
@@ -22,6 +23,10 @@ import {
 import { addGame, readRecord, RECORD_KEY, type PastGame } from "@/lib/bot-record";
 import { STYLES } from "@/lib/bot-style";
 import { describeBot, ELO_STEP, MAX_ELO, MIN_ELO } from "@/lib/bots";
+import { readSaved } from "@/lib/game-store";
+import type { HabitGame } from "@/lib/habits";
+import { playerId, readPlayer, USER_KEY } from "@/lib/new-games";
+import { gamesAs } from "@/lib/opponents";
 import { isPlanLine, planLine } from "@/lib/plans";
 import { colorName } from "@/lib/score";
 import { playSound } from "@/lib/sound";
@@ -31,7 +36,7 @@ import { SYNCED } from "@/lib/sync-link";
 import { movesText, OWN_KEY, PROGRESS_KEY, readOwnLines, readProgress, type TrainLine } from "@/lib/trainer";
 import { getSettings } from "@/lib/use-settings";
 import { BotRecord } from "./BotRecord";
-import { CoachSwitch } from "./CoachSwitch";
+import { CoachSwitch, SwitchRow } from "./CoachSwitch";
 import { IconButton } from "./IconButton";
 import { PlayView } from "./PlayView";
 import { PracticeTabs } from "./PracticeTabs";
@@ -62,6 +67,12 @@ export function PlayTrainer() {
   const [run, setRun] = useState(0); // a new game starts with a clean screen and a new engine
   const [games, setGames] = useState<PastGame[]>([]); // the finished ones
   const [lines, setLines] = useState<Lines>({ all: LINES, known: [] });
+  const [past, setPast] = useState<HabitGame[]>(); // your own games, as the habits page read them
+
+  useEffect(() => {
+    const player = readPlayer(readStored(USER_KEY));
+    void (player ? readSaved(playerId(player)).then((h) => h.games) : Promise.resolve([])).then(setPast);
+  }, []);
 
   const known = useRef<string | null>(null); // the saved game as this tab last saw it
   const playing = useRef(0); // the same number as run, for a screen that saves its clock while it goes away
@@ -174,6 +185,7 @@ export function PlayTrainer() {
           <PlayView
             key={run}
             game={game}
+            past={past}
             onGame={onGame}
             onClock={onClock}
             onAgain={() => {
@@ -188,13 +200,14 @@ export function PlayTrainer() {
             onChoose={choose}
             lines={lines}
             games={games}
+            past={past}
             unfinished={game && !resultOf(game) ? game : null}
             onContinue={() => show("game")}
             onStart={() => {
-              const { elo, style, coach } = settings;
+              const { elo, style, real, coach } = settings;
               const line = lines.all.find((l) => l.id === settings.line);
               const time = TIMES.find((t) => t.id === settings.time);
-              begin(startGame({ elo, style, you: pickColor(settings.side), coach, line, time }, Date.now()));
+              begin(startGame({ elo, style, real: real && !!past?.length, you: pickColor(settings.side), coach, line, time }, Date.now()));
               show("game");
             }}
           />
@@ -214,6 +227,7 @@ function Setup({
   onChoose,
   lines,
   games,
+  past,
   unfinished,
   onContinue,
   onStart,
@@ -222,15 +236,17 @@ function Setup({
   onChoose: (s: PlaySettings) => void;
   lines: Lines;
   games: PastGame[];
+  past?: HabitGame[];
   unfinished: BotGame | null;
   onContinue: () => void;
   onStart: () => void;
 }) {
   const { elo, side } = settings;
   const bot = describeBot(elo);
-  const ids = { elo: useId(), style: useId(), side: useId(), line: useId(), time: useId(), coach: useId() };
+  const ids = { elo: useId(), style: useId(), side: useId(), line: useId(), time: useId(), coach: useId(), real: useId() };
   const line = lines.all.find((l) => l.id === settings.line);
   const playing = line?.side ?? side;
+  const count = past && (playing === "random" ? past.length : gamesAs(past, playing).length);
   const setElo = (v: number) => onChoose({ ...settings, elo: Math.max(MIN_ELO, Math.min(MAX_ELO, v)) });
 
   return (
@@ -344,6 +360,16 @@ function Setup({
           )}
         </div>
 
+        {!!count && !line?.startFen && (
+          <SwitchRow
+            id={ids.real}
+            on={settings.real}
+            onChange={(real) => onChoose({ ...settings, real })}
+            label="Opens like your opponents"
+            about={`Plays what people played against you in your ${count.toLocaleString("en-US")} ${count === 1 ? "game" : "games"}${playing === "random" ? "" : ` as ${colorName(playing)}`}, then goes on at its own rating`}
+          />
+        )}
+
         <CoachSwitch id={ids.coach} on={settings.coach} onChange={(coach) => onChoose({ ...settings, coach })} />
 
         <button type="button" className={`btn btn-block ${unfinished ? "btn-plain" : "btn-primary"}`} onClick={onStart}>
@@ -360,6 +386,11 @@ function Setup({
         }}
       />
 
+      {past?.length === 0 && (
+        <p className="fineprint">
+          The bot can also open like the people you really play. Read your games on <Link href="/habits">Your habits</Link> first.
+        </p>
+      )}
       <p className="fineprint">The ratings are estimates, not chess.com or Lichess ratings. If a bot is too easy or too hard, choose another one.</p>
     </div>
   );

@@ -18,6 +18,7 @@ export interface BotGame {
   id: number; // when it started, which tells it apart in your record
   elo: number;
   style?: BotStyle; // what the bot likes to do; missing: balanced
+  real?: true; // it opens like the people you really play (opponents.ts)
   you: Color;
   startFen?: string; // where sans begin, when that isn't the usual start
   sans: string[];
@@ -60,15 +61,17 @@ export const theBot = (b: Bot) => `the ${b.elo} ${styled(b) ? `${styled(b)!.toLo
 export interface Start {
   elo: number;
   style?: BotStyle;
+  real?: boolean;
   you: Color; // a line decides this itself
   coach?: boolean;
   line?: TrainLine;
   time?: { base: number; inc: number };
 }
 
-export function startGame({ elo, style, you, coach = false, line, time }: Start, id: number): BotGame {
+export function startGame({ elo, style, real, you, coach = false, line, time }: Start, id: number): BotGame {
   const g: BotGame = { id, elo, you: line?.side ?? you, sans: line ? [...line.sans] : [], resigned: false, coach };
   if (style && style !== "balanced") g.style = style;
+  if (real) g.real = true;
   if (line) g.from = { line: line.id, name: line.own ? line.name : `${line.opening}: ${line.name}`, plan: line.plan, count: line.sans.length };
   if (line?.startFen) g.startFen = line.startFen;
   if (time?.base) g.clock = { base: time.base, inc: time.inc, w: time.base, b: time.base };
@@ -186,7 +189,7 @@ function parse(raw: string | null): Record<string, unknown> {
 
 /** Whether this has the shape of a game. The moves aren't played out: see readGame. */
 export function isBotGame(v: unknown): v is BotGame {
-  const { elo, style, you, startFen, sans, from, clock, moments, pace } = fields(v);
+  const { elo, style, real, you, startFen, sans, from, clock, moments, pace } = fields(v);
   if (!isElo(elo) || (you !== "w" && you !== "b") || !Array.isArray(sans) || !sans.every((s) => typeof s === "string")) return false;
   if (startFen !== undefined && !isStartFen(startFen)) return false;
   if (from !== undefined) {
@@ -198,6 +201,7 @@ export function isBotGame(v: unknown): v is BotGame {
     if (![base, inc, w, b].every((n) => Number.isFinite(n) && Number(n) >= 0)) return false;
   }
   if (style !== undefined && !isStyle(style)) return false;
+  if (real !== undefined && real !== true) return false;
   if (moments !== undefined && !(Array.isArray(moments) && moments.map(fields).every((m) => Number.isInteger(m.at) && Number.isFinite(m.ms) && ["first", "later", "missed"].includes(m.how as string)))) return false;
   if (pace !== undefined && !(Number.isFinite(fields(pace).moves) && Number.isFinite(fields(pace).ms))) return false;
   return true;
@@ -213,6 +217,7 @@ export function readGame(raw: string | null): BotGame | null {
     id: Number.isFinite(g.id) ? g.id : 0,
     elo: g.elo,
     ...(g.style && { style: g.style }),
+    ...(g.real && { real: true }),
     you: g.you,
     ...(g.startFen && { startFen: g.startFen }),
     sans: moves.map((m) => m.san),
@@ -237,19 +242,21 @@ export type Side = Color | "random";
 export interface PlaySettings {
   elo: number;
   style: BotStyle;
+  real: boolean; // opens like your own opponents, when your games are in this browser
   side: Side;
   coach: boolean;
   time: TimeId;
   line: string | null; // the line to start from, by its id
 }
 
-export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, style: "balanced", side: "w", coach: true, time: "none", line: null };
+export const PLAY_DEFAULTS: PlaySettings = { elo: 1200, style: "balanced", real: false, side: "w", coach: true, time: "none", line: null };
 
 export function readPlaySettings(raw: string | null): PlaySettings {
-  const { elo, style, side, coach, time, line } = parse(raw);
+  const { elo, style, real, side, coach, time, line } = parse(raw);
   return {
     elo: isElo(elo) ? elo : PLAY_DEFAULTS.elo,
     style: isStyle(style) ? style : PLAY_DEFAULTS.style,
+    real: real === true,
     side: side === "w" || side === "b" || side === "random" ? side : PLAY_DEFAULTS.side,
     coach: typeof coach === "boolean" ? coach : PLAY_DEFAULTS.coach,
     time: TIMES.find((t) => t.id === time)?.id ?? PLAY_DEFAULTS.time,

@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { BOARD_PATH, boardUrl } from "@/lib/board-url";
-import { useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
+import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { loadOpenings, openingName } from "@/lib/openings";
 import { pvToLine } from "@/lib/pgn";
 import { checkPosition, linePgn, setupFromFen, setupToFen, START_FEN } from "@/lib/position";
@@ -19,7 +19,7 @@ import { EvalBar } from "./EvalBar";
 import { ExplorerCard, type ExplorerSetting } from "./ExplorerCard";
 import { moveNumber, type TryMove } from "./ExploreCard";
 import { IconButton } from "./IconButton";
-import { BoardHelp, helpShown, inDanger, planArrow, useBoardHelp } from "./BoardHelp";
+import { BoardHelp, evalOf, helpShown, inDanger, planArrow, theirArrow, useBoardHelp, WhyNotHelp, type Tried } from "./BoardHelp";
 import { applyTool, PositionSetup, type SetupState } from "./PositionSetup";
 
 /** Where the board opens: a position, the moves played from it, and how many of them to show. */
@@ -80,7 +80,13 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
   const last = line.index > 0 ? line.moves[line.index - 1] : undefined;
   const { result: live, failed } = useLiveEval(engineOn && !setup ? fen : null, DEEP(lineCount));
 
-  const help = useBoardHelp(setup ? null : fen);
+  const tried = useMemo<Tried | null>(() => {
+    const at = (i: number) => ({ fen: i > 0 ? line.moves[i - 1].fen : line.startFen, uci: line.moves[i]?.uci });
+    if (line.index === 0) return null;
+    const move = at(line.index - 1);
+    return { ...move, prev: line.index > 1 ? at(line.index - 2) : undefined, before: evalOf(finishedEval(move.fen, DEEP(lineCount))), after: evalOf(live) };
+  }, [line, lineCount, live]);
+  const help = useBoardHelp(setup ? null : fen, null, tried);
   const forBot = useMemo(() => boardLine(line.startFen, line.moves.slice(0, line.index).map((m) => m.san)), [line]);
 
   useEffect(() => {
@@ -163,6 +169,7 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
       else if (e.key === "t" || e.key === "T") helpRef.current("threat");
       else if (e.key === "p" || e.key === "P") helpRef.current("plan");
       else if (e.key === "x" || e.key === "X") helpRef.current("danger");
+      else if (e.key === "w" || e.key === "W") helpRef.current("why");
       else if (e.key === "ArrowLeft") step(-1);
       else if (e.key === "ArrowRight") step(1);
       else if (e.key === "Home") go(0);
@@ -203,8 +210,8 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
                 fen={fen}
                 flipped={flipped}
                 lastMove={last && { from: last.from, to: last.to }}
-                arrow={planArrow(help) ?? (best ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined)}
-                threat={help.threat?.move}
+                arrow={planArrow(help) ?? (best && help.open !== "why" ? { from: best.slice(0, 2), to: best.slice(2, 4) } : undefined)}
+                threat={theirArrow(help)}
                 danger={inDanger(help)}
                 label={last ? `Analysis board, after ${last.san}` : "Analysis board, starting position"}
                 onMove={(from, to, promotion) => play([from + to + (promotion ?? "")])}
@@ -220,10 +227,15 @@ export function AnalysisBoard({ start, onReview, backToReview }: Props) {
             <IconButton label="Flip board" onClick={() => setFlipped((f) => !f)} d="M7 4v14m0 0l-3-3m3 3l3-3M17 20V6m0 0l-3 3m3-3l3 3" stroke />
           </nav>
           {!setup && <BoardHelp state={help} />}
+          {!setup && help.tried && (
+            <div className="help help-tried">
+              <WhyNotHelp state={help} />
+            </div>
+          )}
           <p className="fineprint kbd-hint">
             {setup
               ? "Select squares to place pieces. F flips the board."
-              : "Drag pieces to play moves for either side, or drag with the right mouse button to draw an arrow. Keys: ← → to step, Home and End to jump, F to flip, X for what's in danger, T for the threat, P for a plan, D to draw."}
+              : "Drag pieces to play moves for either side, or drag with the right mouse button to draw an arrow. Keys: ← → to step, Home and End to jump, F to flip, X for what's in danger, T for the threat, P for a plan, W for what's wrong with the last move, D to draw."}
           </p>
         </div>
 

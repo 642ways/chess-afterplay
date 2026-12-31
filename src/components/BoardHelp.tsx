@@ -5,7 +5,8 @@ import { dangersIn, type Dangers } from "@/lib/danger";
 import { finishedEval, useLiveEval, type LiveEval, type LiveOptions } from "@/lib/live-eval";
 import { colorName } from "@/lib/score";
 import { passTurn, threatOf, type Threat } from "@/lib/threat";
-import type { Color } from "@/lib/types";
+import type { Color, GameMove, PositionEval } from "@/lib/types";
+import { moveIn, whyNot, type WhyNot } from "@/lib/why-not";
 
 import { BoardText, useNotes } from "./BoardNotes";
 
@@ -16,7 +17,20 @@ const SURE = 12; // the depth from which the answer is worth showing
 const MOVES: LiveOptions = { multiPv: 4, depth: 14, maxMs: 5000 };
 const DANGER: LiveOptions = { multiPv: 1, depth: 14, maxMs: 2500 };
 
-type Question = "danger" | "threat" | "plan";
+/** For "Why not?", when the page hasn't looked at the positions around the move itself. */
+const WHY: LiveOptions = { multiPv: 1, depth: 16, maxMs: 3000 };
+const WHY_SURE = 14; // the depth from which another search of the page is good enough
+
+type Question = "danger" | "threat" | "plan" | "why";
+
+/** The move you tried last, for "Why not?". before and after: what the page already knows about the positions around it. */
+export interface Tried {
+  fen: string; // before the move
+  uci: string;
+  prev?: { fen: string; uci: string } | GameMove; // the move before it
+  before?: PositionEval;
+  after?: PositionEval;
+}
 
 export interface BoardHelpState {
   fen: string | null; // the position the answers are about
@@ -26,6 +40,8 @@ export interface BoardHelpState {
   danger: Dangers | null; // null while it isn't asked for
   threat: Threat | null; // null while the engine looks
   advice: Advice | null; // the same
+  tried: { san: string; fen: string } | null; // the move "Why not?" is about, and the position before it
+  why: WhyNot | null; // null while the engine looks
   over: boolean; // the game has ended here, so there is no threat and no plan
   picked: number; // the idea whose arrow is on the board
   pick: (i: number) => void;
@@ -64,18 +80,43 @@ export function useFirstPlan(fens: string[], fits: (a: Advice | null) => boolean
 
 const engineLine = (r: LiveEval) => ({ score: r.score, pv: r.pv, depth: r.depth });
 
+/** A search as a position of a review; undefined until it is deep enough to say something about a move. */
+export const evalOf = (r: LiveEval | null | undefined): PositionEval | undefined =>
+  r && (r.done || r.depth >= WHY_SURE) ? { fen: r.fen, score: r.score, lines: r.pv.length ? [engineLine(r)] : [] } : undefined;
+
+const whys = new Map<string, WhyNot>(); // the first answer stays: it doesn't change while the engine looks deeper
+
+/** What goes wrong with the move, or the position to look at first. */
+function whyAt(t: Tried): WhyNot | string {
+  const key = `${t.fen} ${t.uci}`;
+  const known = whys.get(key);
+  if (known) return known;
+  const next = moveIn(t.fen, t.uci)!.fenAfter;
+  const over = terminalScore(next);
+  const before = t.before ?? evalOf(finishedEval(t.fen, WHY));
+  const after = over ? { fen: next, score: over, lines: [] } : (t.after ?? evalOf(finishedEval(next, WHY)));
+  if (!before) return t.fen;
+  if (!after) return next;
+  const answer = whyNot(t.uci, before, after, t.prev && ("san" in t.prev ? t.prev : moveIn(t.prev.fen, t.prev.uci)));
+  whys.set(key, answer);
+  return answer;
+}
+
 /**
  * "Pieces in danger", "What's the threat?" and "What's my plan?" for the position shown. They answer for that
  * position only: after a move they hide again, so you can think for yourself first.
  * One engine serves them, since only one is open at a time.
+ * tried: the move that led to this position, where the page lets you try moves.
  */
-export function useBoardHelp(fen: string | null, you?: Color | null): BoardHelpState {
+export function useBoardHelp(fen: string | null, you?: Color | null, tried?: Tried | null): BoardHelpState {
   const [asked, setAsked] = useState<{ fen: string; q: Question; picked: number } | null>(null);
   const now = fen && asked?.fen === fen ? asked : null;
   const open = now?.q ?? null;
   const passed = useMemo(() => (open && fen ? passTurn(fen) : null), [open, fen]);
 
-  const [want, opts] = open === "threat" ? [passed, LOOK] : open === "plan" && fen ? planSearch(fen) : [null, LOOK];
+  const triedMove = useMemo(() => (tried ? moveIn(tried.fen, tried.uci) : undefined), [tried]);
+  const why = open === "why" && tried ? whyAt(tried) : null;
+  const [want, opts] = open === "threat" ? [passed, LOOK] : open === "plan" && fen ? planSearch(fen) : typeof why === "string" ? [why, WHY] : [null, LOOK];
   const { result, failed } = useLiveEval(want, opts);
 
   const danger = useMemo(() => (open === "danger" && fen ? dangersIn(fen, you) : null), [open, fen, you]);
@@ -91,17 +132,22 @@ export function useBoardHelp(fen: string | null, you?: Color | null): BoardHelpS
   return {
     fen,
     open,
-    toggle: (q) => setAsked(open === q || !fen ? null : { fen, q, picked: 0 }),
+    toggle: (q) => setAsked(open === q || !fen || (q === "why" && !tried) ? null : { fen, q, picked: 0 }),
     show: (at, q) => setAsked({ fen: at, q, picked: 0 }),
     danger,
     threat,
     advice,
+    tried: triedMove ? { san: triedMove.san, fen: triedMove.fenBefore } : null,
+    why: typeof why === "string" ? null : why,
     over: open === "threat" ? !passed && !threat : open === "plan" && result?.score.kind === "over",
     picked: now?.picked ?? 0,
     pick: (picked) => setAsked((a) => a && { ...a, picked }),
     failed,
   };
 }
+
+/** The other side's move to show on the board: its threat, or its answer to the move you tried. */
+export const theirArrow = (s: BoardHelpState | undefined) => s?.threat?.move ?? s?.why?.reply;
 
 /** The move of the plan to show on the board, while the plan is open. */
 export const planArrow = (s: BoardHelpState | undefined) => (s?.open === "plan" ? s.advice?.ideas[s.picked]?.move : undefined);
@@ -112,8 +158,36 @@ export const inDanger = (s: BoardHelpState | undefined) => (s?.danger ? s.danger
 /** Which answer is on the board, for BoardNotes. */
 export const helpShown = (s: BoardHelpState | undefined) => (s?.open ? `${s.open} ${s.picked}` : "");
 
+const NO_ENGINE = "The engine didn't start. Reload the page to try again.";
+
+/** The button for the move you tried last, and the answer. Goes with the text about that move. */
+export function WhyNotHelp({ state }: { state: BoardHelpState }) {
+  const { fen, open, toggle, tried, why, failed } = state;
+  if (!tried || !fen) return null;
+  return (
+    <div className="help-why">
+      <button type="button" className="btn btn-plain btn-small" aria-expanded={open === "why"} onClick={() => toggle("why")} title="What goes wrong with this move (W)">
+        {open === "why" ? "Hide the answer" : `Why not ${tried.san}?`}
+      </button>
+      <div role="status">
+        {open === "why" && (
+          <p className="coach-text">
+            {why ? (
+              <BoardText text={why.text} fens={[fen, tried.fen]} known={{ fen: tried.fen, sans: why.better ? [tried.san, why.better] : [tried.san] }} />
+            ) : failed ? (
+              NO_ENGINE
+            ) : (
+              "Looking for what goes wrong…"
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The questions. Each name has a short one for a phone, where the three share a row. */
-const BUTTONS: { q: Question; title: string; hide: [string, string] }[] = [
+const BUTTONS: { q: Exclude<Question, "why">; title: string; hide: [string, string] }[] = [
   { q: "danger", title: "Marks what can be taken, on both sides (X)", hide: ["Hide the danger", "Hide danger"] },
   { q: "threat", title: "What the other side would do with a free move (T)", hide: ["Hide the threat", "Hide threat"] },
   { q: "plan", title: "What the side to move could aim for (P)", hide: ["Hide the plan", "Hide plan"] },
@@ -125,8 +199,8 @@ export function BoardHelp({ state, you }: { state: BoardHelpState; you?: Color |
   const yours = !you || !state.fen || state.fen.split(" ")[1] === you;
   const passed = state.fen && open === "threat" ? passTurn(state.fen) : null;
   const fens = [passed, state.fen].filter((f) => f !== null);
-  const waiting = failed ? "The engine didn't start. Reload the page to try again." : null;
-  const names: Record<Question, [string, string]> = {
+  const waiting = failed ? NO_ENGINE : null;
+  const names: Record<Exclude<Question, "why">, [string, string]> = {
     danger: ["What's in danger?", "In danger?"],
     threat: yours ? ["What's the threat?", "Threat?"] : ["What do I threaten?", "My threat?"],
     plan: !you ? ["What's the plan?", "Plan?"] : yours ? ["What's my plan?", "My plan?"] : ["What's their plan?", "Their plan?"],

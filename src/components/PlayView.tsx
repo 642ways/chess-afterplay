@@ -8,9 +8,12 @@ import { botName, canReview, canTakeBack, playMove, resultOf, spend, takeBack, t
 import { botMove } from "@/lib/bots";
 import { COACH, DANGER, isBig, isGood, tooQuick, warnAbout, type Warning } from "@/lib/coach";
 import { Engine } from "@/lib/engine";
+import type { HabitGame } from "@/lib/habits";
+import { guideOf } from "@/lib/guide";
 import { finishedEval, useLiveEval, type LiveOptions } from "@/lib/live-eval";
 import { YOU } from "@/lib/me";
 import { noteMove } from "@/lib/moments";
+import { noteOf, pickReply, repliesTo } from "@/lib/opponents";
 import { openReview } from "@/lib/open-review";
 import { uciToSan } from "@/lib/pgn";
 import { isPlanLine } from "@/lib/plans";
@@ -51,6 +54,7 @@ interface Trial {
 
 interface Props {
   game: BotGame;
+  past?: HabitGame[]; // your own games, for a bot that opens like your opponents; missing while they load
   onGame: (g: BotGame) => void; // the game after a move, a step back or resigning
   onClock: (g: BotGame) => void; // the same game with your time taken off, also while this screen goes away
   onAgain: () => void;
@@ -58,7 +62,7 @@ interface Props {
 }
 
 /** One game against the bot. */
-export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
+export function PlayView({ game, past, onGame, onClock, onAgain, onSetup }: Props) {
   const { elo, style, you, startFen = START_FEN } = game;
   const [trial, setTrial] = useState<Trial | null>(null);
   const { sans } = trial?.next ?? game; // the board shows the move while the coach looks
@@ -109,14 +113,15 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
   // The bot's turn. Taking back, resigning, a new game or leaving ends this effect, and then a late answer is ignored.
   useEffect(() => {
     const e = engine.current;
-    if (!thinking || !e) return;
+    if (!thinking || !e || (game.real && !past)) return;
     let live = true;
     const { clock } = game;
     const yours = steps.at(-1);
     const takesBack = !!yours?.san.includes("x") && new Chess(fen).moves({ verbose: true }).some((m) => m.to === yours.to);
     const ms = clock ? thinkTime({ fen, takesBack, left: clock[other(you)], inc: clock.inc }) : REPLY_MS;
     const pause = new Promise((resolve) => setTimeout(resolve, ms));
-    const answer = queue.current.then(() => (live ? botMove(e, fen, elo, style) : null));
+    const known = game.real && startFen === START_FEN ? pickReply(repliesTo(past!, you, game.sans)) : null;
+    const answer = queue.current.then(() => (!live ? null : known ? new Chess(fen).move(known).lan : botMove(e, fen, elo, style)));
     queue.current = answer.catch(() => undefined);
     Promise.all([answer, pause]).then(
       ([uci]) => {
@@ -133,7 +138,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
       live = false;
       e.stop();
     };
-  }, [thinking, game, steps, fen, elo, style, you, onGame]);
+  }, [thinking, game, past, steps, fen, startFen, elo, style, you, onGame]);
 
   // The coach needs to know how good the position was, so it looks while you think, on the bot's engine.
   const coaching = mine && game.coach;
@@ -243,9 +248,17 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
 
   const reply = mine ? steps.at(-1) : undefined; // the bot's last move, while it's your turn
   const replyFrom = steps.at(-2)?.fen ?? startFen; // the position it was played in
+  const seen = useMemo(() => (game.real && past && startFen === START_FEN && mine && game.sans.length ? noteOf(past, you, game.sans) : ""), [game, past, startFen, mine, you]);
   const warning = trial?.warning;
+  // What to aim for in this kind of position. Your move on trial isn't part of it yet.
+  const told = !!game.from?.plan && (game.from.line === SPOT_ID || isPlanLine(game.from.line));
+  const guide = useMemo(
+    () => (game.coach && !over ? guideOf([startFen, ...steps.slice(0, game.sans.length).map((m) => m.fen)], you, { from: game.from?.count, told }) : null),
+    [game, over, startFen, steps, you, told],
+  );
   // Said while you think, not after: that this move matters, but not why. A start from your own mistake says so itself.
   const big = coaching && !helping && bigAt === fen && game.from?.count !== sans.length;
+  const news = !!guide?.fresh && mine && !helping && !big && !back;
   const status = result
     ? TITLES[result.outcome]
     : stuck || failed
@@ -261,7 +274,11 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
               : !helping
                 ? big
                   ? "Big moment: take your time"
-                  : "Your move"
+                  : news
+                    ? guide.first
+                      ? "Your move, and something to aim for"
+                      : "Your move, and a new aim"
+                    : "Your move"
                 : !best
                   ? "Looking for the best move…"
                   : help === 2
@@ -286,7 +303,7 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
                   ? "The position is on the board. Play your plan, and go on from there."
                   : "The opening is on the board. Go on from here."
             : reply
-              ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}${big ? " Something can be won or lost here. Look at every check and capture first." : ""}`
+              ? `The bot played ${reply.san}.${reply.san.endsWith("+") ? " Your king is attacked." : ""}${seen && ` ${seen}`}${big ? " Something can be won or lost here. Look at every check and capture first." : ""}`
               : mine
                 ? "You have White, so you start."
                 : back && thinking
@@ -312,13 +329,19 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
           Big moment
         </span>
       )}
-      {!game.clock && (color === you ? mine && !big && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>)}
+      {news && color === you && (
+        <button type="button" className="play-news" onClick={() => aim.current?.scrollIntoView({ block: "center" })}>
+          {guide.first ? "Your aim" : "New aim"}
+        </button>
+      )}
+      {!game.clock && (color === you ? mine && !big && !news && <span className="muted player-more">to move</span> : thinking && !stuck && <span className="muted player-more">thinking…</span>)}
       {tools && <DrawTools />}
     </div>
   );
 
   // On a phone the card is below the board, where a warning or a plan would go unseen. Afterwards the board comes back.
   const card = useRef<HTMLElement>(null);
+  const aim = useRef<HTMLElement>(null);
   const answer = useRef<HTMLDivElement>(null);
   const boardAt = useRef<HTMLDivElement>(null);
   const answered = !!(ideas.danger ?? ideas.threat ?? ideas.advice);
@@ -462,6 +485,15 @@ export function PlayView({ game, onGame, onClock, onAgain, onSetup }: Props) {
               <div ref={answer} className="play-help">
                 <BoardHelp state={{ ...ideas, toggle: ask }} you={you} />
               </div>
+            )}
+
+            {guide && (
+              <section ref={aim} className={`trainer-plan play-aim ${news ? "play-aim-new" : ""}`} aria-label="What to aim for">
+                <h2 className="line-title">What to aim for</h2>
+                <p>
+                  <strong>{guide.title}.</strong> <BoardText text={guide.text} fens={[shownFen]} />
+                </p>
+              </section>
             )}
 
             {!over && game.from?.plan && (

@@ -1,5 +1,6 @@
 import { Chess } from "chess.js";
 import type { GameSummary } from "./import-types";
+import type { EndPart } from "./end-habits";
 import type { Mid } from "./mid-habits";
 import { openingName } from "./openings";
 import { parsePgn, readPgn, START_FEN } from "./pgn";
@@ -164,6 +165,7 @@ export interface Checked {
   phases: Record<Phase, { moves: number; slips: number }>;
   slips: Slip[];
   mid?: Mid; // the plans in your middlegame; missing in checks saved before those were looked for
+  end?: EndPart[]; // your endgames; missing in checks saved before those were looked at
   // For progress over time (see stampChecked); missing in checks saved before it existed.
   who?: string; // "chesscom:ann"
   playedAt?: number;
@@ -396,7 +398,7 @@ export function readChecked(raw: string | null): Checked[] {
 
 export function isChecked(v: unknown): v is Checked {
   const c = v as Partial<Checked> | null;
-  return typeof c?.id === "string" && Array.isArray(c.slips) && !!c.phases && PHASES.every((p) => typeof c.phases?.[p]?.moves === "number") && (c.mid === undefined || Array.isArray(c.mid?.plans));
+  return typeof c?.id === "string" && Array.isArray(c.slips) && !!c.phases && PHASES.every((p) => typeof c.phases?.[p]?.moves === "number") && (c.mid === undefined || Array.isArray(c.mid?.plans)) && (c.end === undefined || Array.isArray(c.end));
 }
 
 export const QUICK_KEEP = 300; // checks in localStorage, for the home page; IndexedDB has them all

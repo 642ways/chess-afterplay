@@ -19,6 +19,7 @@ import { accuracyText, colorName } from "@/lib/score";
 import { checkPosition, START_FEN } from "@/lib/position";
 import { decodeShare, encodeShare } from "@/lib/share";
 import { unpackGame } from "@/lib/share-codec";
+import { shortOf } from "@/lib/short-review";
 import { showBoard } from "@/lib/show";
 import type { Classification, Color, GameReview, ParsedGame, PositionEval, Score } from "@/lib/types";
 import { isTyping } from "@/lib/typing";
@@ -34,8 +35,9 @@ import { ImportPanel } from "./ImportPanel";
 import { MoveList } from "./MoveList";
 import { RetryCard, RetryStart, type RetryState } from "./RetryCard";
 import { MiddlegameCard } from "./MiddlegameCard";
+import { ShortCard } from "./ShortCard";
 import { Summary, TakeawayCard } from "./Summary";
-import { BoardHelp, helpShown, inDanger, planArrow, useBoardHelp, type BoardHelpState } from "./BoardHelp";
+import { BoardHelp, evalOf, helpShown, inDanger, planArrow, theirArrow, useBoardHelp, type BoardHelpState, type Tried } from "./BoardHelp";
 import { TakenPieces } from "./TakenPieces";
 import { Topbar } from "./Topbar";
 
@@ -107,6 +109,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const [explore, setExplore] = useState<Exploration | null>(null);
   // Retry mode: find better moves at a player's mistakes, one position at a time.
   const [retry, setRetry] = useState<RetryState | null>(null);
+  // The short review: which moment is on show. Any other step through the game ends it.
+  const [short, setShort] = useState<{ side: Color; at: number } | null>(null);
   const [shareUrl, setShareUrl] = useState<string | null>(null);
   const enginesRef = useRef<Engine[]>([]);
   const abortRef = useRef<AbortController | null>(null);
@@ -137,6 +141,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
     setPreviewAt(null);
     setExplore(null);
     setRetry(null);
+    setShort(null);
     setTab(atPly > 0 ? "moves" : "summary");
     setShareUrl(null);
   }, []);
@@ -345,6 +350,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       setPreviewAt(null);
       setExplore(null);
       setRetry(null);
+      setShort(null);
       setTab("moves");
     },
     [total],
@@ -359,6 +365,13 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const seekHere = (p: number) => {
     seek(p);
     showBoard();
+  };
+  const shortSide: Color = short?.side ?? you ?? (flipped ? "b" : "w");
+  const whole = phase.kind === "review" && !phase.busy ? phase.review : null;
+  const moments = useMemo(() => (whole ? shortOf(whole, shortSide, shortSide === you) : []), [whole, shortSide, you]);
+  const goShort = (at: number) => {
+    seekHere(moments[at].ply);
+    setShort({ side: shortSide, at });
   };
   // The summary needs the whole game, so until then the panel lists the moves.
   const shownTab = phase.kind === "review" && phase.busy ? "moves" : tab;
@@ -442,7 +455,21 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
   const gameFen = review ? (ply > 0 ? review.game.moves[ply - 1].fenAfter : review.game.startFen) : "";
   const boardFen = exploreFen ?? (preview !== null ? line[preview].fen : gameFen);
   // Not while retrying: there it would give the answer away.
-  const help = useBoardHelp(review && !retry ? boardFen : null, you);
+  const tried = useMemo<Tried | null>(() => {
+    if (!exploring || exploring.index === 0) return null;
+    const { baseFen, baseEval, moves, index } = exploring;
+    const fenOf = (i: number) => (i > 0 ? moves[i - 1].fen : baseFen);
+    const before = baseEval.pv ? { fen: baseFen, score: baseEval.score, lines: [{ score: baseEval.score, pv: baseEval.pv, depth: 0 }] } : undefined;
+    const game = review?.game.moves[exploring.ply - 1];
+    return {
+      fen: fenOf(index - 1),
+      uci: moves[index - 1].uci,
+      prev: index > 1 ? { fen: fenOf(index - 2), uci: moves[index - 2].uci } : game?.fenAfter === baseFen ? game : undefined,
+      before: index > 1 ? evalOf(knownEval(fenOf(index - 1))) : before,
+      after: evalOf(live),
+    };
+  }, [exploring, review, live]);
+  const help = useBoardHelp(review && !retry ? boardFen : null, you, tried);
 
   // The evaluation before the move on show: the review's for the first tried move, live results after that.
   const beforeEval = useMemo(() => {
@@ -511,8 +538,8 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       const lineTop = review.positions[ply - 1]?.lines[0];
       const baseEval =
         preview !== null && lineTop
-          ? { score: lineTop.score, best: lineTop.pv[preview + 1] }
-          : { score: pos.score, best: pos.lines[0]?.pv[0] };
+          ? { score: lineTop.score, best: lineTop.pv[preview + 1], pv: lineTop.pv.slice(preview + 1) }
+          : { score: pos.score, best: pos.lines[0]?.pv[0], pv: pos.lines[0]?.pv };
       const sans = review.game.moves.map((m) => m.san);
       const before = preview !== null ? [...sans.slice(0, ply - 1), ...line.slice(0, preview + 1).map((m) => m.san)] : sans.slice(0, ply);
       setExplore({ ply, before, baseFen: boardFen, baseEval, moves: played, index: played.length });
@@ -570,6 +597,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
       else if (e.key === "n" || e.key === "N") mistakeRef.current();
       else if (e.key === "p" || e.key === "P") helpRef.current("plan");
       else if (e.key === "x" || e.key === "X") helpRef.current("danger");
+      else if (e.key === "w" || e.key === "W") helpRef.current("why");
       else return;
       e.preventDefault();
     };
@@ -737,8 +765,22 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                 live={live}
                 failed={liveFailed}
                 grade={tryGrade}
+                help={help}
                 onJump={(index) => setExplore({ ...exploring, index })}
                 onPlayLine={playMoves}
+              />
+            ) : short && moments[short.at] ? (
+              <ShortCard
+                moments={moments}
+                at={short.at}
+                fens={[phase.review.game.moves[ply - 1].fenAfter, phase.review.game.moves[ply - 1].fenBefore]}
+                best={phase.review.moves[ply - 1].bestSan}
+                onGo={goShort}
+                onRetry={() => startRetry(shortSide, [ply])}
+                onDone={() => {
+                  setShort(null);
+                  setTab("summary");
+                }}
               />
             ) : (
               <CoachCard
@@ -748,6 +790,7 @@ export function ReviewApp({ board = false }: { board?: boolean }) {
                 preview={preview}
                 onPreview={setPreview}
                 busy={!!phase.busy}
+                short={moments.length ? { count: moments.length, start: () => goShort(0) } : undefined}
                 onRetry={() => startRetry(phase.review.game.moves[ply - 1].color, [ply])}
               />
             )}
@@ -900,8 +943,8 @@ function ReviewLayout({
               lastMove={shown.lastMove}
               cls={shown.cls}
               // The game's green arrow is what should have been played instead: next to a threat or a plan it only confuses.
-              arrow={planArrow(help) ?? (help?.open && !view ? undefined : shown.arrow)}
-              threat={help?.threat?.move}
+              arrow={planArrow(help) ?? (help?.open === "why" || (help?.open && !view) ? undefined : shown.arrow)}
+              threat={theirArrow(help)}
               danger={inDanger(help)}
               hint={shown.hint}
               label={shown.label}
@@ -938,7 +981,7 @@ function ReviewLayout({
             )}
           </nav>
           {help && <BoardHelp state={help} you={you} />}
-          <p className="fineprint kbd-hint">Drag a piece to try your own move, or drag with the right mouse button to draw an arrow. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, X for what&apos;s in danger, T for the threat, P for a plan, D to draw, Esc to go back to the game.</p>
+          <p className="fineprint kbd-hint">Drag a piece to try your own move, or drag with the right mouse button to draw an arrow. Keys: ← → to step, N for the next mistake, Home and End to jump, F to flip, X for what&apos;s in danger, T for the threat, P for a plan, W for what&apos;s wrong with a move you try, D to draw, Esc to go back to the game.</p>
         </div>
         <aside className="panel panel-review" aria-label="Review">
           {children}
